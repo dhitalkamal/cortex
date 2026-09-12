@@ -1,0 +1,74 @@
+# Cortex roadmap — the deep bets
+
+Everything cleanly buildable on the current foundation is done (see VISION.md).
+What remains are not features but foundational investments. This file is honest
+about what each requires so they aren't mistaken for quick wins.
+
+## Recently delivered (were on this list)
+
+- **Type awareness** — a shallow recursive expression typer: typed params,
+  typed/struct-literal lets, call/associated-fn return types, and method-chain
+  returns (`a.b().c()`), container-keyed and cross-file. It powers method-call
+  resolution and extract-function parameter _and_ return inference. Rust-focused.
+- **More inspections** — duplicate definition, shadowed import, and unused
+  parameter (a tree-based lint behind `Engine::diagnostics()`).
+- **More languages** — Java and C, added through the lazy registry with no
+  changes to the engine, agent, MCP, or UI.
+
+## 1. A project / module model → full path-aware imports
+
+**Where we are.** A Rust module model exists (`module` module): each file has a
+module path derived from its filesystem path, and an import prefix
+(`crate::foo`, `super::`, `self::`, bare `a::b`) resolves against that tree, with
+a permissive fallback for flat, structure-less file sets. `use crate::foo::helper`
+now picks `src/foo.rs` even when other files define `helper`.
+
+**What still remains.**
+
+- **Per-language module systems**: Python packages/`__init__.py` and TS
+  `tsconfig` paths + relative specifiers. The `module` module is Rust-shaped; the
+  path→module mapping and prefix grammar differ per ecosystem.
+- **Explicit `mod` declarations**: the derivation assumes filesystem convention;
+  it doesn't yet read `mod foo;` / `#[path]` overrides.
+- **Visibility** (`pub`, `__all__`, `export`) to decide what a module actually
+  exposes, and to make the unused-definition inspection safe for top-level items.
+
+**Why the rest is deferred.** Two more language-specific module systems plus a
+visibility model — a genuine subsystem, not one rule.
+
+## 2. The Salsa-backed incremental query layer
+
+**Where we are.** The engine is manually O(edit): incremental reparse +
+windowed re-extraction, validated byte-for-byte against full reparse by the
+differential test. Derived queries (resolution, diagnostics, hierarchies) are
+recomputed on demand, not memoized.
+
+**What Salsa would add.** Demand-driven memoization so derived queries recompute
+only when their inputs change — valuable once the derived-query set is large or
+expensive.
+
+**Why it's not a latency fix (measured).** The two residual linear costs are
+tree-sitter's own `parse` and `changed_ranges`, and both are
+position-independent. Salsa memoizes _derived_ queries; it would not remove
+those without also replacing the parser — a rust-analyzer-scale effort. At real
+file sizes the parse floor is sub-millisecond, so this is premature until a
+measured need appears (very large single files, or an expensive query set).
+
+**Prerequisite.** Restructure the engine around Salsa inputs (file text) and
+derived queries (parse → symbols → resolution → diagnostics). A significant but
+mechanical refactor; the current module boundaries (parse / symbols / graph /
+quickfix / hierarchy / inherit / inspect / infer) map cleanly onto query
+functions.
+
+## Deeper type inference (extends the type layer, per-language)
+
+- Generics and references (`&T`, `Box<T>`).
+- Type inference for languages beyond Rust (Python/TS have the richest payoff).
+- Field-access types (`x.field` where `field`'s type is declared on the struct).
+
+## Smaller, cleanly-buildable follow-ups
+
+- Editor: horizontal scroll, column-precise mouse hit-testing (needs GPUI text
+  measurement), drag-select, multi-cursor. (Undo/redo is done.)
+- More languages (~10 lines of registry each): Kotlin, Ruby, C++.
+- Agent: richer refactor tools (inline, change-signature) over the intent path.

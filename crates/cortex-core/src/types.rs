@@ -1,0 +1,112 @@
+pub type FileId = u32;
+
+/// The role a name plays at a source location. The spike models the two roles
+/// that drive go-to-definition and find-usages; richer node kinds come later.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SymbolRole {
+    Def,
+    Ref,
+    Import,
+}
+
+/// What a definition is — the vocabulary an outline/structure view needs.
+/// References carry `Reference`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SymbolKind {
+    Function,
+    Method,
+    Struct,
+    Enum,
+    Trait,
+    Class,
+    Interface,
+    TypeAlias,
+    Reference,
+    TypeRef,
+}
+
+impl SymbolKind {
+    /// Maps a tags-query capture name (`def.struct`, `ref`, …) to a kind.
+    pub fn from_capture(capture: &str) -> SymbolKind {
+        match capture {
+            "def.struct" => SymbolKind::Struct,
+            "def.enum" => SymbolKind::Enum,
+            "def.trait" => SymbolKind::Trait,
+            "def.class" => SymbolKind::Class,
+            "def.interface" => SymbolKind::Interface,
+            "def.method" => SymbolKind::Method,
+            "def.type" => SymbolKind::TypeAlias,
+            "ref.type" => SymbolKind::TypeRef,
+            c if c.starts_with("def") => SymbolKind::Function,
+            _ => SymbolKind::Reference,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            SymbolKind::Function => "function",
+            SymbolKind::Method => "method",
+            SymbolKind::Struct => "struct",
+            SymbolKind::Enum => "enum",
+            SymbolKind::Trait => "trait",
+            SymbolKind::Class => "class",
+            SymbolKind::Interface => "interface",
+            SymbolKind::TypeAlias => "type",
+            SymbolKind::Reference => "reference",
+            SymbolKind::TypeRef => "type reference",
+        }
+    }
+
+    pub fn glyph(&self) -> &'static str {
+        match self {
+            SymbolKind::Function | SymbolKind::Method => "ƒ",
+            SymbolKind::Struct | SymbolKind::Class => "◆",
+            SymbolKind::Enum => "▦",
+            SymbolKind::Trait | SymbolKind::Interface | SymbolKind::TypeAlias => "◇",
+            SymbolKind::Reference | SymbolKind::TypeRef => "·",
+        }
+    }
+}
+
+/// One named occurrence in a file: a definition or a reference, with its byte
+/// span. A node in the semantic graph, in spike form.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Symbol {
+    pub name: String,
+    pub role: SymbolRole,
+    pub file: FileId,
+    pub start_byte: usize,
+    pub end_byte: usize,
+    /// For a scoped definition (e.g. a nested function), the byte range it is
+    /// visible within. `None` for module-level definitions and all references.
+    pub scope: Option<(usize, usize)>,
+    pub kind: SymbolKind,
+    /// For an import, the module path segment it came through (Rust
+    /// `use a::helper` -> `Some("a")`); `None` otherwise.
+    pub module: Option<String>,
+    /// For a method, the type it is defined on (Rust `impl Config`, or a
+    /// Python/TS class); `None` for free functions and non-definitions.
+    pub container: Option<String>,
+}
+
+impl Symbol {
+    pub fn contains(&self, byte: usize) -> bool {
+        byte >= self.start_byte && byte < self.end_byte
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+/// A problem the engine found, derived from the graph.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diagnostic {
+    pub file: FileId,
+    pub start_byte: usize,
+    pub end_byte: usize,
+    pub severity: Severity,
+    pub message: String,
+}

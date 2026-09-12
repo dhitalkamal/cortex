@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "cortex": {
+      "command": "/Users/kamaldhital/Projects/cortex/target/release/cortex-mcp",
+      "args": [],
+      "env": {}
+    }
+  }
+}

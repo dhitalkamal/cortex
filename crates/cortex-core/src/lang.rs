@@ -1,0 +1,249 @@
+use tree_sitter::Language;
+
+/// The language registry. A language is *activated* (its grammar + tags query
+/// built) only when a file of that type is first opened — the lazy-activation
+/// model. Adding a language is one variant plus its tags query.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Lang {
+    Rust,
+    Python,
+    TypeScript,
+    Go,
+    JavaScript,
+    Java,
+    C,
+}
+
+impl Lang {
+    pub fn from_path(path: &str) -> Option<Lang> {
+        match path.rsplit('.').next()? {
+            "rs" => Some(Lang::Rust),
+            "py" => Some(Lang::Python),
+            "ts" => Some(Lang::TypeScript),
+            "go" => Some(Lang::Go),
+            "js" => Some(Lang::JavaScript),
+            "java" => Some(Lang::Java),
+            "c" | "h" => Some(Lang::C),
+            _ => None,
+        }
+    }
+
+    pub fn ts_language(&self) -> Language {
+        match self {
+            Lang::Rust => tree_sitter_rust::LANGUAGE.into(),
+            Lang::Python => tree_sitter_python::LANGUAGE.into(),
+            Lang::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+            Lang::Go => tree_sitter_go::LANGUAGE.into(),
+            Lang::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
+            Lang::Java => tree_sitter_java::LANGUAGE.into(),
+            Lang::C => tree_sitter_c::LANGUAGE.into(),
+        }
+    }
+
+    /// A minimal tags query: `@def` captures name-defining sites, `@ref`
+    /// captures use sites. Kept to functions/calls in the spike so name-based
+    /// resolution is unambiguous.
+    pub fn tags_query(&self) -> &'static str {
+        match self {
+            Lang::Rust => {
+                "(function_item name: (identifier) @def.function)\n\
+                 (struct_item name: (type_identifier) @def.struct)\n\
+                 (enum_item name: (type_identifier) @def.enum)\n\
+                 (trait_item name: (type_identifier) @def.trait)\n\
+                 (type_item name: (type_identifier) @def.type)\n\
+                 (call_expression function: (identifier) @ref)\n\
+                 (scoped_identifier path: (identifier) @ref)\n\
+                 (type_identifier) @ref.type\n\
+                 (use_declaration argument: (scoped_identifier name: (identifier) @import))\n\
+                 (use_declaration argument: (identifier) @import)\n\
+                 (use_list (identifier) @import)"
+            }
+            Lang::Python => {
+                "(function_definition name: (identifier) @def.function)\n\
+                 (class_definition name: (identifier) @def.class)\n\
+                 (call function: (identifier) @ref)\n\
+                 (attribute object: (identifier) @ref)\n\
+                 (import_from_statement name: (dotted_name (identifier) @import))"
+            }
+            Lang::TypeScript => {
+                "(function_declaration name: (identifier) @def.function)\n\
+                 (class_declaration name: (type_identifier) @def.class)\n\
+                 (interface_declaration name: (type_identifier) @def.interface)\n\
+                 (type_alias_declaration name: (type_identifier) @def.type)\n\
+                 (method_definition name: (property_identifier) @def.method)\n\
+                 (call_expression function: (identifier) @ref)\n\
+                 (member_expression object: (identifier) @ref)\n\
+                 (new_expression constructor: (identifier) @ref)\n\
+                 (type_identifier) @ref.type\n\
+                 (import_specifier name: (identifier) @import)\n\
+                 (import_clause (identifier) @import)"
+            }
+            Lang::Go => {
+                "(function_declaration name: (identifier) @def.function)\n\
+                 (method_declaration name: (field_identifier) @def.method)\n\
+                 (type_spec name: (type_identifier) @def.struct)\n\
+                 (call_expression function: (identifier) @ref)\n\
+                 (selector_expression operand: (identifier) @ref)\n\
+                 (type_identifier) @ref.type"
+            }
+            Lang::JavaScript => {
+                "(function_declaration name: (identifier) @def.function)\n\
+                 (class_declaration name: (identifier) @def.class)\n\
+                 (method_definition name: (property_identifier) @def.method)\n\
+                 (call_expression function: (identifier) @ref)\n\
+                 (member_expression object: (identifier) @ref)\n\
+                 (new_expression constructor: (identifier) @ref)\n\
+                 (import_specifier name: (identifier) @import)"
+            }
+            Lang::Java => {
+                "(class_declaration name: (identifier) @def.class)\n\
+                 (interface_declaration name: (identifier) @def.interface)\n\
+                 (method_declaration name: (identifier) @def.method)\n\
+                 (method_invocation name: (identifier) @ref)\n\
+                 (object_creation_expression type: (type_identifier) @ref.type)\n\
+                 (type_identifier) @ref.type"
+            }
+            Lang::C => {
+                "(function_definition declarator: \
+                    (function_declarator declarator: (identifier) @def.function))\n\
+                 (struct_specifier name: (type_identifier) @def.struct)\n\
+                 (call_expression function: (identifier) @ref)\n\
+                 (type_identifier) @ref.type"
+            }
+        }
+    }
+
+    /// A minimal function definition stub, used by the "create function"
+    /// quick-fix.
+    pub fn function_stub(&self, name: &str) -> String {
+        match self {
+            Lang::Rust => format!("fn {name}() {{}}"),
+            Lang::Python => format!("def {name}():\n    pass"),
+            Lang::TypeScript | Lang::JavaScript => format!("function {name}() {{}}"),
+            Lang::Go => format!("func {name}() {{}}"),
+            Lang::Java | Lang::C => format!("void {name}() {{}}"),
+        }
+    }
+
+    /// A minimal type definition stub, used by the "create type" quick-fix.
+    pub fn type_stub(&self, name: &str) -> String {
+        match self {
+            Lang::Rust => format!("struct {name} {{}}"),
+            Lang::Python => format!("class {name}:\n    pass"),
+            Lang::TypeScript | Lang::JavaScript => format!("class {name} {{}}"),
+            Lang::Go => format!("type {name} struct {{}}"),
+            Lang::Java => format!("class {name} {{}}"),
+            Lang::C => format!("struct {name} {{}};"),
+        }
+    }
+
+    /// Whether `name` is a well-known builtin/prelude symbol for this language.
+    /// Used to suppress unresolved-reference noise for std/prelude names we
+    /// don't index (e.g. `Option`, `Vec`, `print`).
+    pub fn is_builtin(&self, name: &str) -> bool {
+        crate::builtins::is_builtin(*self, name)
+    }
+
+    /// A query pairing a local variable/parameter (`@name`) with its type
+    /// (`@type`), for simple type inference. Empty for languages we don't infer
+    /// yet (an empty query matches nothing).
+    pub fn bindings_query(&self) -> &'static str {
+        match self {
+            Lang::Rust => {
+                "(parameter pattern: (identifier) @name type: (type_identifier) @type)\n\
+                 (parameter pattern: (identifier) @name \
+                    type: (reference_type type: (type_identifier) @type))\n\
+                 (let_declaration pattern: (identifier) @name type: (type_identifier) @type)\n\
+                 (let_declaration pattern: (identifier) @name \
+                    type: (reference_type type: (type_identifier) @type))\n\
+                 (let_declaration pattern: (identifier) @name \
+                    value: (struct_expression name: (type_identifier) @type))"
+            }
+            _ => "",
+        }
+    }
+
+    /// A query mapping a function/method name (`@fname`) to its return type
+    /// (`@ret`), for `let x = f()` inference. Empty where unsupported.
+    pub fn returns_query(&self) -> &'static str {
+        match self {
+            Lang::Rust => {
+                "(function_item name: (identifier) @fname return_type: (type_identifier) @ret)"
+            }
+            _ => "",
+        }
+    }
+
+    /// A query pairing a `let`-bound variable (`@name`) with its initializer
+    /// expression (`@value`), whose type is inferred recursively — covering
+    /// `let x = f()`, `let x = Type::new()`, and method chains `let x = a.b().c()`.
+    /// Empty where unsupported.
+    pub fn value_bindings_query(&self) -> &'static str {
+        match self {
+            Lang::Rust => "(let_declaration pattern: (identifier) @name value: (_) @value)",
+            _ => "",
+        }
+    }
+
+    /// The grammar's syntax-highlighting query.
+    pub fn highlights_query(&self) -> &'static str {
+        match self {
+            Lang::Rust => tree_sitter_rust::HIGHLIGHTS_QUERY,
+            Lang::Python => tree_sitter_python::HIGHLIGHTS_QUERY,
+            Lang::TypeScript => tree_sitter_typescript::HIGHLIGHTS_QUERY,
+            Lang::Go => tree_sitter_go::HIGHLIGHTS_QUERY,
+            Lang::JavaScript => tree_sitter_javascript::HIGHLIGHT_QUERY,
+            Lang::Java => tree_sitter_java::HIGHLIGHTS_QUERY,
+            Lang::C => tree_sitter_c::HIGHLIGHT_QUERY,
+        }
+    }
+
+    /// Wrap a body of code as a new function with inferred parameters and, when
+    /// known, an inferred return type. `params` are (name, type); `ret` is the
+    /// return type of the extracted expression. Languages without static types
+    /// use the names only and ignore `ret`.
+    pub fn wrap_function(
+        &self,
+        name: &str,
+        params: &[(String, String)],
+        ret: Option<&str>,
+        body: &str,
+    ) -> String {
+        let names = |sep: &str| {
+            params
+                .iter()
+                .map(|(n, _)| n.clone())
+                .collect::<Vec<_>>()
+                .join(sep)
+        };
+        match self {
+            Lang::Rust => {
+                let ps = typed(params, ": ");
+                let arrow = ret.map(|t| format!(" -> {t}")).unwrap_or_default();
+                format!("fn {name}({ps}){arrow} {{\n    {body}\n}}")
+            }
+            Lang::TypeScript => {
+                let ps = typed(params, ": ");
+                let anno = ret.map(|t| format!(": {t}")).unwrap_or_default();
+                format!("function {name}({ps}){anno} {{\n    {body}\n}}")
+            }
+            Lang::Go => {
+                let ps = typed(params, " ");
+                let anno = ret.map(|t| format!(" {t}")).unwrap_or_default();
+                format!("func {name}({ps}){anno} {{\n    {body}\n}}")
+            }
+            Lang::JavaScript => format!("function {name}({}) {{\n    {body}\n}}", names(", ")),
+            Lang::Python => format!("def {name}({}):\n    {body}", names(", ")),
+            Lang::Java | Lang::C => format!("void {name}({}) {{\n    {body}\n}}", names(", ")),
+        }
+    }
+}
+
+/// Join parameters as `name{sep}type`, e.g. `c: Config` (Rust) or `c Config` (Go).
+fn typed(params: &[(String, String)], sep: &str) -> String {
+    params
+        .iter()
+        .map(|(n, t)| format!("{n}{sep}{t}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}

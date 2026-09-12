@@ -1,0 +1,114 @@
+use ropey::Rope;
+use tree_sitter::Tree;
+
+use crate::graph::Graph;
+use crate::intent::QuickFix;
+use crate::lang::Lang;
+use crate::types::{FileId, SymbolKind, SymbolRole};
+
+pub fn is_def_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "function_item"
+            | "struct_item"
+            | "enum_item"
+            | "trait_item"
+            | "function_definition"
+            | "class_definition"
+            | "function_declaration"
+            | "class_declaration"
+            | "interface_declaration"
+            | "method_definition"
+    )
+}
+
+fn is_import_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "use_declaration" | "import_from_statement" | "import_statement"
+    )
+}
+
+/// The byte range of the enclosing node whose kind matches `pred` — what a
+/// "remove" fix deletes, extended to eat one trailing newline.
+fn enclosing_range(
+    tree: &Tree,
+    rope: &Rope,
+    byte: usize,
+    pred: fn(&str) -> bool,
+) -> (usize, usize) {
+    let mut node = tree.root_node().descendant_for_byte_range(byte, byte);
+    while let Some(n) = node {
+        if pred(n.kind()) {
+            let mut end = n.end_byte();
+            if end < rope.len_bytes() && rope.char(rope.byte_to_char(end)) == '\n' {
+                end += 1;
+            }
+            return (n.start_byte(), end);
+        }
+        node = n.parent();
+    }
+    (byte, byte)
+}
+
+/// Quick-fixes available at a position: create a missing definition for an
+/// unresolved reference, or remove an unused scoped definition. Each is emitted
+/// as a `QuickFix` that compiles to an `Intent`.
+pub fn for_position(
+    graph: &Graph,
+    tree: &Tree,
+    rope: &Rope,
+    lang: Lang,
+    file: FileId,
+    byte: usize,
+) -> Vec<QuickFix> {
+    let Some(sym) = graph.symbol_at(file, byte) else {
+        return vec![];
+    };
+
+    if sym.role == SymbolRole::Ref {
+        if !graph.resolve(sym).is_empty() || lang.is_builtin(&sym.name) {
+            return vec![];
+        }
+        let at = rope.len_bytes();
+        let (word, stub) = if sym.kind == SymbolKind::TypeRef {
+            ("type", lang.type_stub(&sym.name))
+        } else {
+            ("function", lang.function_stub(&sym.name))
+        };
+        return vec![QuickFix {
+            title: format!("Create {word} `{}`", sym.name),
+            file,
+            start: at,
+            old_end: at,
+            text: format!("\n{stub}\n"),
+        }];
+    }
+
+    if sym.role == SymbolRole::Import {
+        if graph.import_is_used(sym) {
+            return vec![];
+        }
+        let (start, end) = enclosing_range(tree, rope, sym.start_byte, is_import_kind);
+        return vec![QuickFix {
+            title: format!("Remove unused import `{}`", sym.name),
+            file,
+            start,
+            old_end: end,
+            text: String::new(),
+        }];
+    }
+
+    if sym.scope.is_some() && graph.usages(sym).is_empty() {
+        let (start, end) = enclosing_range(tree, rope, sym.start_byte, is_def_kind);
+        return vec![QuickFix {
+            title: format!("Remove unused `{}`", sym.name),
+            file,
+            start,
+            old_end: end,
+            text: String::new(),
+        }];
+    }
+
+    vec![]
+}

@@ -1,0 +1,11 @@
+[package]
+name = "cortex-spike"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "cortex-spike"
+path = "src/main.rs"
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }

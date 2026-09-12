@@ -1,0 +1,253 @@
+use std::collections::HashSet;
+
+use ropey::Rope;
+use streaming_iterator::StreamingIterator;
+use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
+
+use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
+
+/// Feeds node text to Tree-sitter's query engine directly from the rope, so a
+/// query needs no `String` snapshot of the buffer.
+pub(crate) struct RopeText<'a> {
+    pub(crate) rope: &'a Rope,
+}
+
+pub(crate) struct ByteChunks<'a> {
+    inner: ropey::iter::Chunks<'a>,
+}
+
+impl<'a> Iterator for ByteChunks<'a> {
+    type Item = &'a [u8];
+    fn next(&mut self) -> Option<&'a [u8]> {
+        self.inner.next().map(str::as_bytes)
+    }
+}
+
+impl<'a> TextProvider<&'a [u8]> for RopeText<'a> {
+    type I = ByteChunks<'a>;
+    fn text(&mut self, node: Node) -> Self::I {
+        ByteChunks {
+            inner: self.rope.byte_slice(node.byte_range()).chunks(),
+        }
+    }
+}
+
+/// The module path a Rust import comes through: for `use a::helper`, `a`; for
+/// `use crate::foo::helper`, `crate::foo`. The full prefix (not just the last
+/// segment) so path-aware resolution can place it in the module tree.
+fn import_module(node: Node, rope: &Rope) -> Option<String> {
+    let parent = node.parent()?;
+    // `use a::name;` -> path is the scoped_identifier's `path`;
+    // `use a::{name, ...};` -> path is the enclosing scoped_use_list's `path`.
+    let path = match parent.kind() {
+        "scoped_identifier" => parent.child_by_field_name("path"),
+        "use_list" => parent
+            .parent()
+            .filter(|g| g.kind() == "scoped_use_list")
+            .and_then(|g| g.child_by_field_name("path")),
+        _ => None,
+    }?;
+    Some(rope.byte_slice(path.byte_range()).to_string())
+}
+
+/// The type a definition is a member of: the enclosing `impl` type (Rust) or
+/// class (Python/TypeScript/JavaScript). `None` for free functions.
+fn container_of(node: Node, rope: &Rope) -> Option<String> {
+    let mut current = node.parent();
+    while let Some(parent) = current {
+        match parent.kind() {
+            "impl_item" => {
+                let ty = parent.child_by_field_name("type")?;
+                let text = rope.byte_slice(ty.byte_range()).to_string();
+                return Some(text.rsplit("::").next().unwrap_or(&text).to_string());
+            }
+            "class_definition" | "class_declaration" => {
+                let name = parent.child_by_field_name("name")?;
+                return Some(rope.byte_slice(name.byte_range()).to_string());
+            }
+            _ => current = parent.parent(),
+        }
+    }
+    None
+}
+
+/// The nearest enclosing block a node sits inside — a definition's lexical
+/// scope. `None` at module level. Works across languages because Rust/Python
+/// use `block` and TypeScript uses `statement_block` for function bodies.
+fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
+    let mut current = node.parent();
+    while let Some(parent) = current {
+        match parent.kind() {
+            "block" | "statement_block" => {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            _ => current = parent.parent(),
+        }
+    }
+    None
+}
+
+/// A local variable/parameter and its inferred type, visible within a byte
+/// range: `(name, type, scope_lo, scope_hi)`.
+pub type Binding = (String, String, usize, usize);
+
+/// The visibility range of a binding: its nearest enclosing block, or — for a
+/// parameter, which lives outside the body block — the enclosing function.
+pub(crate) fn binding_scope(node: Node) -> Option<(usize, usize)> {
+    let mut current = node.parent();
+    while let Some(parent) = current {
+        match parent.kind() {
+            "block"
+            | "statement_block"
+            | "function_item"
+            | "function_definition"
+            | "function_declaration"
+            | "method_declaration"
+            | "method_definition" => {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            _ => current = parent.parent(),
+        }
+    }
+    None
+}
+
+/// Pair each `@name` capture with its `@type` within a match, scoping the
+/// binding to the name's enclosing block.
+pub fn extract_bindings(query: &Query, tree: &Tree, rope: &Rope) -> Vec<Binding> {
+    let names = query.capture_names();
+    let mut cursor = QueryCursor::new();
+    let mut out = Vec::new();
+    let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
+    while let Some(m) = it.next() {
+        let mut name_node = None;
+        let mut type_node = None;
+        for cap in m.captures {
+            match names[cap.index as usize] {
+                "name" => name_node = Some(cap.node),
+                "type" => type_node = Some(cap.node),
+                _ => {}
+            }
+        }
+        if let (Some(nn), Some(tn)) = (name_node, type_node) {
+            if let Some((lo, hi)) = binding_scope(nn) {
+                let name = rope.byte_slice(nn.byte_range()).to_string();
+                let ty = rope.byte_slice(tn.byte_range()).to_string();
+                out.push((name, ty, lo, hi));
+            }
+        }
+    }
+    out
+}
+
+/// A function/method's declared return type: `(container, name, return_type)`,
+/// where `container` is the enclosing `impl`/class type (`None` for free
+/// functions). Container-keyed so `Config::build -> Widget` and `Other::build ->
+/// Thing` don't collide during method-chain inference.
+pub type TypedReturn = (Option<String>, String, String);
+
+/// Extract each function/method's return type with its container (`@fname` ->
+/// `@ret`, container from the enclosing `impl`/class).
+pub fn extract_typed_returns(query: &Query, tree: &Tree, rope: &Rope) -> Vec<TypedReturn> {
+    let names = query.capture_names();
+    let mut cursor = QueryCursor::new();
+    let mut out = Vec::new();
+    let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
+    while let Some(m) = it.next() {
+        let mut fname = None;
+        let mut ret = None;
+        for cap in m.captures {
+            match names[cap.index as usize] {
+                "fname" => fname = Some(cap.node),
+                "ret" => ret = Some(cap.node),
+                _ => {}
+            }
+        }
+        if let (Some(fnn), Some(rn)) = (fname, ret) {
+            out.push((
+                container_of(fnn, rope),
+                rope.byte_slice(fnn.byte_range()).to_string(),
+                rope.byte_slice(rn.byte_range()).to_string(),
+            ));
+        }
+    }
+    out
+}
+
+/// Run a language's tags query over a whole tree.
+pub fn extract(query: &Query, tree: &Tree, rope: &Rope, file: FileId) -> Vec<Symbol> {
+    extract_range(query, tree, rope, file, 0, usize::MAX)
+}
+
+/// Run the tags query over just `[lo, hi)` — the primitive that makes
+/// re-indexing O(edit) instead of O(file). Capture names starting with `def`
+/// are definitions; everything else is a reference.
+pub fn extract_range(
+    query: &Query,
+    tree: &Tree,
+    rope: &Rope,
+    file: FileId,
+    lo: usize,
+    hi: usize,
+) -> Vec<Symbol> {
+    let names = query.capture_names();
+    let mut cursor = QueryCursor::new();
+    cursor.set_byte_range(lo..hi);
+    let mut out = Vec::new();
+
+    let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
+    while let Some(m) = it.next() {
+        for cap in m.captures {
+            let capture = names[cap.index as usize];
+            let mut kind = SymbolKind::from_capture(capture);
+            let role = if capture.starts_with("def") {
+                SymbolRole::Def
+            } else if capture == "import" {
+                SymbolRole::Import
+            } else {
+                SymbolRole::Ref
+            };
+            let container = if role == SymbolRole::Def {
+                container_of(cap.node, rope)
+            } else {
+                None
+            };
+            // A function defined inside a type/class is a method.
+            if container.is_some() && kind == SymbolKind::Function {
+                kind = SymbolKind::Method;
+            }
+            let range = cap.node.byte_range();
+            let scope = if role == SymbolRole::Def {
+                enclosing_scope(cap.node)
+            } else {
+                None
+            };
+            let module = if role == SymbolRole::Import {
+                import_module(cap.node, rope)
+            } else {
+                None
+            };
+            out.push(Symbol {
+                name: rope.byte_slice(range.clone()).to_string(),
+                role,
+                file,
+                start_byte: range.start,
+                end_byte: range.end,
+                scope,
+                kind,
+                module,
+                container,
+            });
+        }
+    }
+
+    // A type name at its own definition site is captured both as a def and as a
+    // type reference; drop the self-referential duplicate.
+    let def_ranges: HashSet<(usize, usize)> = out
+        .iter()
+        .filter(|s| s.role == SymbolRole::Def)
+        .map(|s| (s.start_byte, s.end_byte))
+        .collect();
+    out.retain(|s| s.role == SymbolRole::Def || !def_ranges.contains(&(s.start_byte, s.end_byte)));
+    out
+}

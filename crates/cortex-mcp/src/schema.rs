@@ -1,0 +1,152 @@
+use serde_json::{json, Value};
+
+fn tool(name: &str, description: &str, input_schema: Value) -> Value {
+    json!({ "name": name, "description": description, "inputSchema": input_schema })
+}
+
+fn name_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": { "name": { "type": "string", "description": "a type name" } },
+        "required": ["name"]
+    })
+}
+
+fn symbol_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "an open file's path" },
+            "symbol": { "type": "string", "description": "name of the definition" }
+        },
+        "required": ["path", "symbol"]
+    })
+}
+
+/// The agent-callable tools. Each maps to one `Agent` method.
+pub fn tool_schemas() -> Vec<Value> {
+    vec![
+        tool(
+            "open_file",
+            "Register a source file (.rs or .py) in the engine so it can be queried and edited.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string" },
+                    "text": { "type": "string" }
+                },
+                "required": ["path", "text"]
+            }),
+        ),
+        tool(
+            "outline",
+            "List every definition across open files with its usage count.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool(
+            "overview",
+            "A compact architecture map: every file's definitions, dependencies, and the project's problem count.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool(
+            "context",
+            "Compact semantic card for a symbol: signature, definition site, and every resolved usage. Use this instead of reading whole files.",
+            symbol_schema(),
+        ),
+        tool(
+            "find_usages",
+            "Every reference that resolves to a symbol (scope- and language-aware).",
+            symbol_schema(),
+        ),
+        tool(
+            "callers",
+            "Call hierarchy (incoming): the definitions that call this function.",
+            symbol_schema(),
+        ),
+        tool(
+            "callees",
+            "Call hierarchy (outgoing): the definitions this function calls.",
+            symbol_schema(),
+        ),
+        tool(
+            "methods",
+            "The methods defined on a type (Rust impl blocks, Python/TS classes).",
+            name_schema(),
+        ),
+        tool(
+            "subtypes",
+            "Type hierarchy (incoming): types that implement or extend this type.",
+            name_schema(),
+        ),
+        tool(
+            "supertypes",
+            "Type hierarchy (outgoing): types this type implements or extends.",
+            name_schema(),
+        ),
+        tool(
+            "goto_definition",
+            "Definition location(s) a symbol resolves to.",
+            symbol_schema(),
+        ),
+        tool(
+            "rename",
+            "Rename a symbol through the engine. Rewrites only its resolved occurrences; a same-named symbol in another language is left alone.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string" },
+                    "symbol": { "type": "string" },
+                    "new_name": { "type": "string" }
+                },
+                "required": ["path", "symbol", "new_name"]
+            }),
+        ),
+        tool(
+            "dependencies",
+            "Module graph for a file: which files it depends on and which depend on it.",
+            json!({
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"]
+            }),
+        ),
+        tool(
+            "diagnostics",
+            "On-the-fly analysis: all unresolved-reference problems across open files.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool(
+            "quick_fixes",
+            "Available quick-fixes for an unresolved reference (e.g. create the missing function/type).",
+            symbol_schema(),
+        ),
+        tool(
+            "apply_quick_fix",
+            "Apply the quick-fix for an unresolved reference, creating the missing definition through an edit intent.",
+            symbol_schema(),
+        ),
+        tool(
+            "extract",
+            "Extract a byte range into a new function and replace it with a call (mechanical; no param/return inference).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string" },
+                    "start": { "type": "integer" },
+                    "end": { "type": "integer" },
+                    "name": { "type": "string" }
+                },
+                "required": ["path", "start", "end", "name"]
+            }),
+        ),
+        tool(
+            "source",
+            "Current source text of an open file.",
+            json!({
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"]
+            }),
+        ),
+    ]
+}

@@ -1,0 +1,109 @@
+use std::collections::{HashMap, HashSet};
+
+use crate::graph::Graph;
+use crate::lang::Lang;
+use crate::types::{Diagnostic, FileId, Severity, Symbol, SymbolKind, SymbolRole};
+
+/// All diagnostics for the current graph, ordered by file then position.
+pub fn diagnostics(g: &Graph) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    per_symbol(g, &mut out);
+    duplicate_defs(g, &mut out);
+    out.sort_by(|a, b| a.file.cmp(&b.file).then(a.start_byte.cmp(&b.start_byte)));
+    out
+}
+
+fn diag(s: &Symbol, severity: Severity, message: String) -> Diagnostic {
+    Diagnostic {
+        file: s.file,
+        start_byte: s.start_byte,
+        end_byte: s.end_byte,
+        severity,
+        message,
+    }
+}
+
+fn is_builtin(g: &Graph, s: &Symbol) -> bool {
+    g.lang_of(s.file).is_some_and(|l| l.is_builtin(&s.name))
+}
+
+/// Per-symbol checks: unresolved references, unused definitions, and imports
+/// that are either shadowed by a local definition or unused.
+fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
+    let module_defs: HashSet<(FileId, &str)> = g
+        .symbols()
+        .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
+        .map(|s| (s.file, s.name.as_str()))
+        .collect();
+
+    for s in g.symbols() {
+        match s.role {
+            SymbolRole::Ref if g.resolve(s).is_empty() && !is_builtin(g, s) => {
+                let what = if s.kind == SymbolKind::TypeRef {
+                    "type"
+                } else {
+                    "reference"
+                };
+                out.push(diag(
+                    s,
+                    Severity::Error,
+                    format!("unresolved {what} `{}`", s.name),
+                ));
+            }
+            // A scoped (nested/local) definition nobody uses. Top-level
+            // definitions are skipped — they may be public API.
+            SymbolRole::Def if s.scope.is_some() && g.usages(s).is_empty() => {
+                out.push(diag(
+                    s,
+                    Severity::Warning,
+                    format!("unused {} `{}`", s.kind.label(), s.name),
+                ));
+            }
+            SymbolRole::Import if module_defs.contains(&(s.file, s.name.as_str())) => {
+                out.push(diag(
+                    s,
+                    Severity::Warning,
+                    format!("import `{}` is shadowed by a local definition", s.name),
+                ));
+            }
+            SymbolRole::Import if !g.import_is_used(s) && !is_builtin(g, s) => {
+                out.push(diag(
+                    s,
+                    Severity::Warning,
+                    format!("unused import `{}`", s.name),
+                ));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Two module-level items with the same name and container in one file are a
+/// redefinition. Rust-only for now: it is an unambiguous compile error there,
+/// whereas Python/JS permit redefinition (later wins).
+fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
+    let mut groups: HashMap<(FileId, Option<&str>, &str), Vec<&Symbol>> = HashMap::new();
+    for s in g
+        .symbols()
+        .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
+        .filter(|s| g.lang_of(s.file) == Some(Lang::Rust))
+    {
+        groups
+            .entry((s.file, s.container.as_deref(), s.name.as_str()))
+            .or_default()
+            .push(s);
+    }
+    for group in groups.values_mut() {
+        if group.len() < 2 {
+            continue;
+        }
+        group.sort_by_key(|s| s.start_byte);
+        for s in group.iter().skip(1) {
+            out.push(diag(
+                s,
+                Severity::Error,
+                format!("duplicate definition `{}`", s.name),
+            ));
+        }
+    }
+}

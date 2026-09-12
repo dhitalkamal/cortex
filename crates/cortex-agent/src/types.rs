@@ -1,0 +1,78 @@
+use serde::Serialize;
+
+/// A source location in a form both a human and an agent can act on. These are
+/// what the engine hands an agent instead of raw file contents.
+#[derive(Serialize, Clone, Debug)]
+pub struct Location {
+    pub path: String,
+    pub line: usize,
+    pub column: usize,
+    pub snippet: String,
+}
+
+/// The compact semantic card an agent gets for a symbol — signature, where it
+/// is defined, and every place it is used — in place of dumping whole files.
+#[derive(Serialize, Clone, Debug)]
+pub struct SymbolContext {
+    pub name: String,
+    pub kind: String,
+    pub signature: String,
+    pub defined_at: Location,
+    pub usage_count: usize,
+    pub usages: Vec<Location>,
+}
+
+/// One entry in a project outline.
+#[derive(Serialize, Clone, Debug)]
+pub struct DefInfo {
+    pub name: String,
+    pub kind: String,
+    pub location: Location,
+    pub usage_count: usize,
+}
+
+/// One definition in a project overview.
+#[derive(Serialize, Clone, Debug)]
+pub struct SymbolSummary {
+    pub name: String,
+    pub kind: String,
+}
+
+/// One file in a project overview: its definitions and dependencies.
+#[derive(Serialize, Clone, Debug)]
+pub struct FileSummary {
+    pub path: String,
+    pub symbols: Vec<SymbolSummary>,
+    pub depends_on: Vec<String>,
+}
+
+/// A compact architecture map of the whole project.
+#[derive(Serialize, Clone, Debug)]
+pub struct ProjectOverview {
+    pub files: Vec<FileSummary>,
+    pub problem_count: usize,
+}
+
+/// A file's place in the module graph.
+#[derive(Serialize, Clone, Debug)]
+pub struct DependencyReport {
+    pub depends_on: Vec<String>,
+    pub depended_by: Vec<String>,
+}
+
+/// A problem the engine found, in agent-consumable form.
+#[derive(Serialize, Clone, Debug)]
+pub struct DiagnosticInfo {
+    pub severity: String,
+    pub message: String,
+    pub location: Location,
+}
+
+/// The result of an agent-issued edit. The agent never sees or writes text; it
+/// gets back what the engine changed.
+#[derive(Serialize, Clone, Debug)]
+pub struct EditReport {
+    pub applied: bool,
+    pub occurrences: usize,
+    pub changed_files: Vec<String>,
+}

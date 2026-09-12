@@ -1,0 +1,24 @@
+//! Cortex engine core: an incremental, cross-file semantic graph over
+//! Tree-sitter, mutated through an intent protocol. See VISION.md.
+
+pub mod builtins;
+pub mod engine;
+pub mod graph;
+pub mod hierarchy;
+pub mod highlight;
+pub mod incremental;
+pub mod inherit;
+pub mod inspect;
+pub mod intent;
+pub mod lang;
+pub mod module;
+pub mod parse;
+pub mod quickfix;
+pub mod symbols;
+pub mod types;
+
+pub use engine::Engine;
+pub use highlight::{HlKind, HlSpan};
+pub use intent::{Intent, IntentResult, QuickFix};
+pub use lang::Lang;
+pub use types::{Diagnostic, FileId, Severity, Symbol, SymbolKind, SymbolRole};

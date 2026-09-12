@@ -1,0 +1,13 @@
+[package]
+name = "cortex-agent"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "cortex-session"
+path = "src/bin/session.rs"
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

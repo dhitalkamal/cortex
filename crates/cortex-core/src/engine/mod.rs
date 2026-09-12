@@ -1,0 +1,260 @@
+use std::collections::{HashMap, HashSet};
+
+use ropey::Rope;
+use tree_sitter::{Language, Parser, Query, Tree};
+
+use tree_sitter_highlight::{HighlightConfiguration, Highlighter};
+
+use crate::graph::Graph;
+use crate::highlight::{self, HlSpan, HIGHLIGHT_NAMES};
+use crate::intent::QuickFix;
+use crate::lang::Lang;
+use crate::parse::reparse;
+use crate::symbols;
+use crate::types::{FileId, Symbol};
+
+mod infer;
+mod lint;
+mod mutate;
+
+/// A language activated in this session: its grammar, tags query, and (if the
+/// grammar's highlight query is valid) a highlight configuration, built on first
+/// use.
+struct LangState {
+    language: Language,
+    query: Query,
+    bindings: Query,
+    returns: Query,
+    value_bindings: Query,
+    highlight: Option<HighlightConfiguration>,
+}
+
+struct FileState {
+    lang: Lang,
+    rope: Rope,
+    tree: Tree,
+}
+
+/// The Cortex engine. Holds activated languages, open files, and the semantic
+/// graph, and applies intents against them.
+pub struct Engine {
+    parser: Parser,
+    langs: HashMap<Lang, LangState>,
+    files: HashMap<FileId, FileState>,
+    ids: HashMap<String, FileId>,
+    next_id: FileId,
+    graph: Graph,
+}
+
+impl Engine {
+    pub fn new() -> Self {
+        Self {
+            parser: Parser::new(),
+            langs: HashMap::new(),
+            files: HashMap::new(),
+            ids: HashMap::new(),
+            next_id: 0,
+            graph: Graph::new(),
+        }
+    }
+
+    pub fn graph(&self) -> &Graph {
+        &self.graph
+    }
+
+    pub fn text(&self, file: FileId) -> String {
+        self.files[&file].rope.to_string()
+    }
+
+    /// The path a file was opened under.
+    pub fn path_of(&self, file: FileId) -> Option<String> {
+        self.ids
+            .iter()
+            .find(|(_, id)| **id == file)
+            .map(|(path, _)| path.clone())
+    }
+
+    /// The (0-based line, 0-based column, trimmed line text) at a byte offset —
+    /// enough to build a human/agent-readable location.
+    pub fn line_of(&self, file: FileId, byte: usize) -> Option<(usize, usize, String)> {
+        let f = self.files.get(&file)?;
+        let line = f.rope.byte_to_line(byte);
+        let column = byte - f.rope.line_to_byte(line);
+        let text = f.rope.line(line).to_string().trim_end().to_string();
+        Some((line, column, text))
+    }
+
+    fn activate(&mut self, lang: Lang) {
+        if self.langs.contains_key(&lang) {
+            return;
+        }
+        let language = lang.ts_language();
+        let query = Query::new(&language, lang.tags_query()).expect("valid tags query");
+        let bindings = Query::new(&language, lang.bindings_query()).expect("valid bindings query");
+        let returns = Query::new(&language, lang.returns_query()).expect("valid returns query");
+        let value_bindings =
+            Query::new(&language, lang.value_bindings_query()).expect("valid value-bindings query");
+        let highlight = HighlightConfiguration::new(
+            language.clone(),
+            "source",
+            lang.highlights_query(),
+            "",
+            "",
+        )
+        .ok()
+        .map(|mut config| {
+            config.configure(HIGHLIGHT_NAMES);
+            config
+        });
+        self.langs.insert(
+            lang,
+            LangState {
+                language,
+                query,
+                bindings,
+                returns,
+                value_bindings,
+                highlight,
+            },
+        );
+    }
+
+    /// Syntax-highlight spans for a file (non-overlapping, in source order).
+    pub fn highlights(&self, file: FileId) -> Vec<HlSpan> {
+        let Some(state) = self.files.get(&file) else {
+            return vec![];
+        };
+        let Some(config) = self
+            .langs
+            .get(&state.lang)
+            .and_then(|l| l.highlight.as_ref())
+        else {
+            return vec![];
+        };
+        let source = state.rope.to_string();
+        let mut highlighter = Highlighter::new();
+        highlight::compute(&mut highlighter, config, source.as_bytes())
+    }
+
+    /// Open a file, parse it cold, and index its symbols. Returns its id.
+    pub fn open(&mut self, path: &str, text: &str) -> FileId {
+        let lang = Lang::from_path(path).expect("unsupported extension");
+        self.activate(lang);
+
+        let rope = Rope::from_str(text);
+        self.parser
+            .set_language(&self.langs[&lang].language)
+            .unwrap();
+        let tree = reparse(&mut self.parser, &rope, None);
+
+        let id = self.next_id;
+        self.next_id += 1;
+        self.ids.insert(path.to_string(), id);
+
+        let syms = symbols::extract(&self.langs[&lang].query, &tree, &rope, id);
+        self.graph.set_file(id, syms);
+        self.graph.set_file_lang(id, lang);
+        self.graph
+            .set_file_module(id, crate::module::module_path(path));
+        self.files.insert(id, FileState { lang, rope, tree });
+        id
+    }
+
+    pub fn id_of(&self, path: &str) -> Option<FileId> {
+        self.ids.get(path).copied()
+    }
+
+    /// All open file ids, sorted — the basis for a project overview.
+    pub fn open_files(&self) -> Vec<FileId> {
+        let mut ids: Vec<FileId> = self.files.keys().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// Quick-fixes available at a position (create a missing definition, remove
+    /// an unused one). Each is an `Intent`, applied through the normal path.
+    pub fn quick_fixes(&self, file: FileId, byte: usize) -> Vec<QuickFix> {
+        match self.files.get(&file) {
+            Some(state) => crate::quickfix::for_position(
+                &self.graph,
+                &state.tree,
+                &state.rope,
+                state.lang,
+                file,
+                byte,
+            ),
+            None => vec![],
+        }
+    }
+
+    /// Incoming call hierarchy: definitions that call `name`.
+    pub fn callers(&self, file: FileId, name: &str) -> Vec<Symbol> {
+        crate::hierarchy::callers(&self.graph, |f| self.tree_of(f), file, name)
+    }
+
+    /// Outgoing call hierarchy: definitions that `name` calls.
+    pub fn callees(&self, file: FileId, name: &str) -> Vec<Symbol> {
+        crate::hierarchy::callees(&self.graph, |f| self.tree_of(f), file, name)
+    }
+
+    fn tree_of(&self, file: FileId) -> Option<&Tree> {
+        self.files.get(&file).map(|f| &f.tree)
+    }
+
+    /// Types that implement or extend `name` (incoming type hierarchy).
+    pub fn subtypes(&self, name: &str) -> Vec<Symbol> {
+        self.related(|edge| (edge.sup == name).then(|| edge.sub.clone()))
+    }
+
+    /// Types `name` implements or extends (outgoing type hierarchy).
+    pub fn supertypes(&self, name: &str) -> Vec<Symbol> {
+        self.related(|edge| (edge.sub == name).then(|| edge.sup.clone()))
+    }
+
+    /// Files this file depends on: it references a definition living in them.
+    pub fn dependencies_of(&self, file: FileId) -> Vec<FileId> {
+        self.dependency_edges(|r, d| (r.file == file && d.file != file).then_some(d.file))
+    }
+
+    /// Files that depend on this file: they reference a definition it owns.
+    pub fn dependents_of(&self, file: FileId) -> Vec<FileId> {
+        self.dependency_edges(|r, d| (d.file == file && r.file != file).then_some(r.file))
+    }
+
+    fn dependency_edges(&self, pick: impl Fn(&Symbol, &Symbol) -> Option<FileId>) -> Vec<FileId> {
+        let mut files = HashSet::new();
+        for r in self.graph.references() {
+            for d in self.graph.resolve(&r) {
+                if let Some(f) = pick(&r, &d) {
+                    files.insert(f);
+                }
+            }
+        }
+        let mut out: Vec<FileId> = files.into_iter().collect();
+        out.sort_unstable();
+        out
+    }
+
+    fn related(&self, pick: impl Fn(&crate::inherit::Edge) -> Option<String>) -> Vec<Symbol> {
+        let mut names = std::collections::HashSet::new();
+        for state in self.files.values() {
+            let src = state.rope.to_string();
+            for edge in crate::inherit::edges(&state.tree, &src) {
+                if let Some(n) = pick(&edge) {
+                    names.insert(n);
+                }
+            }
+        }
+        self.graph
+            .definitions()
+            .into_iter()
+            .filter(|d| names.contains(&d.name))
+            .collect()
+    }
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
