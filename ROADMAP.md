@@ -12,8 +12,10 @@ about what each requires so they aren't mistaken for quick wins.
   resolution and extract-function parameter _and_ return inference. Rust-focused.
 - **More inspections** — duplicate definition, shadowed import, and unused
   parameter (a tree-based lint behind `Engine::diagnostics()`).
-- **More languages** — Java and C, added through the lazy registry with no
-  changes to the engine, agent, MCP, or UI.
+- **More languages**: Java and C, then C++, Ruby, and Kotlin, added through the
+  lazy registry with no changes to the engine, agent, MCP, or UI. (C++ reuses the
+  C grammar's node shapes; Ruby resolves the explicit-parens call form; Kotlin
+  ships no highlights query in its grammar crate, so a minimal one is inline.)
 
 ## 1. A project / module model → full path-aware imports
 
@@ -70,5 +72,5 @@ functions.
 
 - Editor: horizontal scroll, column-precise mouse hit-testing (needs GPUI text
   measurement), drag-select, multi-cursor. (Undo/redo is done.)
-- More languages (~10 lines of registry each): Kotlin, Ruby, C++.
+- More languages (~10 lines of registry each): next candidates e.g. PHP, Scala, Swift, Lua.
 - Agent: richer refactor tools (inline, change-signature) over the intent path.

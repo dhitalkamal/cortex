@@ -12,7 +12,7 @@ next.
 ## What it does today
 
 - **Languages** (lazy-activated, one registry entry each): Rust, Python,
-  TypeScript, Go, JavaScript.
+  TypeScript, Go, JavaScript, Java, C, C++, Ruby, Kotlin.
 - **Resolution**: lexical scope + shadowing, typed symbols, language isolation,
   import-gated and module-aware cross-file resolution.
 - **Analysis** (live, on every keystroke): unresolved-reference, unused

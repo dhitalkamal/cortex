@@ -97,7 +97,7 @@ impl Engine {
         let highlight = HighlightConfiguration::new(
             language.clone(),
             "source",
-            lang.highlights_query(),
+            &lang.highlights_query(),
             "",
             "",
         )

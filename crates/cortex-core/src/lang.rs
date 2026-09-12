@@ -12,6 +12,9 @@ pub enum Lang {
     JavaScript,
     Java,
     C,
+    Cpp,
+    Ruby,
+    Kotlin,
 }
 
 impl Lang {
@@ -24,6 +27,9 @@ impl Lang {
             "js" => Some(Lang::JavaScript),
             "java" => Some(Lang::Java),
             "c" | "h" => Some(Lang::C),
+            "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" => Some(Lang::Cpp),
+            "rb" => Some(Lang::Ruby),
+            "kt" | "kts" => Some(Lang::Kotlin),
             _ => None,
         }
     }
@@ -37,6 +43,9 @@ impl Lang {
             Lang::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
             Lang::Java => tree_sitter_java::LANGUAGE.into(),
             Lang::C => tree_sitter_c::LANGUAGE.into(),
+            Lang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
+            Lang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
+            Lang::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
         }
     }
 
@@ -110,6 +119,25 @@ impl Lang {
                  (call_expression function: (identifier) @ref)\n\
                  (type_identifier) @ref.type"
             }
+            Lang::Cpp => {
+                "(function_definition declarator: \
+                    (function_declarator declarator: (identifier) @def.function))\n\
+                 (struct_specifier name: (type_identifier) @def.struct)\n\
+                 (class_specifier name: (type_identifier) @def.class)\n\
+                 (call_expression function: (identifier) @ref)\n\
+                 (type_identifier) @ref.type"
+            }
+            Lang::Ruby => {
+                "(method name: (identifier) @def.function)\n\
+                 (class name: (constant) @def.class)\n\
+                 (module name: (constant) @def.class)\n\
+                 (call method: (identifier) @ref)"
+            }
+            Lang::Kotlin => {
+                "(function_declaration name: (identifier) @def.function)\n\
+                 (class_declaration name: (identifier) @def.class)\n\
+                 (call_expression (identifier) @ref)"
+            }
         }
     }
 
@@ -121,7 +149,9 @@ impl Lang {
             Lang::Python => format!("def {name}():\n    pass"),
             Lang::TypeScript | Lang::JavaScript => format!("function {name}() {{}}"),
             Lang::Go => format!("func {name}() {{}}"),
-            Lang::Java | Lang::C => format!("void {name}() {{}}"),
+            Lang::Java | Lang::C | Lang::Cpp => format!("void {name}() {{}}"),
+            Lang::Ruby => format!("def {name}\nend"),
+            Lang::Kotlin => format!("fun {name}() {{}}"),
         }
     }
 
@@ -134,6 +164,9 @@ impl Lang {
             Lang::Go => format!("type {name} struct {{}}"),
             Lang::Java => format!("class {name} {{}}"),
             Lang::C => format!("struct {name} {{}};"),
+            Lang::Cpp => format!("class {name} {{}};"),
+            Lang::Ruby => format!("class {name}\nend"),
+            Lang::Kotlin => format!("class {name}"),
         }
     }
 
@@ -185,16 +218,28 @@ impl Lang {
         }
     }
 
-    /// The grammar's syntax-highlighting query.
-    pub fn highlights_query(&self) -> &'static str {
+    /// The grammar's syntax-highlighting query. Owned because C++ has no
+    /// self-contained query: its grammar's highlights `inherit` C's, so we
+    /// concatenate the C base with the C++ additions. Called once per language
+    /// at activation, so the allocation is a non-issue.
+    pub fn highlights_query(&self) -> String {
         match self {
-            Lang::Rust => tree_sitter_rust::HIGHLIGHTS_QUERY,
-            Lang::Python => tree_sitter_python::HIGHLIGHTS_QUERY,
-            Lang::TypeScript => tree_sitter_typescript::HIGHLIGHTS_QUERY,
-            Lang::Go => tree_sitter_go::HIGHLIGHTS_QUERY,
-            Lang::JavaScript => tree_sitter_javascript::HIGHLIGHT_QUERY,
-            Lang::Java => tree_sitter_java::HIGHLIGHTS_QUERY,
-            Lang::C => tree_sitter_c::HIGHLIGHT_QUERY,
+            Lang::Rust => tree_sitter_rust::HIGHLIGHTS_QUERY.to_string(),
+            Lang::Python => tree_sitter_python::HIGHLIGHTS_QUERY.to_string(),
+            Lang::TypeScript => tree_sitter_typescript::HIGHLIGHTS_QUERY.to_string(),
+            Lang::Go => tree_sitter_go::HIGHLIGHTS_QUERY.to_string(),
+            Lang::JavaScript => tree_sitter_javascript::HIGHLIGHT_QUERY.to_string(),
+            Lang::Java => tree_sitter_java::HIGHLIGHTS_QUERY.to_string(),
+            Lang::C => tree_sitter_c::HIGHLIGHT_QUERY.to_string(),
+            Lang::Cpp => {
+                format!(
+                    "{}\n{}",
+                    tree_sitter_c::HIGHLIGHT_QUERY,
+                    tree_sitter_cpp::HIGHLIGHT_QUERY
+                )
+            }
+            Lang::Ruby => tree_sitter_ruby::HIGHLIGHTS_QUERY.to_string(),
+            Lang::Kotlin => KOTLIN_HIGHLIGHTS.to_string(),
         }
     }
 
@@ -234,10 +279,28 @@ impl Lang {
             }
             Lang::JavaScript => format!("function {name}({}) {{\n    {body}\n}}", names(", ")),
             Lang::Python => format!("def {name}({}):\n    {body}", names(", ")),
-            Lang::Java | Lang::C => format!("void {name}({}) {{\n    {body}\n}}", names(", ")),
+            Lang::Java | Lang::C | Lang::Cpp => {
+                format!("void {name}({}) {{\n    {body}\n}}", names(", "))
+            }
+            Lang::Ruby => format!("def {name}({})\n    {body}\nend", names(", ")),
+            Lang::Kotlin => format!("fun {name}({}) {{\n    {body}\n}}", names(", ")),
         }
     }
 }
+
+/// Kotlin highlights, authored inline: the `tree-sitter-kotlin-ng` crate ships
+/// no highlights query, unlike the other grammar crates. Capture names match the
+/// set in `highlight::HIGHLIGHT_NAMES`; node names match kotlin-ng's grammar
+/// (function/class names are an `identifier` under a `name:` field).
+const KOTLIN_HIGHLIGHTS: &str = "\
+    (function_declaration name: (identifier) @function)\n\
+    (call_expression (identifier) @function)\n\
+    (number_literal) @number\n\
+    (line_comment) @comment\n\
+    (block_comment) @comment\n\
+    (string_literal) @string\n\
+    [\"fun\" \"val\" \"var\" \"class\" \"object\" \"interface\" \"return\" \"if\" \"else\" \
+     \"when\" \"for\" \"while\" \"import\" \"package\" \"in\" \"is\" \"as\"] @keyword";
 
 /// Join parameters as `name{sep}type`, e.g. `c: Config` (Rust) or `c Config` (Go).
 fn typed(params: &[(String, String)], sep: &str) -> String {

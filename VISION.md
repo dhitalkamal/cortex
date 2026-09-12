@@ -230,13 +230,18 @@ structs/enums/classes have real usage counts and go-to-definition works on
 them — a type name at its own definition site is captured as both and the
 self-reference is filtered out.
 
-Rust, Python, TypeScript, Go, JavaScript, Java, and C are supported, and each new
+Rust, Python, TypeScript, Go, JavaScript, Java, C, C++, Ruby, and Kotlin are
+supported, and each new
 one proved the lazy-registry claim: a `Lang` variant, an extension mapping, a
 grammar, a tags query, and the stub/wrap strings — nothing in resolution, the
 incremental engine, the agent API, the MCP server, or the UI changed, and a file
 in the new language immediately worked end-to-end (context, find-usages, rename,
 diagnostics, hierarchies) through all of them. Java and C were added this way in
-one commit each; the deep semantic layers (type inference, most inspections)
+one commit each, then C++, Ruby, and Kotlin the same way (C++ reuses the C
+grammar's node shapes; Ruby resolves the explicit-parens call form, since a bare
+`helper` is lexically a variable read; Kotlin's grammar crate ships no highlights
+query, so a minimal one is authored inline); the deep semantic layers (type
+inference, most inspections)
 remain Rust-focused, so the newer languages get structure, navigation, and
 highlighting but not yet type-aware resolution.
 
