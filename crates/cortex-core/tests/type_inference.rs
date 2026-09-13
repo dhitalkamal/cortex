@@ -1,7 +1,7 @@
-// type-aware resolution for Python and TypeScript: the shallow expression typer
-// (typed params, annotated/initializer bindings, call/method return types) that
-// was Rust-only now drives method-call resolution and variable typing for these
-// two as well. mirrors the Rust cases in resolution.rs.
+// type-aware resolution for Python, TypeScript, and Java: the shallow expression
+// typer (typed params, annotated/initializer bindings, call/method return types)
+// that was Rust-only now drives method-call resolution and variable typing for
+// these as well. mirrors the Rust cases in resolution.rs.
 use cortex_core::Engine;
 
 // --- Python ---
@@ -157,6 +157,79 @@ function f(): number {\n\
     let at = src.find("w.render()").unwrap();
     assert_eq!(engine.type_of(file, "w", at).as_deref(), Some("Widget"));
 
+    let show = src.find(".show()").unwrap() + 1;
+    let s = engine.resolve_method_call(file, show);
+    assert_eq!(s.len(), 1);
+    assert_eq!(s[0].container.as_deref(), Some("Frame"));
+}
+
+// --- Java ---
+
+#[test]
+fn java_resolves_method_calls_by_receiver_type() {
+    let src = "class Config {\n\
+\x20   int level() { return 0; }\n\
+}\n\
+class A {\n\
+\x20   int f(Config c) { return c.level(); }\n\
+}\n";
+    let mut engine = Engine::new();
+    let file = engine.open("A.java", src);
+
+    let call = src.rfind("level").unwrap() + 1;
+    let target = engine.resolve_method_call(file, call);
+    assert_eq!(target.len(), 1);
+    assert_eq!(target[0].name, "level");
+    assert_eq!(target[0].container.as_deref(), Some("Config"));
+}
+
+#[test]
+fn java_infers_typed_local_and_constructor() {
+    let src = "class Config {\n\
+\x20   int level() { return 0; }\n\
+}\n\
+class A {\n\
+\x20   int f() {\n\
+\x20       Config d = new Config();\n\
+\x20       return d.level();\n\
+\x20   }\n\
+}\n";
+    let mut engine = Engine::new();
+    let file = engine.open("A.java", src);
+    let at = src.find("d.level()").unwrap();
+
+    // Config d = new Config() -> d: Config (explicit type; new is the constructor).
+    assert_eq!(engine.type_of(file, "d", at).as_deref(), Some("Config"));
+    let call = src.rfind("level").unwrap() + 1;
+    assert_eq!(engine.resolve_method_call(file, call).len(), 1);
+}
+
+#[test]
+fn java_infers_var_and_method_chains() {
+    // Config.build() -> Widget; Widget.render() -> Frame; Frame.show() -> int.
+    let src = "class Widget {\n\
+\x20   Frame render() { return new Frame(); }\n\
+}\n\
+class Frame {\n\
+\x20   int show() { return 0; }\n\
+}\n\
+class Config {\n\
+\x20   Widget build() { return new Widget(); }\n\
+}\n\
+class A {\n\
+\x20   int f(Config c) {\n\
+\x20       var w = c.build();\n\
+\x20       return w.render().show();\n\
+\x20   }\n\
+}\n";
+    let mut engine = Engine::new();
+    let file = engine.open("A.java", src);
+
+    // var w = c.build() -> w: Widget (var must not be read as a type).
+    let at = src.find("w.render()").unwrap();
+    assert_eq!(engine.type_of(file, "w", at).as_deref(), Some("Widget"));
+
+    // w.render().show() -> .show resolves on the chain's Frame return type.
     let show = src.find(".show()").unwrap() + 1;
     let s = engine.resolve_method_call(file, show);
     assert_eq!(s.len(), 1);

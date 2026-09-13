@@ -168,6 +168,23 @@ impl Engine {
             }
             // ts `new Config()`: the constructed type is the constructor name.
             "new_expression" => node.child_by_field_name("constructor").map(text),
+            // java `new Config()`: the constructed type is the `type` field.
+            "object_creation_expression" => node.child_by_field_name("type").map(text),
+            // java `recv.method(...)` / `method(...)`: a self-contained call node
+            // with `object` (the receiver, absent for an unqualified call) and
+            // `name` fields, rather than a call wrapping a member access.
+            "method_invocation" => {
+                let name = node.child_by_field_name("name")?;
+                match node.child_by_field_name("object") {
+                    Some(obj) => {
+                        let recv_ty = self.infer_expr(file, obj, depth + 1)?;
+                        self.return_type(file, Some(&recv_ty), &text(name))
+                    }
+                    None => self
+                        .return_type(file, None, &text(name))
+                        .or_else(|| self.constructor_type(file, &text(name))),
+                }
+            }
             _ => None,
         }
     }
@@ -243,6 +260,16 @@ fn receiver_and_method(access: Node) -> Option<(Node, Node)> {
 fn method_call_at(node: Node) -> Option<(Node, Node)> {
     let mut current = Some(node);
     while let Some(n) = current {
+        // java: the call node itself carries receiver + method.
+        if n.kind() == "method_invocation" {
+            if let (Some(obj), Some(name)) = (
+                n.child_by_field_name("object"),
+                n.child_by_field_name("name"),
+            ) {
+                return Some((obj, name));
+            }
+        }
+        // rust/python/ts: a member access that is the function of a call node.
         let parent_is_call = matches!(
             n.parent().map(|p| p.kind()),
             Some("call_expression") | Some("call")

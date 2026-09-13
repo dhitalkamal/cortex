@@ -154,6 +154,11 @@ pub fn extract_bindings(query: &Query, tree: &Tree, rope: &Rope) -> Vec<Binding>
             if let Some((lo, hi)) = binding_scope(nn) {
                 let name = rope.byte_slice(nn.byte_range()).to_string();
                 let ty = rope.byte_slice(tn.byte_range()).to_string();
+                // `var` (java/ts) and `auto` (c++) are inference placeholders, not
+                // real types; skip them so value-based inference drives instead.
+                if ty == "var" || ty == "auto" {
+                    continue;
+                }
                 out.push((name, ty, lo, hi));
             }
         }

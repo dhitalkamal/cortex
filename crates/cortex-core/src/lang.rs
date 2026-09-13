@@ -206,6 +206,14 @@ impl Lang {
                  (variable_declarator name: (identifier) @name \
                     type: (type_annotation (type_identifier) @type))"
             }
+            // java: typed parameter `Config c` and typed local `Config d = ...`.
+            // the local's type sits on local_variable_declaration, the name in the
+            // declarator. `var` is captured too but filtered as a non-type below.
+            Lang::Java => {
+                "(formal_parameter type: (type_identifier) @type name: (identifier) @name)\n\
+                 (local_variable_declaration type: (type_identifier) @type \
+                    declarator: (variable_declarator name: (identifier) @name))"
+            }
             _ => "",
         }
     }
@@ -232,6 +240,11 @@ impl Lang {
                  (method_definition name: (property_identifier) @fname \
                     return_type: (type_annotation (type_identifier) @ret))"
             }
+            // java: a method's declared return type is the `type:` field before the
+            // name; only class-typed returns (type_identifier) matter for chaining.
+            Lang::Java => {
+                "(method_declaration type: (type_identifier) @ret name: (identifier) @fname)"
+            }
             _ => "",
         }
     }
@@ -250,6 +263,8 @@ impl Lang {
             Lang::TypeScript => {
                 "(variable_declarator name: (identifier) @name value: (_) @value)"
             }
+            // java: `Type x = <expr>` / `var x = <expr>` (both variable_declarator).
+            Lang::Java => "(variable_declarator name: (identifier) @name value: (_) @value)",
             _ => "",
         }
     }
