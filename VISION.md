@@ -160,12 +160,14 @@ an open-world view (only the opened files), so a private top-level item with no
 usages might still be used in a file not yet opened, or be an entry point. A
 lexically-scoped local, by contrast, cannot be referenced from another file, so
 zero usages is conclusive. Whole-program loading (below) supplies the closed
-world that would make top-level unused provable; the remaining gap is
-attribute-awareness (a private `#[test]` fn or an entry point is called by a
-harness the graph doesn't see), so that inspection waits on reading attributes,
-not on loading. Diagnostics are derived from the live graph, shown in the
-window's problems bar, and exposed to the agent over MCP. More inspections layer
-on the same mechanism.
+world that makes top-level unused provable, so in that mode the inspection also
+flags a private, unused top-level function or type. It stays conservative: only
+in whole-program mode, only private (not exported) free functions and types (not
+methods, which may satisfy a trait/interface), and never an attributed item
+(`#[test]`, `#[no_mangle]`) or a conventional entry point (`main`/`init`), since
+those are reached by a harness the graph doesn't see. Diagnostics are derived
+from the live graph, shown in the window's problems bar, and exposed to the agent
+over MCP. More inspections layer on the same mechanism.
 
 Some inspections need syntax the graph doesn't index — an unused parameter, for
 instance, turns on whether a name appears anywhere in a function body, and bare

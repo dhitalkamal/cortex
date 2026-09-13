@@ -29,9 +29,12 @@ about what each requires so they aren't mistaken for quick wins.
   (skipping build/vendor/vcs dirs) so find-usages, resolution, dependencies, and
   the overview see the complete program. The engine stays a VFS: the pure
   index-policy and bulk `load_files` are in core, the filesystem walk in the
-  agent. This is the closed world that unblocks top-level unused-detection - which
-  now waits only on attribute-awareness (skip `#[test]`/entry points), not on
-  loading.
+  agent.
+- **Top-level unused-detection**: in whole-program mode (the closed world above),
+  a private, unused, un-attributed top-level free function or type is flagged.
+  Conservative by construction: exported API, methods (may satisfy a
+  trait/interface), attributed items (`#[test]`/`#[no_mangle]`), and entry points
+  (`main`/`init`) are all left alone. Open-world (hand-opened files) is unchanged.
 
 ## 1. A project / module model → full path-aware imports
 

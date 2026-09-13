@@ -177,6 +177,8 @@ impl Engine {
             self.open(&path, &text);
             loaded += 1;
         }
+        // a project has been loaded as one program: enable closed-world checks.
+        self.graph.set_whole_program(true);
         loaded
     }
 

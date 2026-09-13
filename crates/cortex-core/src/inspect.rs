@@ -50,9 +50,28 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     format!("unresolved {what} `{}`", s.name),
                 ));
             }
-            // A scoped (nested/local) definition nobody uses. Top-level
-            // definitions are skipped — they may be public API.
+            // A scoped (nested/local) definition nobody uses.
             SymbolRole::Def if s.scope.is_some() && g.usages(s).is_empty() => {
+                out.push(diag(
+                    s,
+                    Severity::Warning,
+                    format!("unused {} `{}`", s.kind.label(), s.name),
+                ));
+            }
+            // A top-level definition nobody uses - only sound in whole-program
+            // mode (a closed world). Restricted to private, un-attributed free
+            // functions and types: exported items are API, attributed/entry-point
+            // items may be reached by a harness, and methods may satisfy a
+            // trait/interface and be called dynamically.
+            SymbolRole::Def
+                if g.is_whole_program()
+                    && s.scope.is_none()
+                    && !s.exported
+                    && !s.attributed
+                    && !is_entry_point(&s.name)
+                    && flaggable_toplevel(s.kind)
+                    && g.usages(s).is_empty() =>
+            {
                 out.push(diag(
                     s,
                     Severity::Warning,
@@ -76,6 +95,27 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             _ => {}
         }
     }
+}
+
+/// A conventional entry point or harness hook, never flagged unused even when
+/// nothing in the program calls it directly.
+fn is_entry_point(name: &str) -> bool {
+    matches!(name, "main" | "init")
+}
+
+/// Kinds safe to report as unused at the top level: free functions and types.
+/// Methods are excluded (they may satisfy a trait/interface, called dynamically).
+fn flaggable_toplevel(kind: SymbolKind) -> bool {
+    matches!(
+        kind,
+        SymbolKind::Function
+            | SymbolKind::Struct
+            | SymbolKind::Enum
+            | SymbolKind::Trait
+            | SymbolKind::Class
+            | SymbolKind::Interface
+            | SymbolKind::TypeAlias
+    )
 }
 
 /// Two module-level items with the same name and container in one file are a

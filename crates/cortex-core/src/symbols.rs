@@ -192,6 +192,19 @@ fn java_is_private(node: Node) -> bool {
     false
 }
 
+/// Whether a definition (`node` is its name) carries an attribute. Rust
+/// attributes are `attribute_item` nodes preceding the item as siblings, so we
+/// check the item's previous sibling. Other languages: not modeled (false).
+fn is_attributed(node: Node, lang: Lang) -> bool {
+    if lang != Lang::Rust {
+        return false;
+    }
+    // the item is the name's parent (function_item, struct_item, ...).
+    node.parent()
+        .and_then(|item| item.prev_sibling())
+        .is_some_and(|s| s.kind() == "attribute_item")
+}
+
 /// The first child of `node` (named or anonymous) with the given kind.
 fn child_of_kind<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
     (0..node.child_count())
@@ -363,8 +376,9 @@ pub fn extract_range(
                 None
             };
             let name = rope.byte_slice(range.clone()).to_string();
-            // visibility is meaningful only for definitions.
+            // visibility and attributes are meaningful only for definitions.
             let exported = role != SymbolRole::Def || is_exported(cap.node, lang, &name);
+            let attributed = role == SymbolRole::Def && is_attributed(cap.node, lang);
             out.push(Symbol {
                 name,
                 role,
@@ -376,6 +390,7 @@ pub fn extract_range(
                 module,
                 container,
                 exported,
+                attributed,
             });
         }
     }

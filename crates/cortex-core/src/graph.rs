@@ -13,6 +13,9 @@ pub struct Graph {
     langs: HashMap<FileId, Lang>,
     modules: HashMap<FileId, Vec<String>>,
     dirs: HashMap<FileId, Vec<String>>,
+    /// True once a whole project has been loaded (not just hand-opened files).
+    /// Top-level unused-detection is only sound in this closed-world mode.
+    whole_program: bool,
 }
 
 impl Graph {
@@ -58,6 +61,16 @@ impl Graph {
 
     fn dir_of(&self, file: FileId) -> &[String] {
         self.dirs.get(&file).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// Record that the graph now holds a whole program (a closed world), which
+    /// makes top-level unused-detection sound.
+    pub fn set_whole_program(&mut self, yes: bool) {
+        self.whole_program = yes;
+    }
+
+    pub(crate) fn is_whole_program(&self) -> bool {
+        self.whole_program
     }
 
     pub(crate) fn symbols(&self) -> impl Iterator<Item = &Symbol> {
