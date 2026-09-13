@@ -47,12 +47,7 @@ impl Agent {
             .graph()
             .definitions()
             .into_iter()
-            .map(|d| DefInfo {
-                usage_count: self.engine.graph().usages(&d).len(),
-                location: self.location(&d),
-                kind: d.kind.label().into(),
-                name: d.name,
-            })
+            .map(|d| self.def_info(&d))
             .collect()
     }
 
@@ -138,6 +133,7 @@ impl Agent {
                     .map(|d| SymbolSummary {
                         name: d.name,
                         kind: d.kind.label().into(),
+                        public: d.exported,
                     })
                     .collect();
                 let depends_on = self
@@ -207,6 +203,7 @@ impl Agent {
             location: self.location(d),
             kind: d.kind.label().into(),
             name: d.name.clone(),
+            public: d.exported,
         }
     }
 

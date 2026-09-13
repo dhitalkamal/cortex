@@ -45,6 +45,7 @@ pub fn reindex(
     start: usize,
     old_end: usize,
     new_end: usize,
+    lang: crate::lang::Lang,
 ) -> (Vec<Symbol>, ReindexTimes) {
     // The changed window must cover the *full* extent the reparse touched, not
     // just the edited item: one edit can restructure how downstream text parses
@@ -61,7 +62,7 @@ pub fn reindex(
     let diff = td.elapsed();
 
     let te = Instant::now();
-    let fresh = symbols::extract_range(query, new_tree, rope, file, lo, hi);
+    let fresh = symbols::extract_range(query, new_tree, rope, file, lo, hi, lang);
     let extract = te.elapsed();
 
     let ts = Instant::now();

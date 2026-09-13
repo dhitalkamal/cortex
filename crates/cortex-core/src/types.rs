@@ -87,6 +87,11 @@ pub struct Symbol {
     /// For a method, the type it is defined on (Rust `impl Config`, or a
     /// Python/TS class); `None` for free functions and non-definitions.
     pub container: Option<String>,
+    /// Whether a definition is visible outside its module/file: Rust `pub`, a
+    /// TS/JS `export`, a Go capitalized name, a non-`private` Java member, a
+    /// non-underscore Python name. Meaningful only for definitions (false for
+    /// references and imports). Defaults to exported when visibility is unknown.
+    pub exported: bool,
 }
 
 impl Symbol {

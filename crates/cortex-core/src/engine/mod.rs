@@ -151,7 +151,7 @@ impl Engine {
         self.next_id += 1;
         self.ids.insert(path.to_string(), id);
 
-        let syms = symbols::extract(&self.langs[&lang].query, &tree, &rope, id);
+        let syms = symbols::extract(&self.langs[&lang].query, &tree, &rope, id, lang);
         self.graph.set_file(id, syms);
         self.graph.set_file_lang(id, lang);
         self.graph

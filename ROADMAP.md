@@ -16,6 +16,11 @@ about what each requires so they aren't mistaken for quick wins.
   language).
 - **More inspections** — duplicate definition, shadowed import, and unused
   parameter (a tree-based lint behind `Engine::diagnostics()`).
+- **Visibility model**: every definition carries an `exported` bit (Rust `pub`,
+  TS/JS `export`, Go capitalization, non-`private` Java, non-underscore Python),
+  reported by the overview and per-symbol cards as the module's API surface. It
+  does not expand unused-detection: the engine's open-world view can't prove a
+  top-level definition unused, so that stays whole-program work, not visibility.
 - **More languages**: Java and C, then C++, Ruby, and Kotlin, added through the
   lazy registry with no changes to the engine, agent, MCP, or UI. (C++ reuses the
   C grammar's node shapes; Ruby resolves the explicit-parens call form; Kotlin
@@ -37,11 +42,13 @@ Resolution never crosses languages even when two files share a module path.
   specifiers work, but `paths`/`baseUrl` mappings and node_modules are not read.
 - **Explicit `mod` declarations**: the derivation assumes filesystem convention;
   it doesn't yet read `mod foo;` / `#[path]` overrides.
-- **Visibility** (`pub`, `__all__`, `export`) to decide what a module actually
-  exposes, and to make the unused-definition inspection safe for top-level items.
 
-**Why the rest is deferred.** A visibility model plus tsconfig alias resolution
-is a genuine subsystem, not one rule.
+(The visibility model that decides what a module exposes is done; see Recently
+delivered. Making unused-detection safe for top-level items is separate: it needs
+whole-program loading, not visibility, because of the open-world view.)
+
+**Why the rest is deferred.** tsconfig alias resolution plus explicit `mod`/path
+overrides is a genuine subsystem, not one rule.
 
 ## 2. The Salsa-backed incremental query layer
 

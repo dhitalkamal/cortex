@@ -173,6 +173,7 @@ impl Engine {
             start,
             old_end,
             new_end,
+            f.lang,
         );
         self.graph.set_file(file, next);
 
@@ -207,7 +208,7 @@ impl Engine {
         f.tree = tree;
 
         let t1 = Instant::now();
-        let syms = symbols::extract(&self.langs[&f.lang].query, &f.tree, &f.rope, file);
+        let syms = symbols::extract(&self.langs[&f.lang].query, &f.tree, &f.rope, file, f.lang);
         let extract = t1.elapsed();
         self.graph.set_file(file, syms);
 

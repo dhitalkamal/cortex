@@ -140,8 +140,8 @@ package, `__init__` folded to its directory), and TypeScript relative specifiers
 (`import {x} from './foo'` / `'../a/b'`, resolved against the file's directory).
 Each still matches a target module path against the open files and keeps the
 permissive fallback, and resolution never crosses languages even when two share a
-module path. Remaining: visibility (`pub`/`export`/`__all__`), explicit `mod`
-declarations, and TS `tsconfig` path aliases (see ROADMAP.md).
+module path. Remaining: explicit `mod` declarations and TS `tsconfig` path
+aliases (see ROADMAP.md).
 
 On-the-fly analysis builds directly on resolution, and lives in its own
 `inspect` module so inspections can grow without bloating the graph. Five so
@@ -154,9 +154,14 @@ module-level items sharing a name and container in one file are a
 duplicate-definition error (Rust-only, where it is an unambiguous compile error;
 methods of the same name in different `impl`s are correctly not flagged). The
 first three have quick-fixes (create / remove).
-Unused is deliberately limited to scoped definitions — a top-level definition may
-be public API, and visibility is not modeled yet, so flagging it would be a false
-positive. Diagnostics are derived from the live graph, shown in the window's
+Unused is deliberately limited to scoped definitions. A top-level definition
+cannot be proven unused here even with the visibility model below: the engine has
+an open-world view (only the opened files), so a private top-level item with no
+usages might still be used in a file not yet opened, or be an entry point. A
+lexically-scoped local, by contrast, cannot be referenced from another file, so
+zero usages is conclusive. Proving top-level unused would need whole-program
+loading, not just visibility. Diagnostics are derived from the live graph, shown
+in the window's
 problems bar, and exposed to the agent over MCP. More inspections layer on the
 same mechanism.
 
@@ -220,10 +225,18 @@ reference in A resolves to a definition in B. `dependencies_of` / `dependents_of
 give the module graph — what an agent asks to understand a codebase's shape
 without reading every file.
 
-Project overview composes it all: per file, its public definitions (name + kind)
-and its dependencies, plus the project's problem count — a compact architecture
-map an agent consumes instead of reading the whole tree. Exposed over MCP as
-`overview`.
+Project overview composes it all: per file, its definitions (name + kind, each
+tagged public or not) and its dependencies, plus the project's problem count, a
+compact architecture map an agent consumes instead of reading the whole tree.
+Exposed over MCP as `overview`.
+
+Every definition carries a visibility bit, computed per language at extraction:
+Rust `pub`, a TypeScript/JavaScript `export`, a Go capitalized name, a
+non-`private` Java member, a non-underscore Python name (dunders excepted). It
+defaults to exported whenever visibility is unknown, so nothing public is ever
+mistaken for private. This is the model of what a module actually exposes; the
+overview and the agent's per-symbol cards report it as an API-surface flag. It
+deliberately does not expand unused-detection, for the open-world reason above.
 
 Extract-function is a refactoring over the intent protocol: a selected range
 becomes a new function and the selection is replaced with a call to it — Alt+M in
@@ -240,7 +253,7 @@ same `Intent` path humans and the agent share. In the window it is Alt+Enter on
 the reference; over MCP it is `apply_quick_fix`. Applying it clears the
 diagnostic on the next incremental recompute.
 
-Full block-level variable scoping, visibility, and the Salsa query layer come
+Full block-level variable scoping and the Salsa query layer come
 next. On Salsa specifically: the two residual linear costs are tree-sitter's own
 `parse` and `changed_ranges`; Salsa memoizes _derived_ queries, so it would not
 remove those without also replacing the parser — a later architectural bet, not
