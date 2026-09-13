@@ -12,6 +12,10 @@ pub struct Graph {
     files: HashMap<FileId, Vec<Symbol>>,
     langs: HashMap<FileId, Lang>,
     modules: HashMap<FileId, Vec<String>>,
+    dirs: HashMap<FileId, Vec<String>>,
+    /// True once a whole project has been loaded (not just hand-opened files).
+    /// Top-level unused-detection is only sound in this closed-world mode.
+    whole_program: bool,
 }
 
 impl Graph {
@@ -47,6 +51,26 @@ impl Graph {
 
     fn module_of(&self, file: FileId) -> &[String] {
         self.modules.get(&file).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// Record a file's directory module (`pkg/foo.py` -> `["pkg"]`), the base
+    /// for Python/TS relative imports.
+    pub fn set_file_dir(&mut self, file: FileId, dir: Vec<String>) {
+        self.dirs.insert(file, dir);
+    }
+
+    fn dir_of(&self, file: FileId) -> &[String] {
+        self.dirs.get(&file).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// Record that the graph now holds a whole program (a closed world), which
+    /// makes top-level unused-detection sound.
+    pub fn set_whole_program(&mut self, yes: bool) {
+        self.whole_program = yes;
+    }
+
+    pub(crate) fn is_whole_program(&self) -> bool {
+        self.whole_program
     }
 
     pub(crate) fn symbols(&self) -> impl Iterator<Item = &Symbol> {
@@ -126,11 +150,18 @@ impl Graph {
             return vec![];
         }
         let current = self.module_of(reference.file);
+        let current_dir = self.dir_of(reference.file);
         let targets: Vec<Vec<String>> = imports
             .iter()
             .filter_map(|imp| imp.module.as_deref())
-            .filter_map(|prefix| crate::module::resolve_prefix(current, prefix))
+            .filter_map(|prefix| {
+                lang.and_then(|l| crate::module::resolve_import(current, current_dir, prefix, l))
+            })
             .collect();
+        // a target file matches by module path. cross-language files may share a
+        // path, but they are never among `candidates` (which is language-filtered)
+        // and file ids are unique, so they only ever act as a harmless allowlist
+        // entry; resolution itself never crosses languages.
         let target_files: HashSet<FileId> = self
             .modules
             .iter()

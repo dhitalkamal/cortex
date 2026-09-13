@@ -133,8 +133,15 @@ whose module path matches the target wins, so `use crate::foo::helper` picks
 `src/foo.rs` even when three other files also define `helper`. When no open file
 matches the target — a flat set of files with no crate root — resolution falls
 back to the old permissive "any same-language file" rule, so structure-less
-projects still resolve. The model lives in a small `module` module; visibility
-(`pub`) and non-Rust module systems are still future work (see ROADMAP.md).
+projects still resolve. The model lives in a small `module` module and now spans
+three ecosystems: Rust `::` paths, Python dotted and dot-relative packages
+(`from foo.bar import x`, `from .foo import x`, climbing dots against the file's
+package, `__init__` folded to its directory), and TypeScript relative specifiers
+(`import {x} from './foo'` / `'../a/b'`, resolved against the file's directory).
+Each still matches a target module path against the open files and keeps the
+permissive fallback, and resolution never crosses languages even when two share a
+module path. Remaining: explicit `mod` declarations and TS `tsconfig` path
+aliases (see ROADMAP.md).
 
 On-the-fly analysis builds directly on resolution, and lives in its own
 `inspect` module so inspections can grow without bloating the graph. Five so
@@ -147,11 +154,20 @@ module-level items sharing a name and container in one file are a
 duplicate-definition error (Rust-only, where it is an unambiguous compile error;
 methods of the same name in different `impl`s are correctly not flagged). The
 first three have quick-fixes (create / remove).
-Unused is deliberately limited to scoped definitions — a top-level definition may
-be public API, and visibility is not modeled yet, so flagging it would be a false
-positive. Diagnostics are derived from the live graph, shown in the window's
-problems bar, and exposed to the agent over MCP. More inspections layer on the
-same mechanism.
+Unused is deliberately limited to scoped definitions. A top-level definition
+cannot be proven unused here even with the visibility model below: the engine has
+an open-world view (only the opened files), so a private top-level item with no
+usages might still be used in a file not yet opened, or be an entry point. A
+lexically-scoped local, by contrast, cannot be referenced from another file, so
+zero usages is conclusive. Whole-program loading (below) supplies the closed
+world that makes top-level unused provable, so in that mode the inspection also
+flags a private, unused top-level function or type. It stays conservative: only
+in whole-program mode, only private (not exported) free functions and types (not
+methods, which may satisfy a trait/interface), and never an attributed item
+(`#[test]`, `#[no_mangle]`) or a conventional entry point (`main`/`init`), since
+those are reached by a harness the graph doesn't see. Diagnostics are derived
+from the live graph, shown in the window's problems bar, and exposed to the agent
+over MCP. More inspections layer on the same mechanism.
 
 Some inspections need syntax the graph doesn't index — an unused parameter, for
 instance, turns on whether a name appears anywhere in a function body, and bare
@@ -190,15 +206,53 @@ both resolve, since `&`/`&mut`/parentheses pass the inner type through. This is
 deliberately partial — no generics or field-access types yet — but it is the
 foundation those extend.
 
+The same typer now drives Python, TypeScript, Java, and Go, not just Rust. The
+three inputs are per-language queries (typed params, annotated and initializer
+bindings, declared return types) over each grammar's own nodes: Python
+`c: Config` / `x = make()` / `def build(self) -> Widget`, TypeScript
+`c: Config` / `const x = make()` / `build(): Widget`, Java
+`Config c` / `Config d = ...` / `Widget build()`, Go
+`c Config` / `x := make()` / `func (c Config) build() Widget`. The expression
+typer reads each language's call and member-access shapes (Python `call` +
+`attribute`, TypeScript `call_expression` + `member_expression`, Java
+`method_invocation`, Go `selector_expression`) and treats construction as the
+constructed type (Python `Config()`, TypeScript `new Config()`, Java
+`new Config()`, Go `Config{}`), so method-call resolution and chains
+(`Config().build().render()`) light up for all five. Go methods are keyed by
+their receiver type (pointer receivers unwrapped), and `var` (java) locals are
+typed from their initializer, not the placeholder keyword. JavaScript rides the
+same machinery but, lacking type annotations, infers only from construction
+(`const c = new Config()` types `c`), so method calls on a constructed value
+resolve while annotation-driven chains do not. Method lookup is constrained to
+the caller's language, so a Python `Config.level` and a TypeScript `Config.level`
+never cross.
+
 Dependency analysis falls out of resolution: file A depends on file B when a
 reference in A resolves to a definition in B. `dependencies_of` / `dependents_of`
 give the module graph — what an agent asks to understand a codebase's shape
 without reading every file.
 
-Project overview composes it all: per file, its public definitions (name + kind)
-and its dependencies, plus the project's problem count — a compact architecture
-map an agent consumes instead of reading the whole tree. Exposed over MCP as
-`overview`.
+Project overview composes it all: per file, its definitions (name + kind, each
+tagged public or not) and its dependencies, plus the project's problem count, a
+compact architecture map an agent consumes instead of reading the whole tree.
+Exposed over MCP as `overview`.
+
+Whole-program loading turns these project-wide reports from "the files you opened"
+into "the whole codebase". The engine stays a pure VFS - it never reads the
+filesystem, only path-plus-text - so the filesystem walk lives one layer out in
+the agent, which discovers indexable sources (skipping build, vendor, and vcs
+directories by a shared rule) and hands them to `Engine::load_files` as one
+program. After a `load_project`, find-usages, resolution, the dependency graph,
+and the overview all see the complete program with nothing opened by hand,
+exposed over MCP as `load_project`.
+
+Every definition carries a visibility bit, computed per language at extraction:
+Rust `pub`, a TypeScript/JavaScript `export`, a Go capitalized name, a
+non-`private` Java member, a non-underscore Python name (dunders excepted). It
+defaults to exported whenever visibility is unknown, so nothing public is ever
+mistaken for private. This is the model of what a module actually exposes; the
+overview and the agent's per-symbol cards report it as an API-surface flag. It
+deliberately does not expand unused-detection, for the open-world reason above.
 
 Extract-function is a refactoring over the intent protocol: a selected range
 becomes a new function and the selection is replaced with a call to it — Alt+M in
@@ -209,13 +263,22 @@ becomes the return (`fn go(c: Config) -> Widget`). Selections ending in `;` are
 statements and correctly get no return type. The structural transform and
 re-indexing were always correct; the signature is now correct too.
 
+Inline-variable is the inverse, also over the intent protocol: at a local
+binding, each in-scope use is replaced by the parenthesized initializer and the
+declaration line is removed (`inline` over MCP). It is deliberately conservative,
+returning a no-op rather than a wrong edit whenever the binding is shadowed by a
+nested redeclaration, reassigned after its declaration, or a member access rather
+than a plain local. It works across the languages with an initializer-binding
+query (Rust `let`, TS/JS `const`/`let`, Python assignment, Go `:=`, Java local).
+Inline-function and change-signature are the natural next refactors on this path.
+
 Quick-fixes close the analyze→act loop: an unresolved-reference diagnostic offers
 "Create function/struct `name`", generated per language and applied through the
 same `Intent` path humans and the agent share. In the window it is Alt+Enter on
 the reference; over MCP it is `apply_quick_fix`. Applying it clears the
 diagnostic on the next incremental recompute.
 
-Full block-level variable scoping, visibility, and the Salsa query layer come
+Full block-level variable scoping and the Salsa query layer come
 next. On Salsa specifically: the two residual linear costs are tree-sitter's own
 `parse` and `changed_ranges`; Salsa memoizes _derived_ queries, so it would not
 remove those without also replacing the parser — a later architectural bet, not
@@ -230,15 +293,23 @@ structs/enums/classes have real usage counts and go-to-definition works on
 them — a type name at its own definition site is captured as both and the
 self-reference is filtered out.
 
-Rust, Python, TypeScript, Go, JavaScript, Java, and C are supported, and each new
+Rust, Python, TypeScript, Go, JavaScript, Java, C, C++, Ruby, and Kotlin are
+supported, and each new
 one proved the lazy-registry claim: a `Lang` variant, an extension mapping, a
 grammar, a tags query, and the stub/wrap strings — nothing in resolution, the
 incremental engine, the agent API, the MCP server, or the UI changed, and a file
 in the new language immediately worked end-to-end (context, find-usages, rename,
 diagnostics, hierarchies) through all of them. Java and C were added this way in
-one commit each; the deep semantic layers (type inference, most inspections)
-remain Rust-focused, so the newer languages get structure, navigation, and
-highlighting but not yet type-aware resolution.
+one commit each, then C++, Ruby, and Kotlin the same way (C++ reuses the C
+grammar's node shapes; Ruby resolves the explicit-parens call form, since a bare
+`helper` is lexically a variable read; Kotlin's grammar crate ships no highlights
+query, so a minimal one is authored inline). Type inference now covers Rust,
+Python, TypeScript, Java, Go, and (constructor-only) JavaScript (method-call
+resolution and chains); the
+remaining deep layers (most inspections, and type inference for the other
+languages) stay
+Rust-focused, so those languages get structure, navigation, and highlighting but
+not yet type-aware resolution.
 
 A native GPUI window (`cortex-ui`) renders an IntelliJ-style structure + source
 view driven entirely by the engine's graph — the human half of the one-engine,

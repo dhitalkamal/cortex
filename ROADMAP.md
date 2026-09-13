@@ -9,32 +9,56 @@ about what each requires so they aren't mistaken for quick wins.
 - **Type awareness** — a shallow recursive expression typer: typed params,
   typed/struct-literal lets, call/associated-fn return types, and method-chain
   returns (`a.b().c()`), container-keyed and cross-file. It powers method-call
-  resolution and extract-function parameter _and_ return inference. Rust-focused.
+  resolution and extract-function parameter _and_ return inference. Now spans
+  Rust, Python, TypeScript, Java, and Go (per-language binding/return queries
+  plus constructor and member-access handling; Go methods keyed by receiver type,
+  `var` locals typed from their initializer; method lookup stays within one
+  language).
 - **More inspections** — duplicate definition, shadowed import, and unused
   parameter (a tree-based lint behind `Engine::diagnostics()`).
-- **More languages** — Java and C, added through the lazy registry with no
-  changes to the engine, agent, MCP, or UI.
+- **Visibility model**: every definition carries an `exported` bit (Rust `pub`,
+  TS/JS `export`, Go capitalization, non-`private` Java, non-underscore Python),
+  reported by the overview and per-symbol cards as the module's API surface. It
+  does not expand unused-detection: the engine's open-world view can't prove a
+  top-level definition unused, so that stays whole-program work, not visibility.
+- **More languages**: Java and C, then C++, Ruby, and Kotlin, added through the
+  lazy registry with no changes to the engine, agent, MCP, or UI. (C++ reuses the
+  C grammar's node shapes; Ruby resolves the explicit-parens call form; Kotlin
+  ships no highlights query in its grammar crate, so a minimal one is inline.)
+- **Whole-program loading**: `load_project` indexes an entire directory tree
+  (skipping build/vendor/vcs dirs) so find-usages, resolution, dependencies, and
+  the overview see the complete program. The engine stays a VFS: the pure
+  index-policy and bulk `load_files` are in core, the filesystem walk in the
+  agent.
+- **Top-level unused-detection**: in whole-program mode (the closed world above),
+  a private, unused, un-attributed top-level free function or type is flagged.
+  Conservative by construction: exported API, methods (may satisfy a
+  trait/interface), attributed items (`#[test]`/`#[no_mangle]`), and entry points
+  (`main`/`init`) are all left alone. Open-world (hand-opened files) is unchanged.
 
 ## 1. A project / module model → full path-aware imports
 
-**Where we are.** A Rust module model exists (`module` module): each file has a
-module path derived from its filesystem path, and an import prefix
-(`crate::foo`, `super::`, `self::`, bare `a::b`) resolves against that tree, with
-a permissive fallback for flat, structure-less file sets. `use crate::foo::helper`
-now picks `src/foo.rs` even when other files define `helper`.
+**Where we are.** The module model now spans three ecosystems. Rust `::` paths
+(`crate`/`super`/`self`/bare), Python dotted and dot-relative packages
+(`from foo.bar import x`, `from .foo import x`, with `__init__` folded to its
+directory), and TypeScript relative specifiers (`import {x} from './foo'` /
+`'../a/b'`) each resolve an import to a target module path, select the matching
+open file, and keep the permissive fallback for flat, structure-less sets.
+Resolution never crosses languages even when two files share a module path.
 
 **What still remains.**
 
-- **Per-language module systems**: Python packages/`__init__.py` and TS
-  `tsconfig` paths + relative specifiers. The `module` module is Rust-shaped; the
-  path→module mapping and prefix grammar differ per ecosystem.
+- **TS `tsconfig` path aliases** and non-relative (bare) resolution: relative
+  specifiers work, but `paths`/`baseUrl` mappings and node_modules are not read.
 - **Explicit `mod` declarations**: the derivation assumes filesystem convention;
   it doesn't yet read `mod foo;` / `#[path]` overrides.
-- **Visibility** (`pub`, `__all__`, `export`) to decide what a module actually
-  exposes, and to make the unused-definition inspection safe for top-level items.
 
-**Why the rest is deferred.** Two more language-specific module systems plus a
-visibility model — a genuine subsystem, not one rule.
+(The visibility model that decides what a module exposes is done; see Recently
+delivered. Making unused-detection safe for top-level items is separate: it needs
+whole-program loading, not visibility, because of the open-world view.)
+
+**Why the rest is deferred.** tsconfig alias resolution plus explicit `mod`/path
+overrides is a genuine subsystem, not one rule.
 
 ## 2. The Salsa-backed incremental query layer
 
@@ -63,12 +87,18 @@ functions.
 ## Deeper type inference (extends the type layer, per-language)
 
 - Generics and references (`&T`, `Box<T>`).
-- Type inference for languages beyond Rust (Python/TS have the richest payoff).
+- Type inference for the remaining languages (Python, TS, Java, Go, and
+  constructor-only JS are done; C/C++ next, plus annotation-free inference for JS
+  beyond construction).
 - Field-access types (`x.field` where `field`'s type is declared on the struct).
+- Deepen Python/TS inference beyond the explicit cases: TS generics and union
+  types, Python typing generics, and field/attribute-access types.
 
 ## Smaller, cleanly-buildable follow-ups
 
 - Editor: horizontal scroll, column-precise mouse hit-testing (needs GPUI text
   measurement), drag-select, multi-cursor. (Undo/redo is done.)
-- More languages (~10 lines of registry each): Kotlin, Ruby, C++.
-- Agent: richer refactor tools (inline, change-signature) over the intent path.
+- More languages (~10 lines of registry each): next candidates e.g. PHP, Scala, Swift, Lua.
+- Agent: richer refactor tools over the intent path. Inline-variable is done
+  (conservative: no-ops on shadowing/reassignment); inline-function and
+  change-signature are next.

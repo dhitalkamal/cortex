@@ -12,14 +12,18 @@ next.
 ## What it does today
 
 - **Languages** (lazy-activated, one registry entry each): Rust, Python,
-  TypeScript, Go, JavaScript.
+  TypeScript, Go, JavaScript, Java, C, C++, Ruby, Kotlin.
 - **Resolution**: lexical scope + shadowing, typed symbols, language isolation,
   import-gated and module-aware cross-file resolution.
 - **Analysis** (live, on every keystroke): unresolved-reference, unused
   definition, unused import — each with a quick-fix (create / remove).
 - **Navigation**: go-to-definition, find-usages, call hierarchy, type hierarchy,
   dependency graph, project overview.
-- **Refactoring**: scope-aware rename (updates imports too), extract-function.
+- **Whole-program loading**: point it at a project root and it indexes every
+  source file (skipping build/vendor/vcs dirs), so navigation and resolution see
+  the complete program, not just hand-opened files.
+- **Refactoring**: scope-aware rename (updates imports too), extract-function,
+  inline-variable.
 - **Editing**: a live GPUI window — incremental per keystroke, selection,
   click-to-line, undo/redo, Alt+Enter quick-fix, Alt+M extract.
 - **AI surface**: all of the above over an MCP server.
@@ -63,7 +67,8 @@ Shift-select, Cmd/Ctrl+Z undo, Alt+Enter quick-fix, Alt+M extract.
 `cortex-mcp` speaks MCP over stdio. Register it (a `.mcp.json` at the repo root
 is included for project scope), then an agent can call `open_file`, `context`,
 `find_usages`, `callers`/`callees`, `subtypes`/`supertypes`, `dependencies`,
-`overview`, `diagnostics`, `rename`, `extract`, and `apply_quick_fix`.
+`overview`, `diagnostics`, `rename`, `extract`, `inline`, `apply_quick_fix`, and
+`load_project` (index a whole directory tree at once).
 
 ```sh
 cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp

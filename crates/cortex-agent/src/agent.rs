@@ -26,8 +26,24 @@ impl Agent {
         self.engine.open(path, text)
     }
 
+    /// Load an entire project rooted at `root`: walk the filesystem for indexable
+    /// source files, read them, and hand them to the engine as one program.
+    /// Returns how many files were newly indexed. This is where the agent side
+    /// does filesystem I/O; the engine itself stays a VFS. After this, queries
+    /// like find-usages and the dependency graph see the whole program.
+    pub fn load_project(&mut self, root: &str) -> usize {
+        let mut files = Vec::new();
+        collect_sources(std::path::Path::new(root), &mut files);
+        self.engine.load_files(files)
+    }
+
     pub fn source(&self, file: FileId) -> String {
         self.engine.text(file)
+    }
+
+    /// The id of an already-loaded file by path (opened or loaded via a project).
+    pub fn id_of(&self, path: &str) -> Option<FileId> {
+        self.engine.id_of(path)
     }
 
     /// Byte offset of a named definition in a file — how an agent turns a
@@ -47,12 +63,7 @@ impl Agent {
             .graph()
             .definitions()
             .into_iter()
-            .map(|d| DefInfo {
-                usage_count: self.engine.graph().usages(&d).len(),
-                location: self.location(&d),
-                kind: d.kind.label().into(),
-                name: d.name,
-            })
+            .map(|d| self.def_info(&d))
             .collect()
     }
 
@@ -138,6 +149,7 @@ impl Agent {
                     .map(|d| SymbolSummary {
                         name: d.name,
                         kind: d.kind.label().into(),
+                        public: d.exported,
                     })
                     .collect();
                 let depends_on = self
@@ -207,6 +219,7 @@ impl Agent {
             location: self.location(d),
             kind: d.kind.label().into(),
             name: d.name.clone(),
+            public: d.exported,
         }
     }
 
@@ -369,6 +382,18 @@ impl Agent {
         }
     }
 
+    /// Inline the local variable at a position: its uses become its initializer
+    /// and the declaration is removed. A no-op (applied=false) when the variable
+    /// is shadowed, reassigned, or not a simple local binding.
+    pub fn inline_variable(&mut self, file: FileId, byte: usize) -> EditReport {
+        let r = self.engine.apply(Intent::InlineVariable { file, byte });
+        EditReport {
+            applied: r.occurrences > 0,
+            occurrences: r.occurrences,
+            changed_files: vec![self.engine.path_of(file).unwrap_or_default()],
+        }
+    }
+
     fn def_at(&self, file: FileId, byte: usize) -> Option<Symbol> {
         let sym = self.engine.graph().symbol_at(file, byte)?;
         if sym.role == SymbolRole::Def {
@@ -401,5 +426,31 @@ impl Agent {
 impl Default for Agent {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Recursively collect indexable source files under `dir` as (path, text),
+/// skipping ignored and dot directories. Unreadable entries are silently
+/// skipped - a project should load as much as it can, not fail on one bad file.
+fn collect_sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if path.is_dir() {
+            if !name.starts_with('.') && !cortex_core::workspace::IGNORED_DIRS.contains(&name.as_ref())
+            {
+                collect_sources(&path, out);
+            }
+        } else if let Some(p) = path.to_str() {
+            if cortex_core::workspace::should_index(p) {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    out.push((p.to_string(), text));
+                }
+            }
+        }
     }
 }

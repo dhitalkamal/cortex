@@ -29,6 +29,8 @@ pub struct DefInfo {
     pub kind: String,
     pub location: Location,
     pub usage_count: usize,
+    /// Whether the definition is part of the module's public API surface.
+    pub public: bool,
 }
 
 /// One definition in a project overview.
@@ -36,6 +38,8 @@ pub struct DefInfo {
 pub struct SymbolSummary {
     pub name: String,
     pub kind: String,
+    /// Whether the definition is part of the module's public API surface.
+    pub public: bool,
 }
 
 /// One file in a project overview: its definitions and dependencies.

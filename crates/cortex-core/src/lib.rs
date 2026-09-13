@@ -16,6 +16,7 @@ pub mod parse;
 pub mod quickfix;
 pub mod symbols;
 pub mod types;
+pub mod workspace;
 
 pub use engine::Engine;
 pub use highlight::{HlKind, HlSpan};

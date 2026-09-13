@@ -39,6 +39,15 @@ pub fn tool_schemas() -> Vec<Value> {
             }),
         ),
         tool(
+            "load_project",
+            "Load an entire project from a directory: index every source file so find-usages, resolution, dependencies, and the overview see the whole program. Skips build/vendor/vcs dirs.",
+            json!({
+                "type": "object",
+                "properties": { "root": { "type": "string", "description": "project root directory" } },
+                "required": ["root"]
+            }),
+        ),
+        tool(
             "outline",
             "List every definition across open files with its usage count.",
             json!({ "type": "object", "properties": {} }),
@@ -137,6 +146,18 @@ pub fn tool_schemas() -> Vec<Value> {
                     "name": { "type": "string" }
                 },
                 "required": ["path", "start", "end", "name"]
+            }),
+        ),
+        tool(
+            "inline",
+            "Inline the local variable at a byte offset: replace its uses with its initializer and remove the declaration. No-op when it is shadowed, reassigned, or not a simple local.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string" },
+                    "byte": { "type": "integer", "description": "a byte offset in the variable's declaration" }
+                },
+                "required": ["path", "byte"]
             }),
         ),
         tool(

@@ -87,6 +87,16 @@ pub struct Symbol {
     /// For a method, the type it is defined on (Rust `impl Config`, or a
     /// Python/TS class); `None` for free functions and non-definitions.
     pub container: Option<String>,
+    /// Whether a definition is visible outside its module/file: Rust `pub`, a
+    /// TS/JS `export`, a Go capitalized name, a non-`private` Java member, a
+    /// non-underscore Python name. Meaningful only for definitions (false for
+    /// references and imports). Defaults to exported when visibility is unknown.
+    pub exported: bool,
+    /// Whether a definition carries an attribute/annotation (Rust `#[test]`,
+    /// `#[no_mangle]`, `#[derive(...)]`, and the like). Such items may be reached
+    /// by a test harness or macro the graph doesn't see, so they are never
+    /// flagged unused.
+    pub attributed: bool,
 }
 
 impl Symbol {

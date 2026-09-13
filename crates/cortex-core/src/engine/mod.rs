@@ -97,7 +97,7 @@ impl Engine {
         let highlight = HighlightConfiguration::new(
             language.clone(),
             "source",
-            lang.highlights_query(),
+            &lang.highlights_query(),
             "",
             "",
         )
@@ -151,13 +151,35 @@ impl Engine {
         self.next_id += 1;
         self.ids.insert(path.to_string(), id);
 
-        let syms = symbols::extract(&self.langs[&lang].query, &tree, &rope, id);
+        let syms = symbols::extract(&self.langs[&lang].query, &tree, &rope, id, lang);
         self.graph.set_file(id, syms);
         self.graph.set_file_lang(id, lang);
         self.graph
             .set_file_module(id, crate::module::module_path(path));
+        self.graph
+            .set_file_dir(id, crate::module::dir_path(path));
         self.files.insert(id, FileState { lang, rope, tree });
         id
+    }
+
+    /// Load many files at once (path, text) as one program - the whole-program
+    /// entry point. Files with an unknown extension or already loaded are
+    /// skipped; returns how many were newly indexed. The engine stays a VFS: a
+    /// caller (or `Agent::load_project`) does the filesystem read and hands text
+    /// in here. Once loaded, resolution, find-usages, the dependency graph, and
+    /// the overview see the complete program, not just hand-opened files.
+    pub fn load_files(&mut self, files: Vec<(String, String)>) -> usize {
+        let mut loaded = 0;
+        for (path, text) in files {
+            if Lang::from_path(&path).is_none() || self.ids.contains_key(&path) {
+                continue;
+            }
+            self.open(&path, &text);
+            loaded += 1;
+        }
+        // a project has been loaded as one program: enable closed-world checks.
+        self.graph.set_whole_program(true);
+        loaded
     }
 
     pub fn id_of(&self, path: &str) -> Option<FileId> {

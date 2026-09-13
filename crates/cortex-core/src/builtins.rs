@@ -138,6 +138,21 @@ pub fn is_builtin(lang: Lang, name: &str) -> bool {
             "strcpy", "strcmp", "sizeof", "NULL", "int", "char", "void", "float", "double", "long",
             "short", "unsigned", "signed", "size_t", "FILE", "bool",
         ],
+        Lang::Cpp => &[
+            "std", "cout", "cin", "cerr", "endl", "printf", "malloc", "free", "sizeof", "nullptr",
+            "NULL", "int", "char", "void", "float", "double", "long", "short", "unsigned", "bool",
+            "string", "vector", "map", "set", "size_t", "new", "delete", "auto",
+        ],
+        Lang::Ruby => &[
+            "puts", "print", "p", "require", "require_relative", "attr_accessor", "attr_reader",
+            "attr_writer", "new", "nil", "true", "false", "self", "raise", "loop", "lambda",
+            "proc", "Integer", "String", "Array", "Hash", "Symbol", "Object",
+        ],
+        Lang::Kotlin => &[
+            "println", "print", "listOf", "mutableListOf", "mapOf", "setOf", "Int", "Long",
+            "Double", "Float", "Boolean", "String", "Char", "Unit", "Any", "List", "Map", "Set",
+            "Array", "null", "true", "false", "this", "super",
+        ],
     };
     names.contains(&name)
 }
