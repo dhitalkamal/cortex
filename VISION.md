@@ -190,6 +190,18 @@ both resolve, since `&`/`&mut`/parentheses pass the inner type through. This is
 deliberately partial — no generics or field-access types yet — but it is the
 foundation those extend.
 
+The same typer now drives Python and TypeScript, not just Rust. The three
+inputs are per-language queries (typed params, annotated and initializer
+bindings, declared return types) over each grammar's own nodes: Python
+`c: Config` / `x = make()` / `def build(self) -> Widget`, TypeScript
+`c: Config` / `const x = make()` / `build(): Widget`. The expression typer reads
+each language's call and member-access shapes (Python `call` + `attribute`,
+TypeScript `call_expression` + `member_expression`) and treats a call to a
+class name as a constructor (Python `Config()`, TypeScript `new Config()`), so
+method-call resolution and chains (`Config().build().render()`) light up for all
+three. Method lookup is constrained to the caller's language, so a Python
+`Config.level` and a TypeScript `Config.level` never cross.
+
 Dependency analysis falls out of resolution: file A depends on file B when a
 reference in A resolves to a definition in B. `dependencies_of` / `dependents_of`
 give the module graph — what an agent asks to understand a codebase's shape
@@ -240,10 +252,11 @@ diagnostics, hierarchies) through all of them. Java and C were added this way in
 one commit each, then C++, Ruby, and Kotlin the same way (C++ reuses the C
 grammar's node shapes; Ruby resolves the explicit-parens call form, since a bare
 `helper` is lexically a variable read; Kotlin's grammar crate ships no highlights
-query, so a minimal one is authored inline); the deep semantic layers (type
-inference, most inspections)
-remain Rust-focused, so the newer languages get structure, navigation, and
-highlighting but not yet type-aware resolution.
+query, so a minimal one is authored inline). Type inference now covers Rust,
+Python, and TypeScript (method-call resolution and chains); the remaining deep
+layers (most inspections, and type inference for the other languages) stay
+Rust-focused, so those languages get structure, navigation, and highlighting but
+not yet type-aware resolution.
 
 A native GPUI window (`cortex-ui`) renders an IntelliJ-style structure + source
 view driven entirely by the engine's graph — the human half of the one-engine,

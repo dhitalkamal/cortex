@@ -3,7 +3,7 @@ use tree_sitter::{Node, QueryCursor};
 
 use super::Engine;
 use crate::symbols::{self, RopeText};
-use crate::types::{FileId, Symbol};
+use crate::types::{FileId, Symbol, SymbolKind};
 
 /// Guards the recursive inferencer against cyclic `let` bindings
 /// (`let a = a.foo()`) and pathological chains.
@@ -34,10 +34,14 @@ impl Engine {
             return vec![];
         };
         let method_name = state.rope.byte_slice(method.byte_range()).to_string();
+        let lang = state.lang;
+        // a type name is not unique across languages (a python `Config` and a ts
+        // `Config` are unrelated), so constrain the method to the caller's language.
         self.graph
             .methods_of(&ty)
             .into_iter()
             .filter(|m| m.name == method_name)
+            .filter(|m| self.files.get(&m.file).map(|s| s.lang) == Some(lang))
             .collect()
     }
 
@@ -137,10 +141,15 @@ impl Engine {
                     .or_else(|| node.named_child(node.named_child_count().checked_sub(1)?))?;
                 self.infer_expr(file, inner, depth + 1)
             }
-            "call_expression" => {
+            // rust/ts `call_expression` and python `call` share this shape: a
+            // `function` field that is either a bare name (free fn or, failing
+            // that, a constructor) or a member access (method call on a receiver).
+            "call_expression" | "call" => {
                 let func = node.child_by_field_name("function")?;
                 match func.kind() {
-                    "identifier" => self.return_type(file, None, &text(func)),
+                    "identifier" => self
+                        .return_type(file, None, &text(func))
+                        .or_else(|| self.constructor_type(file, &text(func))),
                     "scoped_identifier" => {
                         let name = func.child_by_field_name("name")?;
                         let container = func.child_by_field_name("path").map(|p| {
@@ -149,17 +158,38 @@ impl Engine {
                         });
                         self.return_type(file, container.as_deref(), &text(name))
                     }
-                    "field_expression" => {
-                        let recv = func.child_by_field_name("value")?;
-                        let method = func.child_by_field_name("field")?;
+                    // rust field_expression / python attribute / ts member_expression.
+                    _ => {
+                        let (recv, method) = receiver_and_method(func)?;
                         let recv_ty = self.infer_expr(file, recv, depth + 1)?;
                         self.return_type(file, Some(&recv_ty), &text(method))
                     }
-                    _ => None,
                 }
             }
+            // ts `new Config()`: the constructed type is the constructor name.
+            "new_expression" => node.child_by_field_name("constructor").map(text),
             _ => None,
         }
+    }
+
+    /// A call to a bare name that is not a typed function may be a constructor:
+    /// if a type/class of that name exists in the same language, the call's type
+    /// is that name. Covers Python `Config()` and any language's `Type()` form.
+    fn constructor_type(&self, file: FileId, name: &str) -> Option<String> {
+        let lang = self.files.get(&file)?.lang;
+        let is_type = self.graph.definitions().into_iter().any(|d| {
+            d.name == name
+                && matches!(
+                    d.kind,
+                    SymbolKind::Class
+                        | SymbolKind::Struct
+                        | SymbolKind::Enum
+                        | SymbolKind::Interface
+                        | SymbolKind::TypeAlias
+                )
+                && self.files.get(&d.file).map(|s| s.lang) == Some(lang)
+        });
+        is_type.then(|| name.to_string())
     }
 
     /// The declared return type of the function/method named `name`, gathered
@@ -186,17 +216,41 @@ impl Engine {
     }
 }
 
+/// Split a member-access node into its `(receiver, method-name)` nodes, across
+/// languages: rust `field_expression` (value/field), python `attribute`
+/// (object/attribute), ts `member_expression` (object/property).
+fn receiver_and_method(access: Node) -> Option<(Node, Node)> {
+    match access.kind() {
+        "field_expression" => Some((
+            access.child_by_field_name("value")?,
+            access.child_by_field_name("field")?,
+        )),
+        "attribute" => Some((
+            access.child_by_field_name("object")?,
+            access.child_by_field_name("attribute")?,
+        )),
+        "member_expression" => Some((
+            access.child_by_field_name("object")?,
+            access.child_by_field_name("property")?,
+        )),
+        _ => None,
+    }
+}
+
 /// Walk up from a node to the method call it participates in, returning the
-/// receiver and method-name nodes. A method call is a `field_expression`
-/// (`recv.method`) that is itself the function of a `call_expression`.
+/// receiver and method-name nodes. A method call is a member access that is
+/// itself the function of a call node (rust/ts `call_expression`, python `call`).
 fn method_call_at(node: Node) -> Option<(Node, Node)> {
     let mut current = Some(node);
     while let Some(n) = current {
-        if n.kind() == "field_expression" && n.parent().map(|p| p.kind()) == Some("call_expression")
-        {
-            let recv = n.child_by_field_name("value")?;
-            let method = n.child_by_field_name("field")?;
-            return Some((recv, method));
+        let parent_is_call = matches!(
+            n.parent().map(|p| p.kind()),
+            Some("call_expression") | Some("call")
+        );
+        if parent_is_call {
+            if let Some(pair) = receiver_and_method(n) {
+                return Some(pair);
+            }
         }
         current = n.parent();
     }

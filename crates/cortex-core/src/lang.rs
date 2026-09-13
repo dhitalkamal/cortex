@@ -192,6 +192,20 @@ impl Lang {
                  (let_declaration pattern: (identifier) @name \
                     value: (struct_expression name: (type_identifier) @type))"
             }
+            // python: typed parameter `c: Config` and typed assignment `y: Config = ...`.
+            // the annotation is a `(type (identifier))`, so capture the inner identifier.
+            Lang::Python => {
+                "(typed_parameter (identifier) @name type: (type (identifier) @type))\n\
+                 (assignment left: (identifier) @name type: (type (identifier) @type))"
+            }
+            // typescript: typed parameter and typed `const`/`let`, both annotated
+            // via `(type_annotation (type_identifier))`.
+            Lang::TypeScript => {
+                "(required_parameter pattern: (identifier) @name \
+                    type: (type_annotation (type_identifier) @type))\n\
+                 (variable_declarator name: (identifier) @name \
+                    type: (type_annotation (type_identifier) @type))"
+            }
             _ => "",
         }
     }
@@ -202,6 +216,21 @@ impl Lang {
         match self {
             Lang::Rust => {
                 "(function_item name: (identifier) @fname return_type: (type_identifier) @ret)"
+            }
+            // python: a `def` with a `-> Type` annotation. methods (defs inside a
+            // class) use the same node, so container-keying falls out of container_of.
+            Lang::Python => {
+                "(function_definition name: (identifier) @fname \
+                    return_type: (type (identifier) @ret))"
+            }
+            // typescript: free functions and class methods both carry a
+            // `return_type: (type_annotation ...)`; only class-type returns
+            // (type_identifier) matter for chaining, so predefined types are ignored.
+            Lang::TypeScript => {
+                "(function_declaration name: (identifier) @fname \
+                    return_type: (type_annotation (type_identifier) @ret))\n\
+                 (method_definition name: (property_identifier) @fname \
+                    return_type: (type_annotation (type_identifier) @ret))"
             }
             _ => "",
         }
@@ -214,6 +243,13 @@ impl Lang {
     pub fn value_bindings_query(&self) -> &'static str {
         match self {
             Lang::Rust => "(let_declaration pattern: (identifier) @name value: (_) @value)",
+            // python: a plain `x = <expr>` assignment (attribute/subscript targets
+            // are not (identifier), so they are correctly excluded).
+            Lang::Python => "(assignment left: (identifier) @name right: (_) @value)",
+            // typescript: `const`/`let`/`var x = <expr>`.
+            Lang::TypeScript => {
+                "(variable_declarator name: (identifier) @name value: (_) @value)"
+            }
             _ => "",
         }
     }
