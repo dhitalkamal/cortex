@@ -121,6 +121,11 @@ impl Server {
                 validate_range(&self.agent.source(f), start, end)?;
                 Ok(pretty(&self.agent.extract_function(f, start, end, &name)))
             }
+            "inline" => {
+                let f = self.file(args)?;
+                let byte = num_arg(args, "byte")?;
+                Ok(pretty(&self.agent.inline_variable(f, byte)))
+            }
             "source" => Ok(self.agent.source(self.file(args)?)),
             other => Err(format!("unknown tool: {other}")),
         }

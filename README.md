@@ -19,7 +19,8 @@ next.
   definition, unused import — each with a quick-fix (create / remove).
 - **Navigation**: go-to-definition, find-usages, call hierarchy, type hierarchy,
   dependency graph, project overview.
-- **Refactoring**: scope-aware rename (updates imports too), extract-function.
+- **Refactoring**: scope-aware rename (updates imports too), extract-function,
+  inline-variable.
 - **Editing**: a live GPUI window — incremental per keystroke, selection,
   click-to-line, undo/redo, Alt+Enter quick-fix, Alt+M extract.
 - **AI surface**: all of the above over an MCP server.
@@ -63,7 +64,7 @@ Shift-select, Cmd/Ctrl+Z undo, Alt+Enter quick-fix, Alt+M extract.
 `cortex-mcp` speaks MCP over stdio. Register it (a `.mcp.json` at the repo root
 is included for project scope), then an agent can call `open_file`, `context`,
 `find_usages`, `callers`/`callees`, `subtypes`/`supertypes`, `dependencies`,
-`overview`, `diagnostics`, `rename`, `extract`, and `apply_quick_fix`.
+`overview`, `diagnostics`, `rename`, `extract`, `inline`, and `apply_quick_fix`.
 
 ```sh
 cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp

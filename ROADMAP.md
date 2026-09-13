@@ -89,4 +89,6 @@ functions.
 - Editor: horizontal scroll, column-precise mouse hit-testing (needs GPUI text
   measurement), drag-select, multi-cursor. (Undo/redo is done.)
 - More languages (~10 lines of registry each): next candidates e.g. PHP, Scala, Swift, Lua.
-- Agent: richer refactor tools (inline, change-signature) over the intent path.
+- Agent: richer refactor tools over the intent path. Inline-variable is done
+  (conservative: no-ops on shadowing/reassignment); inline-function and
+  change-signature are next.

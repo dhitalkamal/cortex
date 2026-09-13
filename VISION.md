@@ -250,6 +250,15 @@ becomes the return (`fn go(c: Config) -> Widget`). Selections ending in `;` are
 statements and correctly get no return type. The structural transform and
 re-indexing were always correct; the signature is now correct too.
 
+Inline-variable is the inverse, also over the intent protocol: at a local
+binding, each in-scope use is replaced by the parenthesized initializer and the
+declaration line is removed (`inline` over MCP). It is deliberately conservative,
+returning a no-op rather than a wrong edit whenever the binding is shadowed by a
+nested redeclaration, reassigned after its declaration, or a member access rather
+than a plain local. It works across the languages with an initializer-binding
+query (Rust `let`, TS/JS `const`/`let`, Python assignment, Go `:=`, Java local).
+Inline-function and change-signature are the natural next refactors on this path.
+
 Quick-fixes close the analyze→act loop: an unresolved-reference diagnostic offers
 "Create function/struct `name`", generated per language and applied through the
 same `Intent` path humans and the agent share. In the window it is Alt+Enter on

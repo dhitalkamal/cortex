@@ -366,6 +366,18 @@ impl Agent {
         }
     }
 
+    /// Inline the local variable at a position: its uses become its initializer
+    /// and the declaration is removed. A no-op (applied=false) when the variable
+    /// is shadowed, reassigned, or not a simple local binding.
+    pub fn inline_variable(&mut self, file: FileId, byte: usize) -> EditReport {
+        let r = self.engine.apply(Intent::InlineVariable { file, byte });
+        EditReport {
+            applied: r.occurrences > 0,
+            occurrences: r.occurrences,
+            changed_files: vec![self.engine.path_of(file).unwrap_or_default()],
+        }
+    }
+
     fn def_at(&self, file: FileId, byte: usize) -> Option<Symbol> {
         let sym = self.engine.graph().symbol_at(file, byte)?;
         if sym.role == SymbolRole::Def {
