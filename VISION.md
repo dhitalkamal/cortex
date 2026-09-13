@@ -159,11 +159,13 @@ cannot be proven unused here even with the visibility model below: the engine ha
 an open-world view (only the opened files), so a private top-level item with no
 usages might still be used in a file not yet opened, or be an entry point. A
 lexically-scoped local, by contrast, cannot be referenced from another file, so
-zero usages is conclusive. Proving top-level unused would need whole-program
-loading, not just visibility. Diagnostics are derived from the live graph, shown
-in the window's
-problems bar, and exposed to the agent over MCP. More inspections layer on the
-same mechanism.
+zero usages is conclusive. Whole-program loading (below) supplies the closed
+world that would make top-level unused provable; the remaining gap is
+attribute-awareness (a private `#[test]` fn or an entry point is called by a
+harness the graph doesn't see), so that inspection waits on reading attributes,
+not on loading. Diagnostics are derived from the live graph, shown in the
+window's problems bar, and exposed to the agent over MCP. More inspections layer
+on the same mechanism.
 
 Some inspections need syntax the graph doesn't index — an unused parameter, for
 instance, turns on whether a name appears anywhere in a function body, and bare
@@ -232,6 +234,15 @@ Project overview composes it all: per file, its definitions (name + kind, each
 tagged public or not) and its dependencies, plus the project's problem count, a
 compact architecture map an agent consumes instead of reading the whole tree.
 Exposed over MCP as `overview`.
+
+Whole-program loading turns these project-wide reports from "the files you opened"
+into "the whole codebase". The engine stays a pure VFS - it never reads the
+filesystem, only path-plus-text - so the filesystem walk lives one layer out in
+the agent, which discovers indexable sources (skipping build, vendor, and vcs
+directories by a shared rule) and hands them to `Engine::load_files` as one
+program. After a `load_project`, find-usages, resolution, the dependency graph,
+and the overview all see the complete program with nothing opened by hand,
+exposed over MCP as `load_project`.
 
 Every definition carries a visibility bit, computed per language at extraction:
 Rust `pub`, a TypeScript/JavaScript `export`, a Go capitalized name, a

@@ -66,6 +66,11 @@ impl Server {
                 self.files.insert(path.clone(), id);
                 Ok(format!("opened {path}"))
             }
+            "load_project" => {
+                let root = str_arg(args, "root")?;
+                let n = self.agent.load_project(&root);
+                Ok(format!("loaded {n} files from {root}"))
+            }
             "outline" => Ok(pretty(&self.agent.outline())),
             "overview" => Ok(pretty(&self.agent.overview())),
             "dependencies" => Ok(pretty(&self.agent.dependencies(self.file(args)?))),
@@ -133,9 +138,12 @@ impl Server {
 
     fn file(&self, args: &Value) -> Result<FileId, String> {
         let path = str_arg(args, "path")?;
+        // hand-opened files live in `self.files`; project-loaded ones are known
+        // only to the engine, so fall back to its id lookup.
         self.files
             .get(&path)
             .copied()
+            .or_else(|| self.agent.id_of(&path))
             .ok_or_else(|| format!("file not open: {path}"))
     }
 

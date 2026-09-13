@@ -162,6 +162,24 @@ impl Engine {
         id
     }
 
+    /// Load many files at once (path, text) as one program - the whole-program
+    /// entry point. Files with an unknown extension or already loaded are
+    /// skipped; returns how many were newly indexed. The engine stays a VFS: a
+    /// caller (or `Agent::load_project`) does the filesystem read and hands text
+    /// in here. Once loaded, resolution, find-usages, the dependency graph, and
+    /// the overview see the complete program, not just hand-opened files.
+    pub fn load_files(&mut self, files: Vec<(String, String)>) -> usize {
+        let mut loaded = 0;
+        for (path, text) in files {
+            if Lang::from_path(&path).is_none() || self.ids.contains_key(&path) {
+                continue;
+            }
+            self.open(&path, &text);
+            loaded += 1;
+        }
+        loaded
+    }
+
     pub fn id_of(&self, path: &str) -> Option<FileId> {
         self.ids.get(path).copied()
     }

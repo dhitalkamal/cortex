@@ -25,6 +25,13 @@ about what each requires so they aren't mistaken for quick wins.
   lazy registry with no changes to the engine, agent, MCP, or UI. (C++ reuses the
   C grammar's node shapes; Ruby resolves the explicit-parens call form; Kotlin
   ships no highlights query in its grammar crate, so a minimal one is inline.)
+- **Whole-program loading**: `load_project` indexes an entire directory tree
+  (skipping build/vendor/vcs dirs) so find-usages, resolution, dependencies, and
+  the overview see the complete program. The engine stays a VFS: the pure
+  index-policy and bulk `load_files` are in core, the filesystem walk in the
+  agent. This is the closed world that unblocks top-level unused-detection - which
+  now waits only on attribute-awareness (skip `#[test]`/entry points), not on
+  loading.
 
 ## 1. A project / module model → full path-aware imports
 
