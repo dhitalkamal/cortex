@@ -86,10 +86,39 @@ fn container_of(node: Node, rope: &Rope) -> Option<String> {
                 let name = parent.child_by_field_name("name")?;
                 return Some(rope.byte_slice(name.byte_range()).to_string());
             }
+            // go: a method_declaration binds its type through a receiver
+            // (`func (c Config) m()` / `func (c *Config) m()`). only go has this
+            // field; java's method_declaration has none, so it keeps walking to
+            // its enclosing class above.
+            "method_declaration" => {
+                if let Some(recv) = parent.child_by_field_name("receiver") {
+                    if let Some(ty) = go_receiver_type(recv, rope) {
+                        return Some(ty);
+                    }
+                }
+                current = parent.parent();
+            }
             _ => current = parent.parent(),
         }
     }
     None
+}
+
+/// The type name of a Go method receiver, stripping a leading pointer:
+/// `(c Config)` and `(c *Config)` both yield `Config`.
+fn go_receiver_type(receiver: Node, rope: &Rope) -> Option<String> {
+    let param = receiver.named_child(0)?; // parameter_declaration
+    let ty = param.child_by_field_name("type")?;
+    type_name(ty, rope)
+}
+
+/// The bare type name of a type node, unwrapping a Go `pointer_type` (`*Config`).
+fn type_name(node: Node, rope: &Rope) -> Option<String> {
+    match node.kind() {
+        "type_identifier" => Some(rope.byte_slice(node.byte_range()).to_string()),
+        "pointer_type" => node.named_child(0).and_then(|c| type_name(c, rope)),
+        _ => None,
+    }
 }
 
 /// The nearest enclosing block a node sits inside — a definition's lexical

@@ -10,9 +10,10 @@ about what each requires so they aren't mistaken for quick wins.
   typed/struct-literal lets, call/associated-fn return types, and method-chain
   returns (`a.b().c()`), container-keyed and cross-file. It powers method-call
   resolution and extract-function parameter _and_ return inference. Now spans
-  Rust, Python, TypeScript, and Java (per-language binding/return queries plus
-  constructor and member-access handling; `var` locals typed from their
-  initializer; method lookup stays within one language).
+  Rust, Python, TypeScript, Java, and Go (per-language binding/return queries
+  plus constructor and member-access handling; Go methods keyed by receiver type,
+  `var` locals typed from their initializer; method lookup stays within one
+  language).
 - **More inspections** — duplicate definition, shadowed import, and unused
   parameter (a tree-based lint behind `Engine::diagnostics()`).
 - **More languages**: Java and C, then C++, Ruby, and Kotlin, added through the
@@ -69,8 +70,8 @@ functions.
 ## Deeper type inference (extends the type layer, per-language)
 
 - Generics and references (`&T`, `Box<T>`).
-- Type inference for the remaining languages (Python, TS, and Java are done; Go
-  next, then the rest).
+- Type inference for the remaining languages (Python, TS, Java, and Go are done;
+  JS/C/C++ and the receiver-less cases next).
 - Field-access types (`x.field` where `field`'s type is declared on the struct).
 - Deepen Python/TS inference beyond the explicit cases: TS generics and union
   types, Python typing generics, and field/attribute-access types.

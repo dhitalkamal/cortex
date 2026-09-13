@@ -214,6 +214,11 @@ impl Lang {
                  (local_variable_declaration type: (type_identifier) @type \
                     declarator: (variable_declarator name: (identifier) @name))"
             }
+            // go: typed parameter `c Config` and typed `var x Config`.
+            Lang::Go => {
+                "(parameter_declaration name: (identifier) @name type: (type_identifier) @type)\n\
+                 (var_spec name: (identifier) @name type: (type_identifier) @type)"
+            }
             _ => "",
         }
     }
@@ -245,6 +250,13 @@ impl Lang {
             Lang::Java => {
                 "(method_declaration type: (type_identifier) @ret name: (identifier) @fname)"
             }
+            // go: a function/method result type is the `result:` field. only a
+            // single named return type (type_identifier) is inferred, not tuples.
+            Lang::Go => {
+                "(function_declaration name: (identifier) @fname result: (type_identifier) @ret)\n\
+                 (method_declaration name: (field_identifier) @fname \
+                    result: (type_identifier) @ret)"
+            }
             _ => "",
         }
     }
@@ -265,6 +277,11 @@ impl Lang {
             }
             // java: `Type x = <expr>` / `var x = <expr>` (both variable_declarator).
             Lang::Java => "(variable_declarator name: (identifier) @name value: (_) @value)",
+            // go: `x := <expr>` short declarations (single-name form).
+            Lang::Go => {
+                "(short_var_declaration left: (expression_list (identifier) @name) \
+                    right: (expression_list (_) @value))"
+            }
             _ => "",
         }
     }

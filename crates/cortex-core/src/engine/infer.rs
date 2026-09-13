@@ -170,6 +170,11 @@ impl Engine {
             "new_expression" => node.child_by_field_name("constructor").map(text),
             // java `new Config()`: the constructed type is the `type` field.
             "object_creation_expression" => node.child_by_field_name("type").map(text),
+            // go `Config{}`: the composite literal's `type` is the value's type.
+            "composite_literal" => node
+                .child_by_field_name("type")
+                .filter(|t| t.kind() == "type_identifier")
+                .map(text),
             // java `recv.method(...)` / `method(...)`: a self-contained call node
             // with `object` (the receiver, absent for an unqualified call) and
             // `name` fields, rather than a call wrapping a member access.
@@ -249,6 +254,10 @@ fn receiver_and_method(access: Node) -> Option<(Node, Node)> {
         "member_expression" => Some((
             access.child_by_field_name("object")?,
             access.child_by_field_name("property")?,
+        )),
+        "selector_expression" => Some((
+            access.child_by_field_name("operand")?,
+            access.child_by_field_name("field")?,
         )),
         _ => None,
     }

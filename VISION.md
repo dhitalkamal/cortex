@@ -197,19 +197,22 @@ both resolve, since `&`/`&mut`/parentheses pass the inner type through. This is
 deliberately partial — no generics or field-access types yet — but it is the
 foundation those extend.
 
-The same typer now drives Python, TypeScript, and Java, not just Rust. The three
-inputs are per-language queries (typed params, annotated and initializer
+The same typer now drives Python, TypeScript, Java, and Go, not just Rust. The
+three inputs are per-language queries (typed params, annotated and initializer
 bindings, declared return types) over each grammar's own nodes: Python
 `c: Config` / `x = make()` / `def build(self) -> Widget`, TypeScript
 `c: Config` / `const x = make()` / `build(): Widget`, Java
-`Config c` / `Config d = ...` / `Widget build()`. The expression typer reads
-each language's call and member-access shapes (Python `call` + `attribute`,
-TypeScript `call_expression` + `member_expression`, Java `method_invocation`)
-and treats construction as the constructed type (Python `Config()`, TypeScript
-`new Config()`, Java `new Config()`), so method-call resolution and chains
-(`Config().build().render()`) light up for all four. Java `var` locals are typed
-from their initializer, not the placeholder keyword. Method lookup is constrained
-to the caller's language, so a Python `Config.level` and a TypeScript
+`Config c` / `Config d = ...` / `Widget build()`, Go
+`c Config` / `x := make()` / `func (c Config) build() Widget`. The expression
+typer reads each language's call and member-access shapes (Python `call` +
+`attribute`, TypeScript `call_expression` + `member_expression`, Java
+`method_invocation`, Go `selector_expression`) and treats construction as the
+constructed type (Python `Config()`, TypeScript `new Config()`, Java
+`new Config()`, Go `Config{}`), so method-call resolution and chains
+(`Config().build().render()`) light up for all five. Go methods are keyed by
+their receiver type (pointer receivers unwrapped), and `var` (java) locals are
+typed from their initializer, not the placeholder keyword. Method lookup is
+constrained to the caller's language, so a Python `Config.level` and a TypeScript
 `Config.level` never cross.
 
 Dependency analysis falls out of resolution: file A depends on file B when a
@@ -263,8 +266,9 @@ one commit each, then C++, Ruby, and Kotlin the same way (C++ reuses the C
 grammar's node shapes; Ruby resolves the explicit-parens call form, since a bare
 `helper` is lexically a variable read; Kotlin's grammar crate ships no highlights
 query, so a minimal one is authored inline). Type inference now covers Rust,
-Python, TypeScript, and Java (method-call resolution and chains); the remaining
-deep layers (most inspections, and type inference for the other languages) stay
+Python, TypeScript, Java, and Go (method-call resolution and chains); the
+remaining deep layers (most inspections, and type inference for the other
+languages) stay
 Rust-focused, so those languages get structure, navigation, and highlighting but
 not yet type-aware resolution.
 
