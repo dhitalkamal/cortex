@@ -77,8 +77,9 @@ functions.
 ## Deeper type inference (extends the type layer, per-language)
 
 - Generics and references (`&T`, `Box<T>`).
-- Type inference for the remaining languages (Python, TS, Java, and Go are done;
-  JS/C/C++ and the receiver-less cases next).
+- Type inference for the remaining languages (Python, TS, Java, Go, and
+  constructor-only JS are done; C/C++ next, plus annotation-free inference for JS
+  beyond construction).
 - Field-access types (`x.field` where `field`'s type is declared on the struct).
 - Deepen Python/TS inference beyond the explicit cases: TS generics and union
   types, Python typing generics, and field/attribute-access types.

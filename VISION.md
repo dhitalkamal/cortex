@@ -216,9 +216,12 @@ constructed type (Python `Config()`, TypeScript `new Config()`, Java
 `new Config()`, Go `Config{}`), so method-call resolution and chains
 (`Config().build().render()`) light up for all five. Go methods are keyed by
 their receiver type (pointer receivers unwrapped), and `var` (java) locals are
-typed from their initializer, not the placeholder keyword. Method lookup is
-constrained to the caller's language, so a Python `Config.level` and a TypeScript
-`Config.level` never cross.
+typed from their initializer, not the placeholder keyword. JavaScript rides the
+same machinery but, lacking type annotations, infers only from construction
+(`const c = new Config()` types `c`), so method calls on a constructed value
+resolve while annotation-driven chains do not. Method lookup is constrained to
+the caller's language, so a Python `Config.level` and a TypeScript `Config.level`
+never cross.
 
 Dependency analysis falls out of resolution: file A depends on file B when a
 reference in A resolves to a definition in B. `dependencies_of` / `dependents_of`
@@ -279,7 +282,8 @@ one commit each, then C++, Ruby, and Kotlin the same way (C++ reuses the C
 grammar's node shapes; Ruby resolves the explicit-parens call form, since a bare
 `helper` is lexically a variable read; Kotlin's grammar crate ships no highlights
 query, so a minimal one is authored inline). Type inference now covers Rust,
-Python, TypeScript, Java, and Go (method-call resolution and chains); the
+Python, TypeScript, Java, Go, and (constructor-only) JavaScript (method-call
+resolution and chains); the
 remaining deep layers (most inspections, and type inference for the other
 languages) stay
 Rust-focused, so those languages get structure, navigation, and highlighting but

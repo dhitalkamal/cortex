@@ -271,8 +271,9 @@ impl Lang {
             // python: a plain `x = <expr>` assignment (attribute/subscript targets
             // are not (identifier), so they are correctly excluded).
             Lang::Python => "(assignment left: (identifier) @name right: (_) @value)",
-            // typescript: `const`/`let`/`var x = <expr>`.
-            Lang::TypeScript => {
+            // typescript/javascript: `const`/`let`/`var x = <expr>`. js has no
+            // type annotations, so only constructor-typed values (`new C()`) flow.
+            Lang::TypeScript | Lang::JavaScript => {
                 "(variable_declarator name: (identifier) @name value: (_) @value)"
             }
             // java: `Type x = <expr>` / `var x = <expr>` (both variable_declarator).
