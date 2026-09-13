@@ -133,8 +133,15 @@ whose module path matches the target wins, so `use crate::foo::helper` picks
 `src/foo.rs` even when three other files also define `helper`. When no open file
 matches the target — a flat set of files with no crate root — resolution falls
 back to the old permissive "any same-language file" rule, so structure-less
-projects still resolve. The model lives in a small `module` module; visibility
-(`pub`) and non-Rust module systems are still future work (see ROADMAP.md).
+projects still resolve. The model lives in a small `module` module and now spans
+three ecosystems: Rust `::` paths, Python dotted and dot-relative packages
+(`from foo.bar import x`, `from .foo import x`, climbing dots against the file's
+package, `__init__` folded to its directory), and TypeScript relative specifiers
+(`import {x} from './foo'` / `'../a/b'`, resolved against the file's directory).
+Each still matches a target module path against the open files and keeps the
+permissive fallback, and resolution never crosses languages even when two share a
+module path. Remaining: visibility (`pub`/`export`/`__all__`), explicit `mod`
+declarations, and TS `tsconfig` path aliases (see ROADMAP.md).
 
 On-the-fly analysis builds directly on resolution, and lives in its own
 `inspect` module so inspections can grow without bloating the graph. Five so

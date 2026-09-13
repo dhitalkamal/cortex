@@ -36,18 +36,39 @@ impl<'a> TextProvider<&'a [u8]> for RopeText<'a> {
 /// `use crate::foo::helper`, `crate::foo`. The full prefix (not just the last
 /// segment) so path-aware resolution can place it in the module tree.
 fn import_module(node: Node, rope: &Rope) -> Option<String> {
-    let parent = node.parent()?;
-    // `use a::name;` -> path is the scoped_identifier's `path`;
+    let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
+    // rust: `use a::name;` -> path is the scoped_identifier's `path`;
     // `use a::{name, ...};` -> path is the enclosing scoped_use_list's `path`.
-    let path = match parent.kind() {
-        "scoped_identifier" => parent.child_by_field_name("path"),
-        "use_list" => parent
-            .parent()
-            .filter(|g| g.kind() == "scoped_use_list")
-            .and_then(|g| g.child_by_field_name("path")),
-        _ => None,
-    }?;
-    Some(rope.byte_slice(path.byte_range()).to_string())
+    if let Some(parent) = node.parent() {
+        match parent.kind() {
+            "scoped_identifier" => return parent.child_by_field_name("path").map(text),
+            "use_list" => {
+                return parent
+                    .parent()
+                    .filter(|g| g.kind() == "scoped_use_list")
+                    .and_then(|g| g.child_by_field_name("path"))
+                    .map(text);
+            }
+            _ => {}
+        }
+    }
+    // python / typescript: the module is named by the enclosing import statement.
+    // python `from foo.bar import x` / `from .foo import x` -> the `module_name`
+    // node's text (dots included); ts `import {x} from './foo'` -> the source
+    // string's fragment (quotes stripped).
+    let mut current = node.parent();
+    while let Some(p) = current {
+        match p.kind() {
+            "import_from_statement" => return p.child_by_field_name("module_name").map(text),
+            "import_statement" => {
+                let src = p.child_by_field_name("source")?;
+                let frag = src.named_child(0).unwrap_or(src);
+                return Some(text(frag));
+            }
+            _ => current = p.parent(),
+        }
+    }
+    None
 }
 
 /// The type a definition is a member of: the enclosing `impl` type (Rust) or

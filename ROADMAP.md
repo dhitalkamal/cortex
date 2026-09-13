@@ -22,24 +22,25 @@ about what each requires so they aren't mistaken for quick wins.
 
 ## 1. A project / module model → full path-aware imports
 
-**Where we are.** A Rust module model exists (`module` module): each file has a
-module path derived from its filesystem path, and an import prefix
-(`crate::foo`, `super::`, `self::`, bare `a::b`) resolves against that tree, with
-a permissive fallback for flat, structure-less file sets. `use crate::foo::helper`
-now picks `src/foo.rs` even when other files define `helper`.
+**Where we are.** The module model now spans three ecosystems. Rust `::` paths
+(`crate`/`super`/`self`/bare), Python dotted and dot-relative packages
+(`from foo.bar import x`, `from .foo import x`, with `__init__` folded to its
+directory), and TypeScript relative specifiers (`import {x} from './foo'` /
+`'../a/b'`) each resolve an import to a target module path, select the matching
+open file, and keep the permissive fallback for flat, structure-less sets.
+Resolution never crosses languages even when two files share a module path.
 
 **What still remains.**
 
-- **Per-language module systems**: Python packages/`__init__.py` and TS
-  `tsconfig` paths + relative specifiers. The `module` module is Rust-shaped; the
-  path→module mapping and prefix grammar differ per ecosystem.
+- **TS `tsconfig` path aliases** and non-relative (bare) resolution: relative
+  specifiers work, but `paths`/`baseUrl` mappings and node_modules are not read.
 - **Explicit `mod` declarations**: the derivation assumes filesystem convention;
   it doesn't yet read `mod foo;` / `#[path]` overrides.
 - **Visibility** (`pub`, `__all__`, `export`) to decide what a module actually
   exposes, and to make the unused-definition inspection safe for top-level items.
 
-**Why the rest is deferred.** Two more language-specific module systems plus a
-visibility model — a genuine subsystem, not one rule.
+**Why the rest is deferred.** A visibility model plus tsconfig alias resolution
+is a genuine subsystem, not one rule.
 
 ## 2. The Salsa-backed incremental query layer
 

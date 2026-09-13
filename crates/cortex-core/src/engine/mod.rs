@@ -156,6 +156,8 @@ impl Engine {
         self.graph.set_file_lang(id, lang);
         self.graph
             .set_file_module(id, crate::module::module_path(path));
+        self.graph
+            .set_file_dir(id, crate::module::dir_path(path));
         self.files.insert(id, FileState { lang, rope, tree });
         id
     }

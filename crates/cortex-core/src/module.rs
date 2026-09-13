@@ -1,7 +1,11 @@
 //! A lightweight project model: deriving a file's module path from its
 //! filesystem path, and resolving a qualified import prefix against it. Follows
 //! the common Rust conventions; the flat-file case degrades to a single segment
-//! so a bare `a.rs` behaves as module `a`.
+//! so a bare `a.rs` behaves as module `a`. Python and TypeScript layer their own
+//! import grammars (dotted/relative packages, relative specifiers) on the same
+//! module-path model via `resolve_import`.
+
+use crate::lang::Lang;
 
 /// A file's module path: `src/foo/bar.rs` -> `["foo","bar"]`, `src/lib.rs` -> `[]`
 /// (the crate root), a flat `a.rs` -> `["a"]`. Entry files (`lib`/`main`/`mod`/
@@ -22,6 +26,83 @@ pub fn module_path(path: &str) -> Vec<String> {
         segs.pop();
     }
     segs
+}
+
+/// The module path of the directory a file lives in: `src/foo/bar.rs` ->
+/// `["foo"]`, `pkg/__init__.py` -> `["pkg"]`, a flat `a.ts` -> `[]`. Unlike
+/// `module_path` this always drops the final path component (the filename), so
+/// it is the base for Python/TS relative imports even when the file is a package
+/// entry (`__init__`/`index`).
+pub fn dir_path(path: &str) -> Vec<String> {
+    let rel = path.rsplit_once("src/").map(|(_, r)| r).unwrap_or(path);
+    let rel = rel.trim_start_matches("./");
+    let mut segs: Vec<String> = rel.split('/').map(str::to_string).collect();
+    segs.pop(); // drop the filename component
+    segs
+}
+
+/// Resolve an import to a target module path, dispatching on language. Rust uses
+/// `::` paths (`crate`/`super`/`self`); Python uses dotted and dot-relative
+/// packages; TypeScript uses relative specifiers. Languages without a module
+/// model return `None`, leaving resolution on its permissive fallback.
+pub fn resolve_import(
+    current_module: &[String],
+    current_dir: &[String],
+    prefix: &str,
+    lang: Lang,
+) -> Option<Vec<String>> {
+    match lang {
+        Lang::Rust => resolve_prefix(current_module, prefix),
+        Lang::Python => resolve_python(current_dir, prefix),
+        Lang::TypeScript => resolve_ts(current_dir, prefix),
+        _ => None,
+    }
+}
+
+/// Python: `from foo.bar import x` is absolute (`["foo","bar"]`); a leading-dot
+/// import is relative to the file's package (`current_dir`), one dot for the
+/// package itself and each further dot climbing a parent. `None` above the root.
+fn resolve_python(current_dir: &[String], prefix: &str) -> Option<Vec<String>> {
+    let dots = prefix.chars().take_while(|c| *c == '.').count();
+    let rest = &prefix[dots..];
+    let rest_segs: Vec<String> = if rest.is_empty() {
+        vec![]
+    } else {
+        rest.split('.').map(str::to_string).collect()
+    };
+    if dots == 0 {
+        return Some(rest_segs);
+    }
+    let mut base = current_dir.to_vec();
+    for _ in 0..(dots - 1) {
+        base.pop()?;
+    }
+    base.extend(rest_segs);
+    Some(base)
+}
+
+/// TypeScript: a relative specifier (`./foo`, `../a/b`) resolves against the
+/// file's directory, `.` staying put and `..` climbing; a file extension on the
+/// last segment is dropped. Bare specifiers (node_modules) are not local files,
+/// so they return `None`.
+fn resolve_ts(current_dir: &[String], prefix: &str) -> Option<Vec<String>> {
+    if !prefix.starts_with('.') {
+        return None;
+    }
+    let mut base = current_dir.to_vec();
+    for seg in prefix.split('/') {
+        match seg {
+            "." | "" => {}
+            ".." => {
+                base.pop()?;
+            }
+            s => {
+                let stem = s.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(s);
+                base.push(stem.to_string());
+            }
+        }
+    }
+    Some(base)
 }
 
 /// Resolve an import prefix (`crate::foo`, `super`, `a::b`, …) relative to the
@@ -84,5 +165,58 @@ mod tests {
         assert_eq!(resolve_prefix(&["a".into()], "b::c").unwrap(), ["b", "c"]);
         // `super` above the root has no answer.
         assert!(resolve_prefix(&[], "super").is_none());
+    }
+
+    #[test]
+    fn derives_directory_paths() {
+        assert!(dir_path("a.ts").is_empty());
+        assert!(dir_path("src/app.ts").is_empty());
+        assert_eq!(dir_path("src/sub/bar.ts"), ["sub"]);
+        assert_eq!(dir_path("pkg/foo.py"), ["pkg"]);
+        // an entry file's directory is the package itself, not its parent.
+        assert_eq!(dir_path("pkg/__init__.py"), ["pkg"]);
+    }
+
+    #[test]
+    fn resolves_python_imports() {
+        // absolute: from foo.bar import x
+        assert_eq!(
+            resolve_import(&[], &[], "foo.bar", Lang::Python).unwrap(),
+            ["foo", "bar"]
+        );
+        // relative one dot: current package.
+        assert_eq!(
+            resolve_import(&[], &["pkg".into()], ".foo", Lang::Python).unwrap(),
+            ["pkg", "foo"]
+        );
+        // bare `from . import x` -> the package itself.
+        assert_eq!(
+            resolve_import(&[], &["pkg".into()], ".", Lang::Python).unwrap(),
+            ["pkg"]
+        );
+        // parent-relative climbs: from ..a import x in package a/b.
+        assert_eq!(
+            resolve_import(&[], &["a".into(), "b".into()], "..a", Lang::Python).unwrap(),
+            ["a", "a"]
+        );
+    }
+
+    #[test]
+    fn resolves_ts_imports() {
+        assert_eq!(
+            resolve_import(&[], &[], "./foo", Lang::TypeScript).unwrap(),
+            ["foo"]
+        );
+        assert_eq!(
+            resolve_import(&[], &["lib".into(), "sub".into()], "../a", Lang::TypeScript).unwrap(),
+            ["lib", "a"]
+        );
+        // a trailing extension on the specifier is dropped.
+        assert_eq!(
+            resolve_import(&[], &[], "./foo.js", Lang::TypeScript).unwrap(),
+            ["foo"]
+        );
+        // bare (node_modules) specifiers are not local files.
+        assert!(resolve_import(&[], &[], "react", Lang::TypeScript).is_none());
     }
 }
