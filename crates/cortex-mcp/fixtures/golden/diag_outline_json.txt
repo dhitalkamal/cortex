@@ -1,0 +1,26 @@
+[
+  {
+    "name": "broken",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/bad.rs",
+      "line": 1,
+      "column": 8,
+      "snippet": "pub fn broken() -> i32 {"
+    },
+    "usage_count": 0,
+    "public": true
+  },
+  {
+    "name": "fine",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/good.rs",
+      "line": 1,
+      "column": 8,
+      "snippet": "pub fn fine() -> i32 {"
+    },
+    "usage_count": 0,
+    "public": true
+  }
+]

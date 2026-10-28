@@ -1,0 +1,12 @@
+[
+  {
+    "severity": "error",
+    "message": "unresolved reference `missing_fn`",
+    "location": {
+      "path": "<root>/src/bad.rs",
+      "line": 2,
+      "column": 5,
+      "snippet": "    missing_fn()"
+    }
+  }
+]

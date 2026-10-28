@@ -1,0 +1,62 @@
+[
+  {
+    "name": "run_a",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/a.rs",
+      "line": 3,
+      "column": 8,
+      "snippet": "pub fn run_a() -> i32 {"
+    },
+    "usage_count": 0,
+    "public": true
+  },
+  {
+    "name": "helper",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/util.rs",
+      "line": 1,
+      "column": 8,
+      "snippet": "pub fn helper(x: i32) -> i32 {"
+    },
+    "usage_count": 5,
+    "public": true
+  },
+  {
+    "name": "broken",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/bad.rs",
+      "line": 1,
+      "column": 8,
+      "snippet": "pub fn broken() -> i32 {"
+    },
+    "usage_count": 0,
+    "public": true
+  },
+  {
+    "name": "run_b",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/b.rs",
+      "line": 3,
+      "column": 8,
+      "snippet": "pub fn run_b() -> i32 {"
+    },
+    "usage_count": 0,
+    "public": true
+  },
+  {
+    "name": "run_c",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/c.rs",
+      "line": 3,
+      "column": 8,
+      "snippet": "pub fn run_c() -> i32 {"
+    },
+    "usage_count": 0,
+    "public": true
+  }
+]
