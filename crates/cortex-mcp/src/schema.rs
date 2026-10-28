@@ -23,6 +23,17 @@ fn symbol_schema() -> Value {
     })
 }
 
+/// Add the optional `format` property (compact or json) to an input schema.
+/// Never listed in `required`.
+fn with_format(mut schema: Value) -> Value {
+    schema["properties"]["format"] = json!({
+        "type": "string",
+        "enum": ["compact", "json"],
+        "description": "output style: compact lines (default) or full json"
+    });
+    schema
+}
+
 /// The agent-callable tools. Each maps to one `Agent` method.
 pub fn tool_schemas() -> Vec<Value> {
     vec![
@@ -49,33 +60,33 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "outline",
-            "List every definition across open files with its usage count.",
-            json!({ "type": "object", "properties": {} }),
+            "List every definition across open files with its usage count. Output is compact by default: one line per definition (format=\"json\" for full JSON).",
+            with_format(json!({ "type": "object", "properties": {} })),
         ),
         tool(
             "overview",
-            "A compact architecture map: every file's definitions, dependencies, and the project's problem count.",
-            json!({ "type": "object", "properties": {} }),
+            "A compact architecture map: every file's definitions, dependencies, and the project's problem count. Output is compact by default: one line per file (format=\"json\" for full JSON).",
+            with_format(json!({ "type": "object", "properties": {} })),
         ),
         tool(
             "context",
-            "Compact semantic card for a symbol: signature, definition site, and every resolved usage. Use this instead of reading whole files.",
-            symbol_schema(),
+            "Compact semantic card for a symbol: signature, definition site, and every resolved usage. Use this instead of reading whole files. Output is compact by default: a short text card (format=\"json\" for full JSON).",
+            with_format(symbol_schema()),
         ),
         tool(
             "find_usages",
             "Every reference that resolves to a symbol (scope- and language-aware). Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
-            symbol_schema(),
+            with_format(symbol_schema()),
         ),
         tool(
             "callers",
             "Call hierarchy (incoming): the definitions that call this function. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
-            symbol_schema(),
+            with_format(symbol_schema()),
         ),
         tool(
             "callees",
             "Call hierarchy (outgoing): the definitions this function calls. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
-            symbol_schema(),
+            with_format(symbol_schema()),
         ),
         tool(
             "methods",
@@ -95,7 +106,7 @@ pub fn tool_schemas() -> Vec<Value> {
         tool(
             "goto_definition",
             "Definition location(s) a symbol resolves to. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
-            symbol_schema(),
+            with_format(symbol_schema()),
         ),
         tool(
             "rename",
@@ -121,8 +132,8 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "diagnostics",
-            "On-the-fly analysis: all unresolved-reference problems across open files.",
-            json!({ "type": "object", "properties": {} }),
+            "On-the-fly analysis: all unresolved-reference problems across open files. Output is compact by default: one line per problem (format=\"json\" for full JSON).",
+            with_format(json!({ "type": "object", "properties": {} })),
         ),
         tool(
             "quick_fixes",

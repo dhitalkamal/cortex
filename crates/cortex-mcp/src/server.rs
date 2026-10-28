@@ -2,13 +2,13 @@ use std::collections::HashMap;
 
 use cortex_agent::Agent;
 use cortex_core::FileId;
-use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::compact::{
     render_context, render_defs, render_diagnostics, render_locations, render_outline,
     render_overview,
 };
+use crate::format::{pretty, Format};
 use crate::schema::tool_schemas;
 
 /// A minimal MCP server over JSON-RPC. Holds the engine (via `Agent`) and a
@@ -79,16 +79,22 @@ impl Server {
                 self.root = Some(root.clone());
                 Ok(format!("loaded {n} files from {root}"))
             }
-            "outline" => Ok(render_outline(self.root.as_deref(), &self.agent.outline())),
-            "overview" => Ok(render_overview(
-                self.root.as_deref(),
-                &self.agent.overview(),
-            )),
+            "outline" => {
+                let fmt = Format::parse(args)?;
+                let v = self.agent.outline();
+                Ok(fmt.render(&v, || render_outline(self.root.as_deref(), &v)))
+            }
+            "overview" => {
+                let fmt = Format::parse(args)?;
+                let v = self.agent.overview();
+                Ok(fmt.render(&v, || render_overview(self.root.as_deref(), &v)))
+            }
             "dependencies" => Ok(pretty(&self.agent.dependencies(self.file(args)?))),
-            "diagnostics" => Ok(render_diagnostics(
-                self.root.as_deref(),
-                &self.agent.diagnostics(),
-            )),
+            "diagnostics" => {
+                let fmt = Format::parse(args)?;
+                let v = self.agent.diagnostics();
+                Ok(fmt.render(&v, || render_diagnostics(self.root.as_deref(), &v)))
+            }
             "quick_fixes" => {
                 let f = self.file(args)?;
                 let name = str_arg(args, "symbol")?;
@@ -100,38 +106,40 @@ impl Server {
                 Ok(pretty(&self.agent.apply_quick_fix(f, &name)))
             }
             "context" => {
+                let fmt = Format::parse(args)?;
                 let (f, b) = self.at(args)?;
-                self.agent
+                let c = self
+                    .agent
                     .context(f, b)
-                    .map(|c| render_context(self.root.as_deref(), &c))
-                    .ok_or_else(|| "symbol not found".to_string())
+                    .ok_or_else(|| "symbol not found".to_string())?;
+                Ok(fmt.render(&c, || render_context(self.root.as_deref(), &c)))
             }
             "find_usages" => {
+                let fmt = Format::parse(args)?;
                 let (f, b) = self.at(args)?;
-                Ok(render_locations(
-                    self.root.as_deref(),
-                    &self.agent.find_usages(f, b),
-                ))
+                let v = self.agent.find_usages(f, b);
+                Ok(fmt.render(&v, || render_locations(self.root.as_deref(), &v)))
             }
             "callers" => {
+                let fmt = Format::parse(args)?;
                 let f = self.file(args)?;
-                let defs = self.agent.callers(f, &str_arg(args, "symbol")?);
-                Ok(render_defs(self.root.as_deref(), &defs))
+                let v = self.agent.callers(f, &str_arg(args, "symbol")?);
+                Ok(fmt.render(&v, || render_defs(self.root.as_deref(), &v)))
             }
             "callees" => {
+                let fmt = Format::parse(args)?;
                 let f = self.file(args)?;
-                let defs = self.agent.callees(f, &str_arg(args, "symbol")?);
-                Ok(render_defs(self.root.as_deref(), &defs))
+                let v = self.agent.callees(f, &str_arg(args, "symbol")?);
+                Ok(fmt.render(&v, || render_defs(self.root.as_deref(), &v)))
             }
             "methods" => Ok(pretty(&self.agent.methods(&str_arg(args, "name")?))),
             "subtypes" => Ok(pretty(&self.agent.subtypes(&str_arg(args, "name")?))),
             "supertypes" => Ok(pretty(&self.agent.supertypes(&str_arg(args, "name")?))),
             "goto_definition" => {
+                let fmt = Format::parse(args)?;
                 let (f, b) = self.at(args)?;
-                Ok(render_locations(
-                    self.root.as_deref(),
-                    &self.agent.goto_definition(f, b),
-                ))
+                let v = self.agent.goto_definition(f, b);
+                Ok(fmt.render(&v, || render_locations(self.root.as_deref(), &v)))
             }
             "rename" => {
                 let (f, b) = self.at(args)?;
@@ -231,10 +239,6 @@ fn validate_identifier(name: &str) -> Result<(), String> {
     } else {
         Err(format!("invalid identifier: {name:?}"))
     }
-}
-
-fn pretty<T: Serialize>(value: &T) -> String {
-    serde_json::to_string_pretty(value).unwrap_or_default()
 }
 
 fn result(id: Option<Value>, res: Value) -> Value {
@@ -356,3 +360,7 @@ mod map_tests;
 #[cfg(test)]
 #[path = "server_tests_card.rs"]
 mod card_tests;
+
+#[cfg(test)]
+#[path = "server_tests_format.rs"]
+mod format_tests;
