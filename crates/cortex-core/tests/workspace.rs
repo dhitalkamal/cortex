@@ -1,6 +1,6 @@
 // whole-program loading: the pure indexing policy and the bulk VFS load that
 // makes resolution/find-usages see a complete program.
-use cortex_core::{Engine, workspace};
+use cortex_core::{workspace, Engine};
 
 #[test]
 fn should_index_accepts_sources_and_skips_noise() {
