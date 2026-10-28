@@ -72,7 +72,9 @@ impl Lang {
                  (class_definition name: (identifier) @def.class)\n\
                  (call function: (identifier) @ref)\n\
                  (attribute object: (identifier) @ref)\n\
-                 (import_from_statement name: (dotted_name (identifier) @import))"
+                 (import_from_statement name: (dotted_name (identifier) @import))\n\
+                 (import_statement name: (dotted_name . (identifier) @import))\n\
+                 (import_statement name: (aliased_import alias: (identifier) @import))"
             }
             Lang::TypeScript => {
                 "(function_declaration name: (identifier) @def.function)\n\
@@ -168,6 +170,13 @@ impl Lang {
             Lang::Ruby => format!("class {name}\nend"),
             Lang::Kotlin => format!("class {name}"),
         }
+    }
+
+    /// Whether an import whose module is not in the project still binds its
+    /// name locally (python `import os`), so references to it resolve to the
+    /// import itself rather than being reported unresolved.
+    pub fn imports_bind_locally(&self) -> bool {
+        matches!(self, Lang::Python)
     }
 
     /// Whether `name` is a well-known builtin/prelude symbol for this language.

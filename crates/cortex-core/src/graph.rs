@@ -169,7 +169,7 @@ impl Graph {
             .map(|(f, _)| *f)
             .collect();
         let precise = !target_files.is_empty();
-        candidates
+        let found: Vec<Symbol> = candidates
             .into_iter()
             .filter(|d| {
                 d.scope.is_none()
@@ -177,7 +177,13 @@ impl Graph {
                     && (!precise || target_files.contains(&d.file))
             })
             .cloned()
-            .collect()
+            .collect();
+        // an import of an external module still binds its name: with no project
+        // definition behind it, the reference resolves to the import itself.
+        if found.is_empty() && lang.is_some_and(|l| l.imports_bind_locally()) {
+            return imports.into_iter().cloned().collect();
+        }
+        found
     }
 
     /// The methods defined on a type (by container name), ordered by position.
@@ -200,13 +206,17 @@ impl Graph {
     }
 
     /// An import is used if some reference in its file resolves cross-file
-    /// through it.
+    /// through it, or to the import itself (an external module that binds
+    /// locally).
     pub fn import_is_used(&self, import: &Symbol) -> bool {
         self.symbols().any(|r| {
             r.role == SymbolRole::Ref
                 && r.file == import.file
                 && r.name == import.name
-                && self.resolve(r).iter().any(|d| d.file != import.file)
+                && self.resolve(r).iter().any(|d| {
+                    d.file != import.file
+                        || (d.role == SymbolRole::Import && d.start_byte == import.start_byte)
+                })
         })
     }
 

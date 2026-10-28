@@ -85,7 +85,9 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     format!("import `{}` is shadowed by a local definition", s.name),
                 ));
             }
-            SymbolRole::Import if !g.import_is_used(s) && !is_builtin(g, s) => {
+            SymbolRole::Import
+                if !g.import_is_used(s) && !is_builtin(g, s) && !is_plain_module_import(g, s) =>
+            {
                 out.push(diag(
                     s,
                     Severity::Warning,
@@ -95,6 +97,13 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             _ => {}
         }
     }
+}
+
+/// A python `import x` / `import x as y`: it binds a module that may be
+/// external or imported for side effects, so never reported as unused. Such an
+/// import carries no module prefix, unlike `from m import x`.
+fn is_plain_module_import(g: &Graph, s: &Symbol) -> bool {
+    s.module.is_none() && g.lang_of(s.file).is_some_and(|l| l.imports_bind_locally())
 }
 
 /// A conventional entry point or harness hook, never flagged unused even when
