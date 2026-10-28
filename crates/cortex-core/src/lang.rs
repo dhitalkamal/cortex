@@ -1,5 +1,33 @@
 use tree_sitter::Language;
 
+/// shared typescript tags query, a macro so it can be used inside concat!.
+macro_rules! ts_tags {
+    () => {
+        "(function_declaration name: (identifier) @def.function)\n\
+                 (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
+                 (class_declaration name: (type_identifier) @def.class)\n\
+                 (interface_declaration name: (type_identifier) @def.interface)\n\
+                 (type_alias_declaration name: (type_identifier) @def.type)\n\
+                 (method_definition name: (property_identifier) @def.method)\n\
+                 (call_expression function: (identifier) @ref)\n\
+                 (member_expression object: (identifier) @ref)\n\
+                 (new_expression constructor: (identifier) @ref)\n\
+                 (type_identifier) @ref.type\n\
+                 (import_specifier name: (identifier) @import)\n\
+                 (import_specifier name: (identifier) @ref)\n\
+                 (import_clause (identifier) @import)\n\
+                 (import_clause (identifier) @ref)"
+    };
+}
+
+/// jsx element usages; only valid for grammars that have jsx nodes (tsx, js).
+macro_rules! jsx_tags {
+    () => {
+        "(jsx_self_closing_element name: (identifier) @ref)\n\
+         (jsx_opening_element name: (identifier) @ref)"
+    };
+}
+
 /// The language registry. A language is *activated* (its grammar + tags query
 /// built) only when a file of that type is first opened — the lazy-activation
 /// model. Adding a language is one variant plus its tags query.
@@ -19,6 +47,16 @@ pub enum Lang {
 }
 
 impl Lang {
+    /// Whether two languages resolve names against each other: tsx shares
+    /// typescript's namespace, so a .tsx file can import from a .ts module.
+    pub fn same_family(self, other: Lang) -> bool {
+        self == other
+            || matches!(
+                (self, other),
+                (Lang::TypeScript, Lang::Tsx) | (Lang::Tsx, Lang::TypeScript)
+            )
+    }
+
     pub fn from_path(path: &str) -> Option<Lang> {
         match path.rsplit('.').next()? {
             "rs" => Some(Lang::Rust),
@@ -138,20 +176,11 @@ impl Lang {
                  (assignment left: (list_pattern (identifier) @def.binding))\n\
                  (assignment left: (list_pattern (list_splat_pattern (identifier) @def.binding)))"
             }
-            Lang::TypeScript | Lang::Tsx => {
-                "(function_declaration name: (identifier) @def.function)\n\
-                 (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
-                 (class_declaration name: (type_identifier) @def.class)\n\
-                 (interface_declaration name: (type_identifier) @def.interface)\n\
-                 (type_alias_declaration name: (type_identifier) @def.type)\n\
-                 (method_definition name: (property_identifier) @def.method)\n\
-                 (call_expression function: (identifier) @ref)\n\
-                 (member_expression object: (identifier) @ref)\n\
-                 (new_expression constructor: (identifier) @ref)\n\
-                 (type_identifier) @ref.type\n\
-                 (import_specifier name: (identifier) @import)\n\
-                 (import_clause (identifier) @import)"
-            }
+            Lang::TypeScript => ts_tags!(),
+            // the tsx grammar adds jsx nodes: opening and self-closing tags
+            // are usages of the component; closing tags are skipped so a
+            // paired element is counted once.
+            Lang::Tsx => concat!(ts_tags!(), "\n", jsx_tags!()),
             Lang::Go => {
                 "(function_declaration name: (identifier) @def.function)\n\
                  (method_declaration name: (field_identifier) @def.method)\n\
@@ -160,7 +189,7 @@ impl Lang {
                  (selector_expression operand: (identifier) @ref)\n\
                  (type_identifier) @ref.type"
             }
-            Lang::JavaScript => {
+            Lang::JavaScript => concat!(
                 "(function_declaration name: (identifier) @def.function)\n\
                  (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
                  (class_declaration name: (identifier) @def.class)\n\
@@ -168,8 +197,10 @@ impl Lang {
                  (call_expression function: (identifier) @ref)\n\
                  (member_expression object: (identifier) @ref)\n\
                  (new_expression constructor: (identifier) @ref)\n\
-                 (import_specifier name: (identifier) @import)"
-            }
+                 (import_specifier name: (identifier) @import)\n\
+                 (import_specifier name: (identifier) @ref)\n",
+                jsx_tags!()
+            ),
             Lang::Java => {
                 "(class_declaration name: (identifier) @def.class)\n\
                  (interface_declaration name: (identifier) @def.interface)\n\
