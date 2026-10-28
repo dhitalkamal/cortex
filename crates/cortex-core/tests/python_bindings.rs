@@ -200,3 +200,112 @@ fn module_level_with_as_name_resolves_at_module_scope() {
     let msgs = messages("def opener():\n    pass\n\nwith opener() as f:\n    f.read()\n");
     assert_eq!(msgs, Vec::<String>::new());
 }
+
+#[test]
+fn for_target_resolves_in_the_loop_body_inside_a_def() {
+    let msgs = messages(
+        "def items():\n    pass\n\ndef run():\n    for item in items():\n        item.run()\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn for_target_resolves_at_module_level() {
+    let msgs = messages("def items():\n    pass\n\nfor item in items():\n    item.run()\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn for_tuple_target_binds_each_name() {
+    let msgs = messages(
+        "def pairs():\n    pass\n\ndef run():\n    for k, v in pairs():\n        k.a()\n        v.b()\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn for_target_resolves_after_the_loop_in_the_same_function() {
+    let msgs = messages(
+        "def items():\n    pass\n\ndef run():\n    for item in items():\n        pass\n    item.run()\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn list_comprehension_variable_resolves_in_the_element_expression() {
+    let msgs =
+        messages("def items():\n    pass\n\ndef run():\n    return [x.name() for x in items()]\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn set_comprehension_variable_resolves_in_the_element_expression() {
+    let msgs =
+        messages("def items():\n    pass\n\ndef run():\n    return {x.name() for x in items()}\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn dict_comprehension_tuple_variables_resolve_in_key_and_value() {
+    let msgs = messages(
+        "def pairs():\n    pass\n\ndef run():\n    return {k.a(): v.b() for k, v in pairs()}\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn generator_expression_variable_resolves_in_the_element_expression() {
+    let msgs = messages(
+        "def items():\n    pass\n\ndef sum(g):\n    pass\n\ndef run():\n    return sum(y.f() for y in items())\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn comprehension_variable_is_not_visible_after_the_comprehension() {
+    let msgs = messages(
+        "def items():\n    pass\n\ndef run():\n    a = [x.name() for x in items()]\n    x.name()\n",
+    );
+    assert_eq!(msgs, vec!["unresolved reference `x`".to_string()]);
+}
+
+#[test]
+fn except_as_name_resolves_in_the_handler_body() {
+    let msgs = messages(
+        "def work():\n    pass\n\ndef run():\n    try:\n        work()\n    except ValueError as e:\n        e.show()\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn except_tuple_of_types_as_name_binds_the_name() {
+    let msgs = messages(
+        "def work():\n    pass\n\ndef run():\n    try:\n        work()\n    except (A, B) as err:\n        err.show()\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn for_target_is_not_visible_in_a_different_function() {
+    let msgs = messages(
+        "def items():\n    pass\n\ndef run():\n    for item in items():\n        item.run()\n\ndef other():\n    item.run()\n",
+    );
+    assert_eq!(msgs, vec!["unresolved reference `item`".to_string()]);
+}
+
+#[test]
+fn module_level_with_as_name_does_not_leak_into_another_file() {
+    let mut engine = Engine::new();
+    engine.open(
+        "a.py",
+        "def opener():\n    pass\n\nwith opener() as f:\n    f.read()\n",
+    );
+    engine.open("b.py", "f.read()\n");
+    let msgs: Vec<String> = engine
+        .graph()
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(msgs, vec!["unresolved reference `f`".to_string()]);
+}

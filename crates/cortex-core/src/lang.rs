@@ -69,7 +69,8 @@ impl Lang {
             }
             Lang::Python => {
                 // parameters (function and lambda) are @def.binding, scoped to the
-                // whole function or lambda node (see symbols::local_binding_scope)
+                // whole function or lambda node, or to a comprehension for its loop
+                // variables (see symbols::local_binding_scope)
                 "(function_definition name: (identifier) @def.function)\n\
                  (class_definition name: (identifier) @def.class)\n\
                  (call function: (identifier) @ref)\n\
@@ -96,7 +97,14 @@ impl Lang {
                  (lambda_parameters (typed_parameter (dictionary_splat_pattern (identifier) @def.binding)))\n\
                  (with_item value: (as_pattern alias: (as_pattern_target (identifier) @def.binding)))\n\
                  (with_item value: (as_pattern alias: (as_pattern_target (tuple (identifier) @def.binding))))\n\
-                 (with_item value: (as_pattern alias: (as_pattern_target (list (identifier) @def.binding))))"
+                 (with_item value: (as_pattern alias: (as_pattern_target (list (identifier) @def.binding))))\n\
+                 (for_statement left: (identifier) @def.binding)\n\
+                 (for_statement left: (pattern_list (identifier) @def.binding))\n\
+                 (for_statement left: (tuple_pattern (identifier) @def.binding))\n\
+                 (for_in_clause left: (identifier) @def.binding)\n\
+                 (for_in_clause left: (pattern_list (identifier) @def.binding))\n\
+                 (for_in_clause left: (tuple_pattern (identifier) @def.binding))\n\
+                 (except_clause value: (as_pattern alias: (as_pattern_target (identifier) @def.binding)))"
             }
             Lang::TypeScript => {
                 "(function_declaration name: (identifier) @def.function)\n\

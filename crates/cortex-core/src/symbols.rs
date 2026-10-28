@@ -229,13 +229,21 @@ fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
 }
 
 /// The scope of a Python local binding (`@def.binding`): the whole enclosing
-/// lambda or function node. Parameters live outside a function's body block and
+/// lambda, function or comprehension node. Parameters live outside a function's body block and
 /// a lambda has no block, so `enclosing_scope` would miss both.
 fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
     let mut current = node.parent();
     let mut root = node;
     while let Some(parent) = current {
-        if matches!(parent.kind(), "lambda" | "function_definition") {
+        if matches!(
+            parent.kind(),
+            "lambda"
+                | "function_definition"
+                | "list_comprehension"
+                | "set_comprehension"
+                | "dictionary_comprehension"
+                | "generator_expression"
+        ) {
             return Some((parent.start_byte(), parent.end_byte()));
         }
         root = parent;
