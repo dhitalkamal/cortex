@@ -123,12 +123,12 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "dependencies",
-            "Module graph for a file: which files it depends on and which depend on it.",
-            json!({
+            "Module graph for a file: which files it depends on and which depend on it. Output is compact by default: a 'depends on:' and a 'used by:' list of paths (format=\"json\" for full JSON).",
+            with_format(json!({
                 "type": "object",
                 "properties": { "path": { "type": "string" } },
                 "required": ["path"]
-            }),
+            })),
         ),
         tool(
             "diagnostics",

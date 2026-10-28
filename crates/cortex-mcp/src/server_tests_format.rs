@@ -268,7 +268,6 @@ fn schema_has_no_format_on_other_tools() {
         "subtypes",
         "supertypes",
         "rename",
-        "dependencies",
         "quick_fixes",
         "apply_quick_fix",
         "extract",

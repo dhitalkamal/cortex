@@ -90,8 +90,9 @@ impl Server {
                 Ok(fmt.render(&v, || render_overview(self.root.as_deref(), &v)))
             }
             "dependencies" => {
+                let fmt = Format::parse(args)?;
                 let v = self.agent.dependencies(self.file(args)?);
-                Ok(render_dependencies(self.root.as_deref(), &v))
+                Ok(fmt.render(&v, || render_dependencies(self.root.as_deref(), &v)))
             }
             "diagnostics" => {
                 let fmt = Format::parse(args)?;
