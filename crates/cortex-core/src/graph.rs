@@ -108,7 +108,7 @@ impl Graph {
             .filter(|s| {
                 s.role == SymbolRole::Def
                     && s.name == reference.name
-                    && self.lang_of(s.file) == lang
+                    && same_family(self.lang_of(s.file), lang)
             })
             .collect();
 
@@ -270,5 +270,15 @@ impl Graph {
     /// duplicate definitions, and shadowed imports. See `inspect`.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         crate::inspect::diagnostics(self)
+    }
+}
+
+// two files resolve against each other when both languages are known and in
+// the same family (see Lang::same_family).
+fn same_family(a: Option<Lang>, b: Option<Lang>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.same_family(b),
+        (None, None) => true,
+        _ => false,
     }
 }
