@@ -68,11 +68,71 @@ impl Lang {
                  (use_list (identifier) @import)"
             }
             Lang::Python => {
+                // parameters (function and lambda) are @def.binding, scoped to the
+                // whole function or lambda node, or to a comprehension for its loop
+                // variables (see symbols::local_binding_scope)
+                // bare names read in value positions (return, argument, assignment rhs,
+                // dict value, list/tuple/set element, conditional branch, lambda body, default
+                // value, decorator) are refs, so a function used as a
+                // value counts as used. a bare tuple is only matched in value positions,
+                // since `except (A, B) as e` types are not reads we resolve
                 "(function_definition name: (identifier) @def.function)\n\
                  (class_definition name: (identifier) @def.class)\n\
                  (call function: (identifier) @ref)\n\
                  (attribute object: (identifier) @ref)\n\
-                 (import_from_statement name: (dotted_name (identifier) @import))"
+                 (return_statement (identifier) @ref)\n\
+                 (argument_list (identifier) @ref)\n\
+                 (keyword_argument value: (identifier) @ref)\n\
+                 (assignment right: (identifier) @ref)\n\
+                 (pair value: (identifier) @ref)\n\
+                 (list (identifier) @ref)\n\
+                 (assignment right: (tuple (identifier) @ref))\n\
+                 (return_statement (expression_list (identifier) @ref))\n\
+                 (argument_list (tuple (identifier) @ref))\n\
+                 (set (identifier) @ref)\n\
+                 (conditional_expression (identifier) @ref)\n\
+                 (lambda body: (identifier) @ref)\n\
+                 (default_parameter value: (identifier) @ref)\n\
+                 (typed_default_parameter value: (identifier) @ref)\n\
+                 (decorator (identifier) @ref)\n\
+                 (import_from_statement name: (dotted_name (identifier) @import))\n\
+                 (import_from_statement name: (aliased_import alias: (identifier) @import))\n\
+                 (import_statement name: (dotted_name . (identifier) @import))\n\
+                 (import_statement name: (aliased_import alias: (identifier) @import))\n\
+                 (parameters (identifier) @def.binding)\n\
+                 (parameters (default_parameter name: (identifier) @def.binding))\n\
+                 (parameters (typed_parameter (identifier) @def.binding))\n\
+                 (parameters (typed_default_parameter name: (identifier) @def.binding))\n\
+                 (parameters (list_splat_pattern (identifier) @def.binding))\n\
+                 (parameters (dictionary_splat_pattern (identifier) @def.binding))\n\
+                 (parameters (typed_parameter (list_splat_pattern (identifier) @def.binding)))\n\
+                 (parameters (typed_parameter (dictionary_splat_pattern (identifier) @def.binding)))\n\
+                 (lambda_parameters (identifier) @def.binding)\n\
+                 (lambda_parameters (default_parameter name: (identifier) @def.binding))\n\
+                 (lambda_parameters (typed_parameter (identifier) @def.binding))\n\
+                 (lambda_parameters (typed_default_parameter name: (identifier) @def.binding))\n\
+                 (lambda_parameters (list_splat_pattern (identifier) @def.binding))\n\
+                 (lambda_parameters (dictionary_splat_pattern (identifier) @def.binding))\n\
+                 (lambda_parameters (typed_parameter (list_splat_pattern (identifier) @def.binding)))\n\
+                 (lambda_parameters (typed_parameter (dictionary_splat_pattern (identifier) @def.binding)))\n\
+                 (with_item value: (as_pattern alias: (as_pattern_target (identifier) @def.binding)))\n\
+                 (with_item value: (as_pattern alias: (as_pattern_target (tuple (identifier) @def.binding))))\n\
+                 (with_item value: (as_pattern alias: (as_pattern_target (list (identifier) @def.binding))))\n\
+                 (for_statement left: (identifier) @def.binding)\n\
+                 (for_statement left: (pattern_list (identifier) @def.binding))\n\
+                 (for_statement left: (tuple_pattern (identifier) @def.binding))\n\
+                 (for_in_clause left: (identifier) @def.binding)\n\
+                 (for_in_clause left: (pattern_list (identifier) @def.binding))\n\
+                 (for_in_clause left: (tuple_pattern (identifier) @def.binding))\n\
+                 (except_clause value: (as_pattern alias: (as_pattern_target (identifier) @def.binding)))\n\
+                 (named_expression name: (identifier) @def.binding)\n\
+                 (assignment left: (identifier) @def.binding)\n\
+                 (assignment left: (pattern_list (identifier) @def.binding))\n\
+                 (assignment left: (pattern_list (list_splat_pattern (identifier) @def.binding)))\n\
+                 (assignment left: (tuple_pattern (identifier) @def.binding))\n\
+                 (assignment left: (tuple_pattern (list_splat_pattern (identifier) @def.binding)))\n\
+                 (assignment left: (list_pattern (identifier) @def.binding))\n\
+                 (assignment left: (list_pattern (list_splat_pattern (identifier) @def.binding)))"
             }
             Lang::TypeScript => {
                 "(function_declaration name: (identifier) @def.function)\n\
@@ -168,6 +228,13 @@ impl Lang {
             Lang::Ruby => format!("class {name}\nend"),
             Lang::Kotlin => format!("class {name}"),
         }
+    }
+
+    /// Whether an import whose module is not in the project still binds its
+    /// name locally (python `import os`), so references to it resolve to the
+    /// import itself rather than being reported unresolved.
+    pub fn imports_bind_locally(&self) -> bool {
+        matches!(self, Lang::Python)
     }
 
     /// Whether `name` is a well-known builtin/prelude symbol for this language.

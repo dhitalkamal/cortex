@@ -23,6 +23,10 @@ pub enum SymbolKind {
     TypeAlias,
     Reference,
     TypeRef,
+    /// A name bound locally by a language construct (a Python parameter, later
+    /// `with .. as`, loop targets). Resolves references in its scope but is not
+    /// an outline item and is never reported unused.
+    Binding,
 }
 
 impl SymbolKind {
@@ -37,6 +41,7 @@ impl SymbolKind {
             "def.method" => SymbolKind::Method,
             "def.type" => SymbolKind::TypeAlias,
             "ref.type" => SymbolKind::TypeRef,
+            "def.binding" => SymbolKind::Binding,
             c if c.starts_with("def") => SymbolKind::Function,
             _ => SymbolKind::Reference,
         }
@@ -54,6 +59,7 @@ impl SymbolKind {
             SymbolKind::TypeAlias => "type",
             SymbolKind::Reference => "reference",
             SymbolKind::TypeRef => "type reference",
+            SymbolKind::Binding => "binding",
         }
     }
 
@@ -64,6 +70,7 @@ impl SymbolKind {
             SymbolKind::Enum => "▦",
             SymbolKind::Trait | SymbolKind::Interface | SymbolKind::TypeAlias => "◇",
             SymbolKind::Reference | SymbolKind::TypeRef => "·",
+            SymbolKind::Binding => "-",
         }
     }
 }

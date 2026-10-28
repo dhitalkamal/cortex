@@ -51,7 +51,9 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 ));
             }
             // A scoped (nested/local) definition nobody uses.
-            SymbolRole::Def if s.scope.is_some() && g.usages(s).is_empty() => {
+            SymbolRole::Def
+                if s.scope.is_some() && s.kind != SymbolKind::Binding && g.usages(s).is_empty() =>
+            {
                 out.push(diag(
                     s,
                     Severity::Warning,
@@ -85,7 +87,9 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     format!("import `{}` is shadowed by a local definition", s.name),
                 ));
             }
-            SymbolRole::Import if !g.import_is_used(s) && !is_builtin(g, s) => {
+            SymbolRole::Import
+                if !g.import_is_used(s) && !is_builtin(g, s) && !is_plain_module_import(g, s) =>
+            {
                 out.push(diag(
                     s,
                     Severity::Warning,
@@ -95,6 +99,15 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             _ => {}
         }
     }
+}
+
+/// A python import that binds a name from outside the project: `import x` /
+/// `import x as y` (a module that may be imported for side effects) or
+/// `from m import x` where `m` is not a loaded file. Never reported as unused,
+/// since nothing in the project can show whether the name is needed.
+fn is_plain_module_import(g: &Graph, s: &Symbol) -> bool {
+    g.lang_of(s.file).is_some_and(|l| l.imports_bind_locally())
+        && (s.module.is_none() || !g.import_targets_project(s))
 }
 
 /// A conventional entry point or harness hook, never flagged unused even when
