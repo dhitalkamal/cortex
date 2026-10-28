@@ -27,12 +27,8 @@ impl Drop for TempProject {
 // self), then calls each imported fn from its own fns. deterministic.
 pub fn generate_project(files: usize, tag: &str) -> TempProject {
     let id = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let root = std::env::temp_dir().join(format!(
-        "cortex_gen_{}_{}_{}",
-        std::process::id(),
-        tag,
-        id
-    ));
+    let root =
+        std::env::temp_dir().join(format!("cortex_gen_{}_{}_{}", std::process::id(), tag, id));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("src")).unwrap();
 

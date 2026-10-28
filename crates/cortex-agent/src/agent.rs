@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use cortex_core::index::Index;
 use cortex_core::{Engine, FileId, Intent, Severity, Symbol, SymbolRole};
 
 use crate::types::{
@@ -59,11 +60,13 @@ impl Agent {
 
     /// Project outline: every definition and its usage count.
     pub fn outline(&self) -> Vec<DefInfo> {
-        self.engine
-            .graph()
+        // one index and one resolution pass for the whole outline, not one per def
+        let graph = self.engine.graph();
+        let resolution = Index::new(graph).resolve_all();
+        graph
             .definitions()
             .into_iter()
-            .map(|d| self.def_info(&d))
+            .map(|d| self.def_info_with(&d, resolution.usage_count(&d)))
             .collect()
     }
 
@@ -213,8 +216,12 @@ impl Agent {
     }
 
     fn def_info(&self, d: &Symbol) -> DefInfo {
+        self.def_info_with(d, self.engine.graph().usages(d).len())
+    }
+
+    fn def_info_with(&self, d: &Symbol, usage_count: usize) -> DefInfo {
         DefInfo {
-            usage_count: self.engine.graph().usages(d).len(),
+            usage_count,
             location: self.location(d),
             kind: d.kind.label().into(),
             name: d.name.clone(),
