@@ -1,0 +1,253 @@
+//! Lookup index over a graph snapshot. Built once per call (or once per bulk
+//! pass), it makes reference resolution cost proportional to the number of
+//! same-named candidates instead of the whole symbol table. `Graph::resolve`
+//! delegates here so there is a single resolution implementation.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use crate::graph::Graph;
+use crate::lang::Lang;
+use crate::types::{FileId, Symbol, SymbolRole};
+
+/// Borrowed lookup tables over one graph. Candidate lists keep the graph's
+/// symbol iteration order, so results match a plain scan exactly.
+pub struct Index<'g> {
+    graph: &'g Graph,
+    /// definitions by (language of their file, name)
+    defs: HashMap<(Option<Lang>, &'g str), Vec<&'g Symbol>>,
+    /// imports by (file, bound name)
+    imports: HashMap<(FileId, &'g str), Vec<&'g Symbol>>,
+    /// files by module path
+    modules: HashMap<&'g [String], Vec<FileId>>,
+}
+
+/// The result of resolving every reference in the graph once.
+pub struct Resolution<'g> {
+    /// definition key (file, start byte) -> references resolving to it, in
+    /// graph symbol order
+    usages: HashMap<(FileId, usize), Vec<&'g Symbol>>,
+    /// references that resolved to nothing, by address in the graph
+    unresolved: HashSet<*const Symbol>,
+    /// imports (file, start byte) that some reference in their file uses
+    used_imports: HashSet<(FileId, usize)>,
+    /// file -> files it references definitions in
+    depends_on: HashMap<FileId, BTreeSet<FileId>>,
+    /// file -> files referencing definitions it owns
+    depended_by: HashMap<FileId, BTreeSet<FileId>>,
+}
+
+impl<'g> Index<'g> {
+    pub fn new(graph: &'g Graph) -> Self {
+        let mut defs: HashMap<(Option<Lang>, &str), Vec<&Symbol>> = HashMap::new();
+        let mut imports: HashMap<(FileId, &str), Vec<&Symbol>> = HashMap::new();
+        for s in graph.symbols() {
+            match s.role {
+                SymbolRole::Def => defs
+                    .entry((graph.lang_of(s.file), s.name.as_str()))
+                    .or_default()
+                    .push(s),
+                SymbolRole::Import => imports
+                    .entry((s.file, s.name.as_str()))
+                    .or_default()
+                    .push(s),
+                SymbolRole::Ref => {}
+            }
+        }
+        let mut modules: HashMap<&[String], Vec<FileId>> = HashMap::new();
+        for (f, mp) in graph.modules() {
+            modules.entry(mp.as_slice()).or_default().push(*f);
+        }
+        Self {
+            graph,
+            defs,
+            imports,
+            modules,
+        }
+    }
+
+    /// The definitions a reference resolves to. See `Graph::resolve` for the
+    /// rules: innermost covering scoped def, then same-file module-level defs,
+    /// then imported cross-file defs.
+    pub fn resolve(&self, reference: &Symbol) -> Vec<&'g Symbol> {
+        let g = self.graph;
+        let lang = g.lang_of(reference.file);
+        let candidates: &[&Symbol] = self
+            .defs
+            .get(&(lang, reference.name.as_str()))
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+
+        // a scoped def in the same file whose range covers the reference
+        // shadows everything outer; the innermost (smallest) one wins.
+        let innermost = candidates
+            .iter()
+            .copied()
+            .filter(|d| d.file == reference.file)
+            .filter_map(|d| d.scope.map(|(lo, hi)| (d, lo, hi)))
+            .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
+            .min_by_key(|(_, lo, hi)| hi - lo);
+        if let Some((def, _, _)) = innermost {
+            return vec![def];
+        }
+
+        // a module-level def in the reference's own file wins next.
+        let local: Vec<&Symbol> = candidates
+            .iter()
+            .copied()
+            .filter(|d| d.scope.is_none() && d.file == reference.file)
+            .collect();
+        if !local.is_empty() {
+            return local;
+        }
+
+        // cross-file only if the referencing file imports the name. a
+        // qualified import resolves through the module tree: its prefix names
+        // a target module, and a file whose module path matches wins. when no
+        // loaded file matches, fall back to any same-language file (the
+        // permissive behavior for a flat set of files).
+        let imports: &[&Symbol] = self
+            .imports
+            .get(&(reference.file, reference.name.as_str()))
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        if imports.is_empty() {
+            return vec![];
+        }
+        let current = g.module_of(reference.file);
+        let current_dir = g.dir_of(reference.file);
+        let target_files: HashSet<FileId> = imports
+            .iter()
+            .filter_map(|imp| imp.module.as_deref())
+            .filter_map(|prefix| {
+                lang.and_then(|l| crate::module::resolve_import(current, current_dir, prefix, l))
+            })
+            .filter_map(|t| self.modules.get(t.as_slice()))
+            .flatten()
+            .copied()
+            .collect();
+        // cross-language files may share a module path, but candidates are
+        // language-filtered, so they never produce a cross-language match.
+        let precise = !target_files.is_empty();
+        let found: Vec<&Symbol> = candidates
+            .iter()
+            .copied()
+            .filter(|d| {
+                d.scope.is_none()
+                    && d.file != reference.file
+                    && (!precise || target_files.contains(&d.file))
+            })
+            .collect();
+        // an import of an external module still binds its name: with no
+        // project definition behind it, the reference resolves to the import.
+        if found.is_empty() && lang.is_some_and(|l| l.imports_bind_locally()) {
+            return imports.to_vec();
+        }
+        found
+    }
+
+    /// Whether a qualified import names a module that is one of the loaded
+    /// files.
+    pub fn import_targets_project(&self, import: &Symbol) -> bool {
+        let g = self.graph;
+        let lang = g.lang_of(import.file);
+        import
+            .module
+            .as_deref()
+            .and_then(|prefix| {
+                lang.and_then(|l| {
+                    crate::module::resolve_import(
+                        g.module_of(import.file),
+                        g.dir_of(import.file),
+                        prefix,
+                        l,
+                    )
+                })
+            })
+            .is_some_and(|t| self.modules.contains_key(t.as_slice()))
+    }
+
+    /// Resolve every reference once and fold the results into reverse maps.
+    pub fn resolve_all(&self) -> Resolution<'g> {
+        let mut res = Resolution {
+            usages: HashMap::new(),
+            unresolved: HashSet::new(),
+            used_imports: HashSet::new(),
+            depends_on: HashMap::new(),
+            depended_by: HashMap::new(),
+        };
+        for r in self.graph.symbols().filter(|s| s.role == SymbolRole::Ref) {
+            let resolved = self.resolve(r);
+            if resolved.is_empty() {
+                res.unresolved.insert(r as *const Symbol);
+                continue;
+            }
+            let mut seen: HashSet<(FileId, usize)> = HashSet::new();
+            for d in resolved {
+                if seen.insert((d.file, d.start_byte)) {
+                    res.usages
+                        .entry((d.file, d.start_byte))
+                        .or_default()
+                        .push(r);
+                }
+                if d.file != r.file {
+                    // a cross-file hit marks every import of the name used
+                    for imp in self
+                        .imports
+                        .get(&(r.file, r.name.as_str()))
+                        .into_iter()
+                        .flatten()
+                    {
+                        res.used_imports.insert((imp.file, imp.start_byte));
+                    }
+                    res.depends_on.entry(r.file).or_default().insert(d.file);
+                    res.depended_by.entry(d.file).or_default().insert(r.file);
+                } else if d.role == SymbolRole::Import {
+                    res.used_imports.insert((d.file, d.start_byte));
+                }
+            }
+        }
+        res
+    }
+}
+
+impl Resolution<'_> {
+    /// References that resolve to a definition, in graph symbol order.
+    pub fn usages_of(&self, def: &Symbol) -> &[&Symbol] {
+        self.usages
+            .get(&(def.file, def.start_byte))
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Number of references resolving to a definition.
+    pub fn usage_count(&self, def: &Symbol) -> usize {
+        self.usages_of(def).len()
+    }
+
+    /// Whether a reference resolved to nothing.
+    pub fn is_unresolved(&self, reference: &Symbol) -> bool {
+        self.unresolved.contains(&(reference as *const Symbol))
+    }
+
+    /// Whether some reference in the import's file resolves through it.
+    pub fn import_is_used(&self, import: &Symbol) -> bool {
+        self.used_imports
+            .contains(&(import.file, import.start_byte))
+    }
+
+    /// Files `file` depends on, sorted.
+    pub fn dependencies_of(&self, file: FileId) -> Vec<FileId> {
+        self.depends_on
+            .get(&file)
+            .map(|s| s.iter().copied().collect())
+            .unwrap_or_default()
+    }
+
+    /// Files that depend on `file`, sorted.
+    pub fn dependents_of(&self, file: FileId) -> Vec<FileId> {
+        self.depended_by
+            .get(&file)
+            .map(|s| s.iter().copied().collect())
+            .unwrap_or_default()
+    }
+}

@@ -135,26 +135,25 @@ impl Agent {
 
     /// A compact architecture map: every file's definitions and dependencies.
     pub fn overview(&self) -> ProjectOverview {
-        let files = self
-            .engine
-            .open_files()
+        let open = self.engine.open_files();
+        // group definitions by file once (already ordered by file, position)
+        let mut by_file: std::collections::HashMap<FileId, Vec<SymbolSummary>> =
+            std::collections::HashMap::new();
+        for d in self.engine.graph().definitions() {
+            by_file.entry(d.file).or_default().push(SymbolSummary {
+                name: d.name,
+                kind: d.kind.label().into(),
+                public: d.exported,
+            });
+        }
+        // one resolution pass for every file's dependency edges
+        let deps = self.engine.dependencies_of_all(&open);
+        let files = open
             .into_iter()
-            .map(|f| {
-                let symbols = self
-                    .engine
-                    .graph()
-                    .definitions()
-                    .into_iter()
-                    .filter(|d| d.file == f)
-                    .map(|d| SymbolSummary {
-                        name: d.name,
-                        kind: d.kind.label().into(),
-                        public: d.exported,
-                    })
-                    .collect();
-                let depends_on = self
-                    .engine
-                    .dependencies_of(f)
+            .zip(deps)
+            .map(|(f, dep_ids)| {
+                let symbols = by_file.remove(&f).unwrap_or_default();
+                let depends_on = dep_ids
                     .into_iter()
                     .filter_map(|d| self.engine.path_of(d))
                     .collect();
