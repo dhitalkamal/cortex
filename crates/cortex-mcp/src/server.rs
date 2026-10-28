@@ -364,3 +364,7 @@ mod card_tests;
 #[cfg(test)]
 #[path = "server_tests_format.rs"]
 mod format_tests;
+
+#[cfg(test)]
+#[path = "server_tests_guard.rs"]
+mod guard_tests;
