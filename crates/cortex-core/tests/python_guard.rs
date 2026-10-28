@@ -106,7 +106,10 @@ fn misspelled_builtins_are_still_reported() {
 #[test]
 fn plain_name_assigned_in_another_function_is_reported() {
     let src = "def a():\n    ctx = 1\n    ctx.real\n\ndef b():\n    ctx.real\n";
-    assert_eq!(messages(src), vec!["unresolved reference `ctx`".to_string()]);
+    assert_eq!(
+        messages(src),
+        vec!["unresolved reference `ctx`".to_string()]
+    );
 }
 
 #[test]
