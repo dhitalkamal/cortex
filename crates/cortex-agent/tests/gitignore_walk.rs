@@ -186,3 +186,110 @@ fn root_inside_a_dot_claude_dir_still_loads() {
     assert!(indexed(&agent, &root, "a.py"));
     let _ = fs::remove_dir_all(&base);
 }
+
+// nested .gitignore files: patterns are relative to the directory that holds
+// the file and apply only to that subtree.
+
+#[test]
+fn nested_bare_name_matches_below_its_dir_only() {
+    let root = temp_root("nested_bare");
+    write(&root, "sub/.gitignore", "gen.py\nscratch\n");
+    write(&root, "gen.py", "x = 1\n");
+    write(&root, "other/gen.py", "x = 2\n");
+    write(&root, "sub/gen.py", "x = 3\n");
+    write(&root, "sub/deep/gen.py", "x = 4\n");
+    write(&root, "sub/scratch/a.py", "x = 5\n");
+    write(&root, "sub/deep/scratch/b.py", "x = 6\n");
+    write(&root, "sub/keep.py", "x = 7\n");
+
+    let (agent, n) = load(&root);
+
+    assert_eq!(n, 3);
+    assert!(indexed(&agent, &root, "gen.py"));
+    assert!(indexed(&agent, &root, "other/gen.py"));
+    assert!(indexed(&agent, &root, "sub/keep.py"));
+    assert!(!indexed(&agent, &root, "sub/gen.py"));
+    assert!(!indexed(&agent, &root, "sub/deep/gen.py"));
+    assert!(!indexed(&agent, &root, "sub/scratch/a.py"));
+    assert!(!indexed(&agent, &root, "sub/deep/scratch/b.py"));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn nested_leading_slash_anchors_to_its_dir() {
+    let root = temp_root("nested_anchored");
+    write(&root, "sub/.gitignore", "/gen.py\n");
+    write(&root, "sub/gen.py", "x = 1\n");
+    write(&root, "sub/deep/gen.py", "x = 2\n");
+    write(&root, "other/gen.py", "x = 3\n");
+
+    let (agent, n) = load(&root);
+
+    assert_eq!(n, 2);
+    assert!(!indexed(&agent, &root, "sub/gen.py"));
+    assert!(indexed(&agent, &root, "sub/deep/gen.py"));
+    assert!(indexed(&agent, &root, "other/gen.py"));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn nested_trailing_slash_dir_applies_within_its_subtree() {
+    let root = temp_root("nested_dironly");
+    write(&root, "sub/.gitignore", "out_dir/\n");
+    write(&root, "sub/out_dir/a.py", "x = 1\n");
+    write(&root, "sub/deep/out_dir/b.py", "x = 2\n");
+    write(&root, "other/out_dir/c.py", "x = 3\n");
+    write(&root, "sub/keep.py", "x = 4\n");
+
+    let (agent, n) = load(&root);
+
+    assert_eq!(n, 2);
+    assert!(!indexed(&agent, &root, "sub/out_dir/a.py"));
+    assert!(!indexed(&agent, &root, "sub/deep/out_dir/b.py"));
+    assert!(indexed(&agent, &root, "other/out_dir/c.py"));
+    assert!(indexed(&agent, &root, "sub/keep.py"));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn nested_glob_applies_within_its_subtree() {
+    let root = temp_root("nested_glob");
+    write(&root, "sub/.gitignore", "*_gen.py\n");
+    write(&root, "sub/a_gen.py", "x = 1\n");
+    write(&root, "sub/deep/b_gen.py", "x = 2\n");
+    write(&root, "other/c_gen.py", "x = 3\n");
+    write(&root, "d_gen.py", "x = 4\n");
+    write(&root, "sub/ok.py", "x = 5\n");
+
+    let (agent, n) = load(&root);
+
+    assert_eq!(n, 3);
+    assert!(!indexed(&agent, &root, "sub/a_gen.py"));
+    assert!(!indexed(&agent, &root, "sub/deep/b_gen.py"));
+    assert!(indexed(&agent, &root, "other/c_gen.py"));
+    assert!(indexed(&agent, &root, "d_gen.py"));
+    assert!(indexed(&agent, &root, "sub/ok.py"));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn nested_file_does_not_affect_siblings_and_root_still_applies() {
+    let root = temp_root("nested_sibling");
+    write(&root, ".gitignore", "root_gen.py\n");
+    write(&root, "sub/.gitignore", "sub_gen.py\n");
+    write(&root, "sub/root_gen.py", "x = 1\n");
+    write(&root, "sub/sub_gen.py", "x = 2\n");
+    write(&root, "other/root_gen.py", "x = 3\n");
+    write(&root, "other/sub_gen.py", "x = 4\n");
+    write(&root, "other/keep.py", "x = 5\n");
+
+    let (agent, n) = load(&root);
+
+    assert_eq!(n, 2);
+    assert!(!indexed(&agent, &root, "sub/root_gen.py"));
+    assert!(!indexed(&agent, &root, "sub/sub_gen.py"));
+    assert!(!indexed(&agent, &root, "other/root_gen.py"));
+    assert!(indexed(&agent, &root, "other/sub_gen.py"));
+    assert!(indexed(&agent, &root, "other/keep.py"));
+    let _ = fs::remove_dir_all(&root);
+}
