@@ -2,7 +2,8 @@
 //! Pure functions so later tools can reuse `relativize` and the line shape.
 
 use cortex_agent::{
-    DefInfo, DiagnosticInfo, FileSummary, Location, ProjectOverview, SymbolContext,
+    DefInfo, DependencyReport, DiagnosticInfo, FileSummary, Location, ProjectOverview,
+    SymbolContext,
 };
 
 /// Reply for an empty result, so an agent never sees an empty string.
@@ -136,6 +137,23 @@ pub(crate) fn render_overview(root: Option<&str>, ov: &ProjectOverview) -> Strin
     let mut lines: Vec<String> = ov.files.iter().map(|f| file_line(root, f)).collect();
     lines.push(format!("problems: {}", ov.problem_count));
     lines.join("\n")
+}
+
+/// `depends on:` and `used by:` sections, one relative path per line, `none`
+/// for an empty list. Never "no results": both headers are always present.
+pub(crate) fn render_dependencies(root: Option<&str>, d: &DependencyReport) -> String {
+    let section = |header: &str, paths: &[String]| {
+        let mut lines = vec![header.to_string()];
+        if paths.is_empty() {
+            lines.push("none".to_string());
+        } else {
+            lines.extend(paths.iter().map(|p| relativize(root, p)));
+        }
+        lines
+    };
+    let mut out = section("depends on:", &d.depends_on);
+    out.extend(section("used by:", &d.depended_by));
+    out.join("\n")
 }
 
 #[cfg(test)]

@@ -5,8 +5,8 @@ use cortex_core::FileId;
 use serde_json::{json, Value};
 
 use crate::compact::{
-    render_context, render_defs, render_diagnostics, render_locations, render_outline,
-    render_overview,
+    render_context, render_defs, render_dependencies, render_diagnostics, render_locations,
+    render_outline, render_overview,
 };
 use crate::format::{pretty, Format};
 use crate::schema::tool_schemas;
@@ -89,7 +89,10 @@ impl Server {
                 let v = self.agent.overview();
                 Ok(fmt.render(&v, || render_overview(self.root.as_deref(), &v)))
             }
-            "dependencies" => Ok(pretty(&self.agent.dependencies(self.file(args)?))),
+            "dependencies" => {
+                let v = self.agent.dependencies(self.file(args)?);
+                Ok(render_dependencies(self.root.as_deref(), &v))
+            }
             "diagnostics" => {
                 let fmt = Format::parse(args)?;
                 let v = self.agent.diagnostics();
@@ -368,3 +371,7 @@ mod format_tests;
 #[cfg(test)]
 #[path = "server_tests_guard.rs"]
 mod guard_tests;
+
+#[cfg(test)]
+#[path = "server_tests_deps.rs"]
+mod deps_tests;
