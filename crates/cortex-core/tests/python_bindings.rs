@@ -116,3 +116,41 @@ fn from_import_of_a_project_defined_name_still_resolves_to_that_definition() {
     assert_eq!(targets[0].file, a);
     assert_eq!(targets[0].name, "helper");
 }
+
+#[test]
+fn lambda_parameter_resolves_inside_the_lambda_body() {
+    // `sorted` is a builtin the engine does not know, so bind a stand-in via import
+    let msgs = messages("from b import sorted, xs\nsorted(xs, key=lambda r: r.status)\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn lambda_with_several_parameters_resolves_each_in_the_body() {
+    let msgs = messages("f = lambda a, b: a.x(b)\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn lambda_parameter_with_a_default_value_resolves_in_the_body() {
+    let msgs = messages("f = lambda r=1: r.f()\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn lambda_star_args_and_kwargs_resolve_in_the_body() {
+    let msgs = messages("f = lambda *args, **kw: args.count(kw)\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn lambda_parameter_name_used_outside_the_lambda_is_still_unresolved() {
+    // the parameter is scoped to the lambda only
+    let msgs = messages("f = lambda r: r.x\nr.y()\n");
+    assert_eq!(msgs, vec!["unresolved reference `r`".to_string()]);
+}
+
+#[test]
+fn def_parameter_resolves_inside_the_function_body() {
+    let msgs = messages("def f(x):\n    x.y()\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}

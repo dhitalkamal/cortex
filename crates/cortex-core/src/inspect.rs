@@ -51,7 +51,9 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 ));
             }
             // A scoped (nested/local) definition nobody uses.
-            SymbolRole::Def if s.scope.is_some() && g.usages(s).is_empty() => {
+            SymbolRole::Def
+                if s.scope.is_some() && s.kind != SymbolKind::Binding && g.usages(s).is_empty() =>
+            {
                 out.push(diag(
                     s,
                     Severity::Warning,

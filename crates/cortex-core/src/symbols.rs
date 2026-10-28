@@ -228,6 +228,20 @@ fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
     None
 }
 
+/// The scope of a Python local binding (`@def.binding`): the whole enclosing
+/// lambda or function node. Parameters live outside a function's body block and
+/// a lambda has no block, so `enclosing_scope` would miss both.
+fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
+    let mut current = node.parent();
+    while let Some(parent) = current {
+        if matches!(parent.kind(), "lambda" | "function_definition") {
+            return Some((parent.start_byte(), parent.end_byte()));
+        }
+        current = parent.parent();
+    }
+    None
+}
+
 /// A local variable/parameter and its inferred type, visible within a byte
 /// range: `(name, type, scope_lo, scope_hi)`.
 pub type Binding = (String, String, usize, usize);
@@ -355,7 +369,7 @@ pub fn extract_range(
             } else {
                 SymbolRole::Ref
             };
-            let container = if role == SymbolRole::Def {
+            let container = if role == SymbolRole::Def && kind != SymbolKind::Binding {
                 container_of(cap.node, rope)
             } else {
                 None
@@ -365,7 +379,9 @@ pub fn extract_range(
                 kind = SymbolKind::Method;
             }
             let range = cap.node.byte_range();
-            let scope = if role == SymbolRole::Def {
+            let scope = if kind == SymbolKind::Binding {
+                local_binding_scope(cap.node)
+            } else if role == SymbolRole::Def {
                 enclosing_scope(cap.node)
             } else {
                 None

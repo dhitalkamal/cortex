@@ -68,6 +68,8 @@ impl Lang {
                  (use_list (identifier) @import)"
             }
             Lang::Python => {
+                // parameters (function and lambda) are @def.binding, scoped to the
+                // whole function or lambda node (see symbols::local_binding_scope)
                 "(function_definition name: (identifier) @def.function)\n\
                  (class_definition name: (identifier) @def.class)\n\
                  (call function: (identifier) @ref)\n\
@@ -75,7 +77,23 @@ impl Lang {
                  (import_from_statement name: (dotted_name (identifier) @import))\n\
                  (import_from_statement name: (aliased_import alias: (identifier) @import))\n\
                  (import_statement name: (dotted_name . (identifier) @import))\n\
-                 (import_statement name: (aliased_import alias: (identifier) @import))"
+                 (import_statement name: (aliased_import alias: (identifier) @import))\n\
+                 (parameters (identifier) @def.binding)\n\
+                 (parameters (default_parameter name: (identifier) @def.binding))\n\
+                 (parameters (typed_parameter (identifier) @def.binding))\n\
+                 (parameters (typed_default_parameter name: (identifier) @def.binding))\n\
+                 (parameters (list_splat_pattern (identifier) @def.binding))\n\
+                 (parameters (dictionary_splat_pattern (identifier) @def.binding))\n\
+                 (parameters (typed_parameter (list_splat_pattern (identifier) @def.binding)))\n\
+                 (parameters (typed_parameter (dictionary_splat_pattern (identifier) @def.binding)))\n\
+                 (lambda_parameters (identifier) @def.binding)\n\
+                 (lambda_parameters (default_parameter name: (identifier) @def.binding))\n\
+                 (lambda_parameters (typed_parameter (identifier) @def.binding))\n\
+                 (lambda_parameters (typed_default_parameter name: (identifier) @def.binding))\n\
+                 (lambda_parameters (list_splat_pattern (identifier) @def.binding))\n\
+                 (lambda_parameters (dictionary_splat_pattern (identifier) @def.binding))\n\
+                 (lambda_parameters (typed_parameter (list_splat_pattern (identifier) @def.binding)))\n\
+                 (lambda_parameters (typed_parameter (dictionary_splat_pattern (identifier) @def.binding)))"
             }
             Lang::TypeScript => {
                 "(function_declaration name: (identifier) @def.function)\n\

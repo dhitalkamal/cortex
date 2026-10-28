@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::lang::Lang;
-use crate::types::{Diagnostic, FileId, Symbol, SymbolRole};
+use crate::types::{Diagnostic, FileId, Symbol, SymbolKind, SymbolRole};
 
 /// The semantic graph. Symbols are stored per file so an edit replaces exactly
 /// one file's slice — the incremental-update primitive. Resolution is
@@ -86,7 +86,11 @@ impl Graph {
     /// Every definition across all files, ordered by file then position — the
     /// backing data for a structure/outline view.
     pub fn definitions(&self) -> Vec<Symbol> {
+        // local bindings (parameters) resolve references but are not outline items
         self.collect_role(SymbolRole::Def)
+            .into_iter()
+            .filter(|d| d.kind != SymbolKind::Binding)
+            .collect()
     }
 
     /// Every reference across all files.

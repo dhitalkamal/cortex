@@ -99,7 +99,7 @@ pub fn for_position(
         }];
     }
 
-    if sym.scope.is_some() && graph.usages(sym).is_empty() {
+    if sym.scope.is_some() && sym.kind != SymbolKind::Binding && graph.usages(sym).is_empty() {
         let (start, end) = enclosing_range(tree, rope, sym.start_byte, is_def_kind);
         return vec![QuickFix {
             title: format!("Remove unused `{}`", sym.name),
