@@ -293,3 +293,22 @@ fn nested_file_does_not_affect_siblings_and_root_still_applies() {
     assert!(indexed(&agent, &root, "other/keep.py"));
     let _ = fs::remove_dir_all(&root);
 }
+
+// guard: names that merely resemble ignored ones are still indexed, even when
+// a gitignore with unrelated rules is present.
+#[test]
+fn lookalike_names_are_still_indexed() {
+    let root = temp_root("lookalike");
+    write(&root, ".gitignore", "*.log\nother_dir/\n");
+    write(&root, "build_tools/run.py", "x = 1\n");
+    write(&root, "coverage_report.py", "x = 2\n");
+    write(&root, "claude/app.py", "x = 3\n");
+
+    let (agent, n) = load(&root);
+
+    assert_eq!(n, 3);
+    assert!(indexed(&agent, &root, "build_tools/run.py"));
+    assert!(indexed(&agent, &root, "coverage_report.py"));
+    assert!(indexed(&agent, &root, "claude/app.py"));
+    let _ = fs::remove_dir_all(&root);
+}

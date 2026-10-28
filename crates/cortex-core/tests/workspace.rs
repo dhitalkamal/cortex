@@ -80,3 +80,24 @@ fn should_index_skips_tool_cache_directories() {
         }
     }
 }
+
+#[test]
+fn should_index_keeps_sources_whose_names_merely_resemble_ignored_ones() {
+    // near-miss names of ignored dirs and files are ordinary sources.
+    let paths = [
+        "build_tools/run.py",
+        "coverage_report.py",
+        "src/coverage_report.py",
+        "claude/app.py",
+        "src/claude/app.py",
+        "targets/a.rs",
+        "node_modules_x/a.ts",
+        "cache/x.py",
+        "tox/x.py",
+        "pytest_cache/x.py",
+        "out_dir/x.py",
+    ];
+    for path in paths {
+        assert!(workspace::should_index(path), "{path} should be indexed");
+    }
+}
