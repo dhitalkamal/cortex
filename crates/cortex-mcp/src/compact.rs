@@ -1,7 +1,7 @@
 //! Compact text renderers for tool output: one line per hit, no json framing.
 //! Pure functions so later tools can reuse `relativize` and the line shape.
 
-use cortex_agent::{DefInfo, DiagnosticInfo, Location};
+use cortex_agent::{DefInfo, DiagnosticInfo, FileSummary, Location, ProjectOverview};
 
 /// Reply for an empty result, so an agent never sees an empty string.
 const NO_RESULTS: &str = "no results";
@@ -74,6 +74,51 @@ pub(crate) fn render_diagnostics(root: Option<&str>, diags: &[DiagnosticInfo]) -
     )
 }
 
+/// One `path:line: kind name (N uses)` line per definition.
+pub(crate) fn render_outline(root: Option<&str>, defs: &[DefInfo]) -> String {
+    join(
+        defs.iter()
+            .map(|d| {
+                format!(
+                    "{}:{}: {} {} ({} uses)",
+                    relativize(root, &d.location.path),
+                    d.location.line,
+                    d.kind,
+                    d.name,
+                    d.usage_count
+                )
+            })
+            .collect(),
+    )
+}
+
+fn file_line(root: Option<&str>, f: &FileSummary) -> String {
+    let path = relativize(root, &f.path);
+    let mut out = if f.symbols.is_empty() {
+        format!("{path}: (no definitions)")
+    } else {
+        let syms: Vec<String> = f
+            .symbols
+            .iter()
+            .map(|s| format!("{} {}", s.kind, s.name))
+            .collect();
+        format!("{path}: {}", syms.join(", "))
+    };
+    // deps segment only when there are any
+    if !f.depends_on.is_empty() {
+        let deps: Vec<String> = f.depends_on.iter().map(|d| relativize(root, d)).collect();
+        out.push_str(&format!(" | deps: {}", deps.join(", ")));
+    }
+    out
+}
+
+/// One line per file, then a final `problems: N` line (never "no results").
+pub(crate) fn render_overview(root: Option<&str>, ov: &ProjectOverview) -> String {
+    let mut lines: Vec<String> = ov.files.iter().map(|f| file_line(root, f)).collect();
+    lines.push(format!("problems: {}", ov.problem_count));
+    lines.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,6 +135,16 @@ mod tests {
     #[test]
     fn single_line_trims_and_joins() {
         assert_eq!(single_line("  fn a()\n    { 1 }\n"), "fn a() { 1 }");
+    }
+
+    #[test]
+    fn empty_overview_is_problems_zero() {
+        let ov = ProjectOverview {
+            files: vec![],
+            problem_count: 0,
+        };
+        assert_eq!(render_overview(None, &ov), "problems: 0");
+        assert_eq!(render_outline(None, &[]), "no results");
     }
 
     #[test]
