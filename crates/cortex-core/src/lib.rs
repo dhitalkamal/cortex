@@ -3,6 +3,7 @@
 
 pub mod builtins;
 pub mod engine;
+pub mod gitignore;
 pub mod graph;
 pub mod hierarchy;
 pub mod highlight;

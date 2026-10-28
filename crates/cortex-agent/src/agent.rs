@@ -429,10 +429,26 @@ impl Default for Agent {
     }
 }
 
-/// Recursively collect indexable source files under `dir` as (path, text),
-/// skipping ignored and dot directories. Unreadable entries are silently
-/// skipped - a project should load as much as it can, not fail on one bad file.
-fn collect_sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+/// Collect indexable source files under `root` as (path, text), skipping
+/// ignored dirs, dot directories, and anything the root .gitignore matches.
+/// Ignore rules apply to paths relative to the root, so a root that itself
+/// lives inside e.g. build/ still loads. Unreadable entries are silently
+/// skipped - a project should load as much as it can.
+fn collect_sources(root: &std::path::Path, out: &mut Vec<(String, String)>) {
+    let ignore = std::fs::read_to_string(root.join(".gitignore"))
+        .map(|t| cortex_core::gitignore::Gitignore::parse(&t))
+        .unwrap_or_default();
+    walk(root, "", &ignore, out);
+}
+
+// rel is dir's path relative to the root ("" at the root), `/` separated.
+// ignored directories are pruned before descending.
+fn walk(
+    dir: &std::path::Path,
+    rel: &str,
+    ignore: &cortex_core::gitignore::Gitignore,
+    out: &mut Vec<(String, String)>,
+) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -440,13 +456,23 @@ fn collect_sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if path.is_dir() {
-            if !name.starts_with('.') && !cortex_core::workspace::IGNORED_DIRS.contains(&name.as_ref())
+        let child = if rel.is_empty() {
+            name.to_string()
+        } else {
+            format!("{rel}/{name}")
+        };
+        let is_dir = path.is_dir();
+        if ignore.matches(&child, is_dir) {
+            continue;
+        }
+        if is_dir {
+            if !name.starts_with('.')
+                && !cortex_core::workspace::IGNORED_DIRS.contains(&name.as_ref())
             {
-                collect_sources(&path, out);
+                walk(&path, &child, ignore, out);
             }
         } else if let Some(p) = path.to_str() {
-            if cortex_core::workspace::should_index(p) {
+            if cortex_core::workspace::should_index(&child) {
                 if let Ok(text) = std::fs::read_to_string(&path) {
                     out.push((p.to_string(), text));
                 }
