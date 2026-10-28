@@ -34,7 +34,10 @@ fn opening_element_jsx_use_counts_as_used_tsx() {
     let src = "function Child() { return <i/>; }\n\
 export function App() { return <div><Child>x</Child></div>; }\n";
     let engine = load("App.tsx", src);
-    assert!(!has_unused(&engine, "Child"), "Child used via <Child>x</Child>");
+    assert!(
+        !has_unused(&engine, "Child"),
+        "Child used via <Child>x</Child>"
+    );
 }
 
 #[test]

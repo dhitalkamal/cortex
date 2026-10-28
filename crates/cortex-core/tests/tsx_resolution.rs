@@ -47,7 +47,11 @@ fn jsx_elements_are_usages_of_the_component() {
     let usages = engine.graph().usages(&def);
     assert!(usages.iter().all(|u| u.file == app), "{usages:?}");
     // the import plus the self-closing and the opening element usage.
-    assert_eq!(usages.len(), 3, "import + <Button /> + <Button>: {usages:?}");
+    assert_eq!(
+        usages.len(),
+        3,
+        "import + <Button /> + <Button>: {usages:?}"
+    );
 
     let self_closing = APP_TSX.find("<Button />").unwrap() + 1;
     let opening = APP_TSX.find("<Button>hi").unwrap() + 1;

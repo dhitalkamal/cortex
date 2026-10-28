@@ -1,7 +1,7 @@
 // whole-project loading of mixed ts, tsx, js and jsx files: the real walk
 // must pick up all four extensions and index a definition from each.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use cortex_agent::Agent;
 
@@ -13,7 +13,7 @@ fn temp_root(tag: &str) -> PathBuf {
     dir
 }
 
-fn write(root: &PathBuf, rel: &str, text: &str) {
+fn write(root: &Path, rel: &str, text: &str) {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
@@ -23,9 +23,17 @@ fn write(root: &PathBuf, rel: &str, text: &str) {
 fn load_project_indexes_ts_tsx_js_and_jsx_files() {
     let root = temp_root("mixed");
     write(&root, "a.ts", "export function fromTs() { return 1; }\n");
-    write(&root, "B.tsx", "export function FromTsx() { return <div>hi</div>; }\n");
+    write(
+        &root,
+        "B.tsx",
+        "export function FromTsx() { return <div>hi</div>; }\n",
+    );
     write(&root, "c.js", "export function fromJs() { return 2; }\n");
-    write(&root, "D.jsx", "export function FromJsx() { return <span>hi</span>; }\n");
+    write(
+        &root,
+        "D.jsx",
+        "export function FromJsx() { return <span>hi</span>; }\n",
+    );
 
     let mut agent = Agent::new();
     let loaded = agent.load_project(root.to_str().unwrap());
