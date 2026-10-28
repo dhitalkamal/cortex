@@ -104,7 +104,8 @@ impl Lang {
                  (for_in_clause left: (identifier) @def.binding)\n\
                  (for_in_clause left: (pattern_list (identifier) @def.binding))\n\
                  (for_in_clause left: (tuple_pattern (identifier) @def.binding))\n\
-                 (except_clause value: (as_pattern alias: (as_pattern_target (identifier) @def.binding)))"
+                 (except_clause value: (as_pattern alias: (as_pattern_target (identifier) @def.binding)))\n\
+                 (assignment left: (identifier) @def.binding)"
             }
             Lang::TypeScript => {
                 "(function_declaration name: (identifier) @def.function)\n\
