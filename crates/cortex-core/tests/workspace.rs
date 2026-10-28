@@ -68,3 +68,15 @@ fn load_files_skips_already_loaded_paths() {
     ]);
     assert_eq!(loaded, 1);
 }
+
+#[test]
+fn should_index_skips_tool_cache_directories() {
+    // tool caches hold generated files, never project sources.
+    let dirs = [".pytest_cache", ".ruff_cache", ".tox", ".next", ".turbo", ".gradle", "coverage", ".cache"];
+    for dir in dirs {
+        // as a top-level segment and nested under a package.
+        for path in [format!("{dir}/x.py"), format!("pkg/{dir}/py/x.py")] {
+            assert!(!workspace::should_index(&path), "{path} should not be indexed");
+        }
+    }
+}

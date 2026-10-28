@@ -23,6 +23,15 @@ pub const IGNORED_DIRS: &[&str] = &[
     // agent worktrees live under .claude and must not be indexed
     ".claude",
     ".vscode",
+    // tool cache and build output dirs that hold generated files
+    ".pytest_cache",
+    ".ruff_cache",
+    ".tox",
+    ".next",
+    ".turbo",
+    ".gradle",
+    "coverage",
+    ".cache",
 ];
 
 /// Whether a path is a source file the engine can index: it has a known
