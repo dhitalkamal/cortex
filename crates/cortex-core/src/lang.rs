@@ -26,7 +26,8 @@ impl Lang {
             "ts" => Some(Lang::TypeScript),
             "tsx" => Some(Lang::Tsx),
             "go" => Some(Lang::Go),
-            "js" => Some(Lang::JavaScript),
+            // jsx rides the javascript grammar, which already parses jsx syntax
+            "js" | "jsx" => Some(Lang::JavaScript),
             "java" => Some(Lang::Java),
             "c" | "h" => Some(Lang::C),
             "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" => Some(Lang::Cpp),
@@ -161,6 +162,7 @@ impl Lang {
             }
             Lang::JavaScript => {
                 "(function_declaration name: (identifier) @def.function)\n\
+                 (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
                  (class_declaration name: (identifier) @def.class)\n\
                  (method_definition name: (property_identifier) @def.method)\n\
                  (call_expression function: (identifier) @ref)\n\
