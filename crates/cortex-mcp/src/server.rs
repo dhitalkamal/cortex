@@ -5,7 +5,7 @@ use cortex_core::FileId;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::compact::{render_defs, render_locations};
+use crate::compact::{render_defs, render_diagnostics, render_locations};
 use crate::schema::tool_schemas;
 
 /// A minimal MCP server over JSON-RPC. Holds the engine (via `Agent`) and a
@@ -79,7 +79,10 @@ impl Server {
             "outline" => Ok(pretty(&self.agent.outline())),
             "overview" => Ok(pretty(&self.agent.overview())),
             "dependencies" => Ok(pretty(&self.agent.dependencies(self.file(args)?))),
-            "diagnostics" => Ok(pretty(&self.agent.diagnostics())),
+            "diagnostics" => Ok(render_diagnostics(
+                self.root.as_deref(),
+                &self.agent.diagnostics(),
+            )),
             "quick_fixes" => {
                 let f = self.file(args)?;
                 let name = str_arg(args, "symbol")?;
@@ -335,3 +338,7 @@ mod tests {
 #[cfg(test)]
 #[path = "server_tests.rs"]
 mod compact_tests;
+
+#[cfg(test)]
+#[path = "server_tests_views.rs"]
+mod view_tests;

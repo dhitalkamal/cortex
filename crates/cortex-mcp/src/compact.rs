@@ -1,7 +1,7 @@
 //! Compact text renderers for tool output: one line per hit, no json framing.
 //! Pure functions so later tools can reuse `relativize` and the line shape.
 
-use cortex_agent::{DefInfo, Location};
+use cortex_agent::{DefInfo, DiagnosticInfo, Location};
 
 /// Reply for an empty result, so an agent never sees an empty string.
 const NO_RESULTS: &str = "no results";
@@ -55,6 +55,25 @@ pub(crate) fn render_defs(root: Option<&str>, defs: &[DefInfo]) -> String {
     join(defs.iter().map(|d| line(root, &d.location)).collect())
 }
 
+/// One `path:line:col: severity: message` line per diagnostic.
+pub(crate) fn render_diagnostics(root: Option<&str>, diags: &[DiagnosticInfo]) -> String {
+    join(
+        diags
+            .iter()
+            .map(|d| {
+                format!(
+                    "{}:{}:{}: {}: {}",
+                    relativize(root, &d.location.path),
+                    d.location.line,
+                    d.location.column,
+                    d.severity,
+                    single_line(&d.message)
+                )
+            })
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,5 +96,6 @@ mod tests {
     fn empty_is_no_results() {
         assert_eq!(render_locations(None, &[]), "no results");
         assert_eq!(render_defs(None, &[]), "no results");
+        assert_eq!(render_diagnostics(None, &[]), "no results");
     }
 }
