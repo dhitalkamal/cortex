@@ -3,6 +3,7 @@
 
 pub mod agent;
 pub mod types;
+mod walk;
 
 pub use agent::Agent;
 pub use types::{

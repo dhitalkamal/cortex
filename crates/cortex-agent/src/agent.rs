@@ -33,7 +33,7 @@ impl Agent {
     /// like find-usages and the dependency graph see the whole program.
     pub fn load_project(&mut self, root: &str) -> usize {
         let mut files = Vec::new();
-        collect_sources(std::path::Path::new(root), &mut files);
+        crate::walk::collect_sources(std::path::Path::new(root), &mut files);
         self.engine.load_files(files)
     }
 
@@ -426,31 +426,5 @@ impl Agent {
 impl Default for Agent {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// Recursively collect indexable source files under `dir` as (path, text),
-/// skipping ignored and dot directories. Unreadable entries are silently
-/// skipped - a project should load as much as it can, not fail on one bad file.
-fn collect_sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if path.is_dir() {
-            if !name.starts_with('.') && !cortex_core::workspace::IGNORED_DIRS.contains(&name.as_ref())
-            {
-                collect_sources(&path, out);
-            }
-        } else if let Some(p) = path.to_str() {
-            if cortex_core::workspace::should_index(p) {
-                if let Ok(text) = std::fs::read_to_string(&path) {
-                    out.push((p.to_string(), text));
-                }
-            }
-        }
     }
 }
