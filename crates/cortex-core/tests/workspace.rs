@@ -19,6 +19,17 @@ fn should_index_accepts_sources_and_skips_noise() {
 }
 
 #[test]
+fn should_index_skips_claude_directories() {
+    // agent worktrees live under .claude and must never be indexed.
+    assert!(!workspace::should_index(".claude/worktrees/x/app.py"));
+    assert!(!workspace::should_index("svc/.claude/worktrees/a/b.py"));
+    // backslash form normalizes.
+    assert!(!workspace::should_index(".claude\\worktrees\\a.py"));
+    // ordinary sources stay indexed.
+    assert!(workspace::should_index("src/app.py"));
+}
+
+#[test]
 fn load_files_indexes_a_whole_program_at_once() {
     let files = vec![
         ("a.rs".to_string(), "pub fn helper() -> i32 { 0 }\n".to_string()),

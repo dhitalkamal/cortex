@@ -20,6 +20,8 @@ pub const IGNORED_DIRS: &[&str] = &[
     ".mypy_cache",
     "vendor",
     ".idea",
+    // agent worktrees live under .claude and must not be indexed
+    ".claude",
     ".vscode",
 ];
 
