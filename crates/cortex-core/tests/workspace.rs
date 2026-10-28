@@ -1,6 +1,6 @@
 // whole-program loading: the pure indexing policy and the bulk VFS load that
 // makes resolution/find-usages see a complete program.
-use cortex_core::{workspace, Engine};
+use cortex_core::{Engine, workspace};
 
 #[test]
 fn should_index_accepts_sources_and_skips_noise() {
@@ -32,7 +32,10 @@ fn should_index_skips_claude_directories() {
 #[test]
 fn load_files_indexes_a_whole_program_at_once() {
     let files = vec![
-        ("a.rs".to_string(), "pub fn helper() -> i32 { 0 }\n".to_string()),
+        (
+            "a.rs".to_string(),
+            "pub fn helper() -> i32 { 0 }\n".to_string(),
+        ),
         (
             "b.rs".to_string(),
             "use crate::helper;\nfn run() -> i32 { helper() }\n".to_string(),
@@ -63,7 +66,10 @@ fn load_files_skips_already_loaded_paths() {
     engine.open("a.rs", "pub fn helper() -> i32 { 0 }\n");
     // a.rs is already open; only b.rs is new.
     let loaded = engine.load_files(vec![
-        ("a.rs".to_string(), "pub fn helper() -> i32 { 0 }\n".to_string()),
+        (
+            "a.rs".to_string(),
+            "pub fn helper() -> i32 { 0 }\n".to_string(),
+        ),
         ("b.rs".to_string(), "fn run() -> i32 { 1 }\n".to_string()),
     ]);
     assert_eq!(loaded, 1);
@@ -72,11 +78,23 @@ fn load_files_skips_already_loaded_paths() {
 #[test]
 fn should_index_skips_tool_cache_directories() {
     // tool caches hold generated files, never project sources.
-    let dirs = [".pytest_cache", ".ruff_cache", ".tox", ".next", ".turbo", ".gradle", "coverage", ".cache"];
+    let dirs = [
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".next",
+        ".turbo",
+        ".gradle",
+        "coverage",
+        ".cache",
+    ];
     for dir in dirs {
         // as a top-level segment and nested under a package.
         for path in [format!("{dir}/x.py"), format!("pkg/{dir}/py/x.py")] {
-            assert!(!workspace::should_index(&path), "{path} should not be indexed");
+            assert!(
+                !workspace::should_index(&path),
+                "{path} should not be indexed"
+            );
         }
     }
 }
