@@ -85,3 +85,44 @@ fn name_bound_only_in_a_function_is_reported_at_module_level() {
         ]
     );
 }
+
+#[test]
+fn misspelled_builtins_are_still_reported() {
+    for (src, name) in [
+        ("lenn(x)\n", "lenn"),
+        ("pritn(\"a\")\n", "pritn"),
+        ("sorteed(items)\n", "sorteed"),
+    ] {
+        let msgs = messages(src);
+        let want = format!("unresolved reference `{name}`");
+        assert_eq!(
+            msgs.iter().filter(|m| **m == want).count(),
+            1,
+            "src {src:?} gave {msgs:?}"
+        );
+    }
+}
+
+#[test]
+fn plain_name_assigned_in_another_function_is_reported() {
+    let src = "def a():\n    ctx = 1\n    ctx.real\n\ndef b():\n    ctx.real\n";
+    assert_eq!(messages(src), vec!["unresolved reference `ctx`".to_string()]);
+}
+
+#[test]
+fn walrus_name_bound_in_another_function_is_reported() {
+    let src = "def a(d):\n    if (w := d):\n        w.real\n\ndef b():\n    w.real\n";
+    assert_eq!(messages(src), vec!["unresolved reference `w`".to_string()]);
+}
+
+#[test]
+fn unpacked_name_bound_in_another_function_is_reported() {
+    let src = "def a(d):\n    u, k = d\n    u.real\n\ndef b():\n    u.real\n";
+    assert_eq!(messages(src), vec!["unresolved reference `u`".to_string()]);
+}
+
+#[test]
+fn function_local_assignment_does_not_leak_to_module_level() {
+    let src = "def a():\n    v = 1\n\nv.real\n";
+    assert_eq!(messages(src), vec!["unresolved reference `v`".to_string()]);
+}
