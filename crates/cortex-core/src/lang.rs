@@ -93,7 +93,10 @@ impl Lang {
                  (lambda_parameters (list_splat_pattern (identifier) @def.binding))\n\
                  (lambda_parameters (dictionary_splat_pattern (identifier) @def.binding))\n\
                  (lambda_parameters (typed_parameter (list_splat_pattern (identifier) @def.binding)))\n\
-                 (lambda_parameters (typed_parameter (dictionary_splat_pattern (identifier) @def.binding)))"
+                 (lambda_parameters (typed_parameter (dictionary_splat_pattern (identifier) @def.binding)))\n\
+                 (with_item value: (as_pattern alias: (as_pattern_target (identifier) @def.binding)))\n\
+                 (with_item value: (as_pattern alias: (as_pattern_target (tuple (identifier) @def.binding))))\n\
+                 (with_item value: (as_pattern alias: (as_pattern_target (list (identifier) @def.binding))))"
             }
             Lang::TypeScript => {
                 "(function_declaration name: (identifier) @def.function)\n\

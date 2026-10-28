@@ -154,3 +154,49 @@ fn def_parameter_resolves_inside_the_function_body() {
     let msgs = messages("def f(x):\n    x.y()\n");
     assert_eq!(msgs, Vec::<String>::new());
 }
+
+#[test]
+fn with_as_name_resolves_in_the_with_body() {
+    let msgs = messages(
+        "def opener():\n    pass\n\ndef run(p):\n    with opener() as f:\n        f.read()\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn with_as_name_resolves_after_the_with_block_in_the_same_function() {
+    let msgs = messages(
+        "def opener():\n    pass\n\ndef run(p):\n    with opener() as f:\n        pass\n    f.read()\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn with_several_items_binds_each_name() {
+    let msgs = messages(
+        "def a():\n    pass\n\ndef b():\n    pass\n\ndef run():\n    with a() as x, b() as y:\n        x.f()\n        y.g()\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn with_tuple_target_binds_each_name() {
+    let msgs = messages(
+        "def c():\n    pass\n\ndef run():\n    with c() as (u, v):\n        u.f()\n        v.g()\n",
+    );
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn with_as_name_is_not_visible_in_a_different_function() {
+    let msgs = messages(
+        "def opener():\n    pass\n\ndef run():\n    with opener() as f:\n        f.read()\n\ndef other():\n    f.read()\n",
+    );
+    assert_eq!(msgs, vec!["unresolved reference `f`".to_string()]);
+}
+
+#[test]
+fn module_level_with_as_name_resolves_at_module_scope() {
+    let msgs = messages("def opener():\n    pass\n\nwith opener() as f:\n    f.read()\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}

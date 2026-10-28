@@ -233,13 +233,17 @@ fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
 /// a lambda has no block, so `enclosing_scope` would miss both.
 fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
     let mut current = node.parent();
+    let mut root = node;
     while let Some(parent) = current {
         if matches!(parent.kind(), "lambda" | "function_definition") {
             return Some((parent.start_byte(), parent.end_byte()));
         }
+        root = parent;
         current = parent.parent();
     }
-    None
+    // module level (a `with ... as name`): scope to the whole file, so the name
+    // resolves anywhere in it but, being scoped, never leaks to importing files
+    Some((root.start_byte(), root.end_byte()))
 }
 
 /// A local variable/parameter and its inferred type, visible within a byte
