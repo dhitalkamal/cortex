@@ -73,6 +73,7 @@ impl Lang {
                  (call function: (identifier) @ref)\n\
                  (attribute object: (identifier) @ref)\n\
                  (import_from_statement name: (dotted_name (identifier) @import))\n\
+                 (import_from_statement name: (aliased_import alias: (identifier) @import))\n\
                  (import_statement name: (dotted_name . (identifier) @import))\n\
                  (import_statement name: (aliased_import alias: (identifier) @import))"
             }

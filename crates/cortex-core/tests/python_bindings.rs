@@ -50,3 +50,69 @@ fn truly_unknown_name_is_still_reported_next_to_an_import() {
     let msgs = messages("import os\nos.getpid()\nghost()\n");
     assert_eq!(msgs, vec!["unresolved reference `ghost`".to_string()]);
 }
+
+#[test]
+fn from_import_binds_the_name_for_calls_and_attribute_calls() {
+    let msgs = messages("from pathlib import Path\nPath(\"a\")\nPath.home()\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn aliased_from_import_binds_the_alias_name() {
+    let msgs = messages("from x import y as z\nz()\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn aliased_from_import_does_not_bind_the_original_name() {
+    // only `z` is bound, so using `y` is still a real problem
+    let msgs = messages("from x import y as z\ny()\n");
+    assert_eq!(msgs, vec!["unresolved reference `y`".to_string()]);
+}
+
+#[test]
+fn from_import_of_several_names_binds_each() {
+    let msgs = messages("from os.path import join, exists\njoin(\"a\")\nexists(\"b\")\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn relative_from_import_of_a_name_binds_it() {
+    let msgs = messages("from . import helper\nhelper()\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn relative_from_import_from_a_submodule_binds_the_name() {
+    let msgs = messages("from .pkg import thing\nthing()\n");
+    assert_eq!(msgs, Vec::<String>::new());
+}
+
+#[test]
+fn from_import_of_a_project_defined_name_still_resolves_to_that_definition() {
+    let mut engine = Engine::new();
+    let a = engine.open("a.py", "def helper() -> int:\n    return 0\n");
+    let main = engine.open(
+        "main.py",
+        "from a import helper\ndef run() -> int:\n    return helper()\n",
+    );
+
+    let diags: Vec<String> = engine
+        .graph()
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(diags, Vec::<String>::new());
+
+    let call = engine
+        .graph()
+        .references()
+        .into_iter()
+        .find(|r| r.file == main && r.name == "helper")
+        .expect("reference not found");
+    let targets = engine.graph().resolve(&call);
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0].file, a);
+    assert_eq!(targets[0].name, "helper");
+}

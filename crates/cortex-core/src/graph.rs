@@ -205,6 +205,24 @@ impl Graph {
             .collect()
     }
 
+    /// Whether a qualified import names a module that is one of the loaded
+    /// files. False for an external module (stdlib, installed package), whose
+    /// names cannot be checked for use.
+    pub fn import_targets_project(&self, import: &Symbol) -> bool {
+        let lang = self.lang_of(import.file);
+        let target = import.module.as_deref().and_then(|prefix| {
+            lang.and_then(|l| {
+                crate::module::resolve_import(
+                    self.module_of(import.file),
+                    self.dir_of(import.file),
+                    prefix,
+                    l,
+                )
+            })
+        });
+        target.is_some_and(|t| self.modules.values().any(|mp| *mp == t))
+    }
+
     /// An import is used if some reference in its file resolves cross-file
     /// through it, or to the import itself (an external module that binds
     /// locally).

@@ -99,11 +99,13 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// A python `import x` / `import x as y`: it binds a module that may be
-/// external or imported for side effects, so never reported as unused. Such an
-/// import carries no module prefix, unlike `from m import x`.
+/// A python import that binds a name from outside the project: `import x` /
+/// `import x as y` (a module that may be imported for side effects) or
+/// `from m import x` where `m` is not a loaded file. Never reported as unused,
+/// since nothing in the project can show whether the name is needed.
 fn is_plain_module_import(g: &Graph, s: &Symbol) -> bool {
-    s.module.is_none() && g.lang_of(s.file).is_some_and(|l| l.imports_bind_locally())
+    g.lang_of(s.file).is_some_and(|l| l.imports_bind_locally())
+        && (s.module.is_none() || !g.import_targets_project(s))
 }
 
 /// A conventional entry point or harness hook, never flagged unused even when
