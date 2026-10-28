@@ -71,10 +71,24 @@ impl Lang {
                 // parameters (function and lambda) are @def.binding, scoped to the
                 // whole function or lambda node, or to a comprehension for its loop
                 // variables (see symbols::local_binding_scope)
+                // bare names read in value positions (return, argument, assignment rhs,
+                // dict value, list/tuple/set element) are refs, so a function used as a
+                // value counts as used. a bare tuple is only matched in value positions,
+                // since `except (A, B) as e` types are not reads we resolve
                 "(function_definition name: (identifier) @def.function)\n\
                  (class_definition name: (identifier) @def.class)\n\
                  (call function: (identifier) @ref)\n\
                  (attribute object: (identifier) @ref)\n\
+                 (return_statement (identifier) @ref)\n\
+                 (argument_list (identifier) @ref)\n\
+                 (keyword_argument value: (identifier) @ref)\n\
+                 (assignment right: (identifier) @ref)\n\
+                 (pair value: (identifier) @ref)\n\
+                 (list (identifier) @ref)\n\
+                 (assignment right: (tuple (identifier) @ref))\n\
+                 (return_statement (expression_list (identifier) @ref))\n\
+                 (argument_list (tuple (identifier) @ref))\n\
+                 (set (identifier) @ref)\n\
                  (import_from_statement name: (dotted_name (identifier) @import))\n\
                  (import_from_statement name: (aliased_import alias: (identifier) @import))\n\
                  (import_statement name: (dotted_name . (identifier) @import))\n\
