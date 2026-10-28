@@ -81,6 +81,62 @@ fn compact_find_usages_keeps_every_json_hit() {
     assert_eq!(compact, json);
 }
 
+// split compact dependencies output into (depends on, used by) path sets
+fn compact_deps(out: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+    let (mut dep, mut used) = (BTreeSet::new(), BTreeSet::new());
+    let mut in_deps = true;
+    for l in out.lines().map(str::trim) {
+        match l {
+            "depends on:" => in_deps = true,
+            "used by:" => in_deps = false,
+            "none" | "" => {}
+            p if in_deps => {
+                dep.insert(p.to_string());
+            }
+            p => {
+                used.insert(p.to_string());
+            }
+        }
+    }
+    (dep, used)
+}
+
+// json lists hold absolute paths; make them relative
+fn json_deps(out: &str, root: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+    let v: Value = serde_json::from_str(out).unwrap();
+    let list = |k: &str| -> BTreeSet<String> {
+        v[k].as_array()
+            .unwrap_or_else(|| panic!("missing {k} in {out}"))
+            .iter()
+            .map(|p| rel(p.as_str().unwrap(), root))
+            .collect()
+    };
+    (list("depends_on"), list("depended_by"))
+}
+
+#[test]
+fn compact_dependencies_keep_every_json_path() {
+    let root = root();
+    let mut server = loaded(&root);
+    let mut all_compact = BTreeSet::new();
+    let mut all_json = BTreeSet::new();
+    // util.rs is used by a, b, c; a.rs depends on util.rs
+    for file in ["src/util.rs", "src/a.rs"] {
+        let args = json!({ "path": format!("{root}/{file}") });
+        let c_out = run(&mut server, "dependencies", args.clone(), "compact");
+        let j_out = run(&mut server, "dependencies", args, "json");
+        let (c_dep, c_used) = compact_deps(&c_out);
+        let (j_dep, j_used) = json_deps(&j_out, &root);
+        assert_eq!(c_dep, j_dep, "depends on differs for {file}: {c_out}");
+        assert_eq!(c_used, j_used, "used by differs for {file}: {c_out}");
+        all_compact.extend(c_dep.into_iter().chain(c_used));
+        all_json.extend(j_dep.into_iter().chain(j_used));
+    }
+    assert!(!all_json.is_empty(), "no json paths");
+    assert!(!all_compact.is_empty(), "no compact paths");
+    assert_eq!(all_compact, all_json);
+}
+
 #[test]
 fn compact_diagnostics_keep_every_json_hit() {
     let root = root();
