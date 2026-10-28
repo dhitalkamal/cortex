@@ -6,7 +6,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::compact::{
-    render_defs, render_diagnostics, render_locations, render_outline, render_overview,
+    render_context, render_defs, render_diagnostics, render_locations, render_outline,
+    render_overview,
 };
 use crate::schema::tool_schemas;
 
@@ -102,7 +103,7 @@ impl Server {
                 let (f, b) = self.at(args)?;
                 self.agent
                     .context(f, b)
-                    .map(|c| pretty(&c))
+                    .map(|c| render_context(self.root.as_deref(), &c))
                     .ok_or_else(|| "symbol not found".to_string())
             }
             "find_usages" => {
@@ -351,3 +352,7 @@ mod view_tests;
 #[cfg(test)]
 #[path = "server_tests_map.rs"]
 mod map_tests;
+
+#[cfg(test)]
+#[path = "server_tests_card.rs"]
+mod card_tests;

@@ -1,7 +1,9 @@
 //! Compact text renderers for tool output: one line per hit, no json framing.
 //! Pure functions so later tools can reuse `relativize` and the line shape.
 
-use cortex_agent::{DefInfo, DiagnosticInfo, FileSummary, Location, ProjectOverview};
+use cortex_agent::{
+    DefInfo, DiagnosticInfo, FileSummary, Location, ProjectOverview, SymbolContext,
+};
 
 /// Reply for an empty result, so an agent never sees an empty string.
 const NO_RESULTS: &str = "no results";
@@ -48,6 +50,23 @@ fn join(lines: Vec<String>) -> String {
 /// One `path:line:col: snippet` line per location.
 pub(crate) fn render_locations(root: Option<&str>, locs: &[Location]) -> String {
     join(locs.iter().map(|l| line(root, l)).collect())
+}
+
+/// Card: signature line, `defined at path:line:col`, then one line per usage.
+/// Never "no results": a card always has its two header lines.
+pub(crate) fn render_context(root: Option<&str>, c: &SymbolContext) -> String {
+    let d = &c.defined_at;
+    let mut lines = vec![
+        single_line(&c.signature),
+        format!(
+            "defined at {}:{}:{}",
+            relativize(root, &d.path),
+            d.line,
+            d.column
+        ),
+    ];
+    lines.extend(c.usages.iter().map(|u| line(root, u)));
+    lines.join("\n")
 }
 
 /// One line per definition, using its `location`.
