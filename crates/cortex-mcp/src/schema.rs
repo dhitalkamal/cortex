@@ -64,17 +64,17 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "find_usages",
-            "Every reference that resolves to a symbol (scope- and language-aware).",
+            "Every reference that resolves to a symbol (scope- and language-aware). Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
             symbol_schema(),
         ),
         tool(
             "callers",
-            "Call hierarchy (incoming): the definitions that call this function.",
+            "Call hierarchy (incoming): the definitions that call this function. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
             symbol_schema(),
         ),
         tool(
             "callees",
-            "Call hierarchy (outgoing): the definitions this function calls.",
+            "Call hierarchy (outgoing): the definitions this function calls. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
             symbol_schema(),
         ),
         tool(
@@ -94,7 +94,7 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "goto_definition",
-            "Definition location(s) a symbol resolves to.",
+            "Definition location(s) a symbol resolves to. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
             symbol_schema(),
         ),
         tool(

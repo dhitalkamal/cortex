@@ -5,6 +5,7 @@ use cortex_core::FileId;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::compact::{render_defs, render_locations};
 use crate::schema::tool_schemas;
 
 /// A minimal MCP server over JSON-RPC. Holds the engine (via `Agent`) and a
@@ -12,6 +13,8 @@ use crate::schema::tool_schemas;
 pub struct Server {
     agent: Agent,
     files: HashMap<String, FileId>,
+    /// root given to load_project, used to relativize output paths
+    root: Option<String>,
 }
 
 impl Server {
@@ -19,6 +22,7 @@ impl Server {
         Self {
             agent: Agent::new(),
             files: HashMap::new(),
+            root: None,
         }
     }
 
@@ -69,6 +73,7 @@ impl Server {
             "load_project" => {
                 let root = str_arg(args, "root")?;
                 let n = self.agent.load_project(&root);
+                self.root = Some(root.clone());
                 Ok(format!("loaded {n} files from {root}"))
             }
             "outline" => Ok(pretty(&self.agent.outline())),
@@ -94,22 +99,30 @@ impl Server {
             }
             "find_usages" => {
                 let (f, b) = self.at(args)?;
-                Ok(pretty(&self.agent.find_usages(f, b)))
+                Ok(render_locations(
+                    self.root.as_deref(),
+                    &self.agent.find_usages(f, b),
+                ))
             }
             "callers" => {
                 let f = self.file(args)?;
-                Ok(pretty(&self.agent.callers(f, &str_arg(args, "symbol")?)))
+                let defs = self.agent.callers(f, &str_arg(args, "symbol")?);
+                Ok(render_defs(self.root.as_deref(), &defs))
             }
             "callees" => {
                 let f = self.file(args)?;
-                Ok(pretty(&self.agent.callees(f, &str_arg(args, "symbol")?)))
+                let defs = self.agent.callees(f, &str_arg(args, "symbol")?);
+                Ok(render_defs(self.root.as_deref(), &defs))
             }
             "methods" => Ok(pretty(&self.agent.methods(&str_arg(args, "name")?))),
             "subtypes" => Ok(pretty(&self.agent.subtypes(&str_arg(args, "name")?))),
             "supertypes" => Ok(pretty(&self.agent.supertypes(&str_arg(args, "name")?))),
             "goto_definition" => {
                 let (f, b) = self.at(args)?;
-                Ok(pretty(&self.agent.goto_definition(f, b)))
+                Ok(render_locations(
+                    self.root.as_deref(),
+                    &self.agent.goto_definition(f, b),
+                ))
             }
             "rename" => {
                 let (f, b) = self.at(args)?;
@@ -202,9 +215,7 @@ fn validate_range(src: &str, start: usize, end: usize) -> Result<(), String> {
 /// broken code silently.
 fn validate_identifier(name: &str) -> Result<(), String> {
     let mut chars = name.chars();
-    let starts_ok = chars
-        .next()
-        .is_some_and(|c| c.is_alphabetic() || c == '_');
+    let starts_ok = chars.next().is_some_and(|c| c.is_alphabetic() || c == '_');
     let rest_ok = chars.all(|c| c.is_alphanumeric() || c == '_');
     if starts_ok && rest_ok {
         Ok(())
@@ -273,7 +284,11 @@ mod tests {
     #[test]
     fn rename_rejects_name_with_whitespace() {
         let mut server = Server::new();
-        open(&mut server, "e.rs", "fn helper() {}\nfn main() { helper(); }\n");
+        open(
+            &mut server,
+            "e.rs",
+            "fn helper() {}\nfn main() { helper(); }\n",
+        );
 
         let err = server
             .dispatch(
@@ -287,7 +302,11 @@ mod tests {
     #[test]
     fn rename_rejects_empty_name() {
         let mut server = Server::new();
-        open(&mut server, "e.rs", "fn helper() {}\nfn main() { helper(); }\n");
+        open(
+            &mut server,
+            "e.rs",
+            "fn helper() {}\nfn main() { helper(); }\n",
+        );
 
         let err = server
             .dispatch(
@@ -312,3 +331,7 @@ mod tests {
         assert!(ok.is_ok(), "{ok:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "server_tests.rs"]
+mod compact_tests;
