@@ -62,8 +62,9 @@ architecture; it is not a feature bolted on.
 2. **Projectional editing failed before** (JetBrains MPS) — humans hate editing
    structure. Our line: humans always edit _text_; the graph updates behind it.
    We never force structured editing on a human.
-3. **Scope** — this is a multi-year north star. We ship a usable editor on a thin
-   engine and deepen the graph underneath.
+3. **Scope**: this is a multi-year north star. We ship the engine to AI agents
+   first (over MCP) and deepen the graph underneath; a human editor can return
+   later as a second consumer of the same engine.
 
 ## Status
 
@@ -311,20 +312,13 @@ languages) stay
 Rust-focused, so those languages get structure, navigation, and highlighting but
 not yet type-aware resolution.
 
-A native GPUI window (`cortex-ui`) renders an IntelliJ-style structure + source
-view driven entirely by the engine's graph — the human half of the one-engine,
-two-consumers thesis, on screen. It is a live editor with text selection: keystrokes and Shift-movement drive
-`Intent::Edit` per edit, typing replaces the selection, and the structure panel
-updates as you type, so the incremental engine runs under a real cursor.
-Keystroke→edit logic (cursor, selection, replace-on-type) lives in a GPUI-free
-`edit` module with unit tests; the view only wires input to it. Clicking a source
-line places the cursor there and switches the active file; the source uses a
-monospace font. Undo/redo (Cmd/Ctrl+Z, +Shift to redo) is a snapshot history in
-the `edit` module — pure and unit-tested; the view captures state before a
-mutation and restores it on undo. Column-precise click and drag-select need per-glyph text
-measurement (GPUI mouse events carry only window coordinates) and are deferred. GPUI is
-a git dependency on zed-industries/zed; it builds on stable Rust but needs the
-macOS Metal Toolchain component installed.
+The human half of the thesis, a native GPUI editor (`cortex-ui`), was removed on
+2026-10-28. It proved the engine runs under a real cursor (keystroke edits as
+`Intent::Edit`, live structure panel, undo/redo), but it pulled in about 640 of
+the 687 locked packages, needed the macOS Metal toolchain, and depended on an
+unpinned git checkout of zed. The engine's consumer today is the AI agent. The
+editor stays in git history and can come back as a second consumer of the same
+engine.
 
 The AI half is `cortex-agent`: the same graph exposed as agent-callable tools
 (context, goto-definition, find-usages, rename, edit) — the methods map 1:1 to
@@ -342,6 +336,5 @@ context, rename, source. Registered via `.mcp.json` at the repo root.
 - `crates/cortex-core` — the engine: VFS, incremental parse, symbol extraction,
   semantic graph, intent protocol.
 - `crates/cortex-spike` — a runnable demo + latency benchmark.
-- `crates/cortex-ui` — a native GPUI window rendering the engine's graph.
 - `crates/cortex-agent` — the AI-native API + a simulated agent session.
 - `crates/cortex-mcp` — an MCP server exposing the API as tools over stdio.
