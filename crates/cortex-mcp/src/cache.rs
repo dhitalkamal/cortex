@@ -24,10 +24,10 @@ pub fn resolve(injected: Option<&PathBuf>, root: &Path) -> PathBuf {
     }
 }
 
-// write CODEMAP.md into the dir, creating it first, returning its path
-fn write_codemap(dir: &Path, text: &str) -> Result<PathBuf, String> {
+// write one named artifact into the dir, creating it first, returning its path
+fn write_artifact(dir: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let file = dir.join("CODEMAP.md");
+    let file = dir.join(name);
     std::fs::write(&file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
     Ok(file)
 }
@@ -38,9 +38,9 @@ fn read_recorded(dir: &Path) -> Option<cortex_agent::manifest::Manifest> {
     cortex_agent::manifest::Manifest::read(dir).ok()
 }
 
-/// Run the codemap tool: returns `<path>\n<N modules, M files>`. CODEMAP.md is
-/// rewritten only when the project changed since the last generation or the
-/// file is missing; a changed project is loaded into a scratch agent, so the
+/// Run the codemap tool: returns `<path>\n<N modules, M files>`. CODEMAP.md and
+/// graph.html are rewritten together only when the project changed since the
+/// last generation or either file is missing; a changed project is loaded into a scratch agent, so the
 /// live agent and the server file ids are never replaced.
 pub fn codemap_tool(
     agent: &mut cortex_agent::Agent,
@@ -51,7 +51,9 @@ pub fn codemap_tool(
     let dir = resolve(injected, Path::new(root));
     let current = cortex_agent::manifest::Manifest::build(Path::new(root))?;
     let file = dir.join("CODEMAP.md");
-    let fresh = file.exists() && read_recorded(&dir).as_ref() == Some(&current);
+    let fresh = file.exists()
+        && dir.join("graph.html").exists()
+        && read_recorded(&dir).as_ref() == Some(&current);
     let (modules, files) = if fresh {
         agent.codemap_counts(root)
     } else {
@@ -59,7 +61,8 @@ pub fn codemap_tool(
         // path -> FileId map stay consistent (opened files, hand edits survive)
         let mut scratch = cortex_agent::Agent::new();
         scratch.load_project(root);
-        write_codemap(&dir, &scratch.codemap_full(root))?;
+        write_artifact(&dir, "CODEMAP.md", &scratch.codemap_full(root))?;
+        write_artifact(&dir, "graph.html", &scratch.graph_html(root))?;
         current.write(&dir)?;
         scratch.codemap_counts(root)
     };
