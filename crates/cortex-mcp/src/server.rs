@@ -423,3 +423,7 @@ mod codemap_fresh_tests;
 #[cfg(test)]
 #[path = "server_tests_codemap_det.rs"]
 mod codemap_det_tests;
+
+#[cfg(test)]
+#[path = "server_tests_manifest_corrupt.rs"]
+mod manifest_corrupt_tests;

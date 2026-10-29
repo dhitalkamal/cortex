@@ -37,7 +37,9 @@ const CODEMAP_MANIFEST: &str = "codemap-manifest.json";
 // manifest recorded at the last CODEMAP generation, None when absent or unreadable
 fn read_recorded(dir: &Path) -> Option<cortex_agent::manifest::Manifest> {
     let text = std::fs::read_to_string(dir.join(CODEMAP_MANIFEST)).ok()?;
-    serde_json::from_str(&text).ok()
+    let m: cortex_agent::manifest::Manifest = serde_json::from_str(&text).ok()?;
+    // an other-version record is treated as absent
+    m.check_version().ok()
 }
 
 // record the manifest in its own file, apart from the one load_project writes

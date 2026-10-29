@@ -114,6 +114,21 @@ impl Manifest {
         let path = dir.join(MANIFEST_FILE);
         let text =
             std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+        let m: Manifest =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        m.check_version()
+            .map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// Ok(self) only when the version is FORMAT_VERSION; other versions are unusable.
+    pub fn check_version(self) -> Result<Manifest, String> {
+        if self.version == FORMAT_VERSION {
+            Ok(self)
+        } else {
+            Err(format!(
+                "manifest version {} != {FORMAT_VERSION}",
+                self.version
+            ))
+        }
     }
 }
