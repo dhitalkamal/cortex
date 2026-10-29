@@ -16,6 +16,7 @@ pub mod lang;
 pub mod module;
 pub mod parse;
 pub mod quickfix;
+pub mod refgraph;
 pub mod symbols;
 pub mod types;
 pub mod workspace;
