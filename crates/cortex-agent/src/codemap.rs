@@ -110,25 +110,30 @@ pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
         }
         line
     };
-    let contains = if m.contains.is_empty() {
-        String::new()
-    } else {
-        // sorted so the cut at the cap is deterministic
-        let mut kids: Vec<&str> = m.contains.iter().map(String::as_str).collect();
-        kids.sort_unstable();
-        let mut line = kids
-            .iter()
-            .take(MAX_CONTAINS)
-            .copied()
-            .collect::<Vec<_>>()
-            .join(", ");
-        if kids.len() > MAX_CONTAINS {
-            line.push_str(&format!(" ({} more)", kids.len() - MAX_CONTAINS));
-        }
-        format!("contains: {line}\n")
-    };
+    let contains = contains_line(m);
     format!(
         "module {name}\nfiles: {}\ntop defs: {top}\ndepends on: {deps}\n{contains}",
         m.files
     )
+}
+
+// the `contains: ...` line (with newline) for a rolled-up module, empty when
+// nothing was rolled into it; capped at MAX_CONTAINS names
+pub(crate) fn contains_line(m: &Module) -> String {
+    if m.contains.is_empty() {
+        return String::new();
+    }
+    // sorted so the cut at the cap is deterministic
+    let mut kids: Vec<&str> = m.contains.iter().map(String::as_str).collect();
+    kids.sort_unstable();
+    let mut line = kids
+        .iter()
+        .take(MAX_CONTAINS)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if kids.len() > MAX_CONTAINS {
+        line.push_str(&format!(" ({} more)", kids.len() - MAX_CONTAINS));
+    }
+    format!("contains: {line}\n")
 }
