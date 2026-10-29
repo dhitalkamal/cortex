@@ -109,6 +109,20 @@ impl<'g> Index<'g> {
             return local;
         }
 
+        // go: every file in one directory is one package, so a top-level def
+        // in a sibling file resolves without an import.
+        if lang == Some(Lang::Go) {
+            let dir = g.dir_of(reference.file);
+            let sibling: Vec<&Symbol> = candidates
+                .iter()
+                .copied()
+                .filter(|d| d.scope.is_none() && g.dir_of(d.file) == dir)
+                .collect();
+            if !sibling.is_empty() {
+                return sibling;
+            }
+        }
+
         // cross-file only if the referencing file imports the name. a
         // qualified import resolves through the module tree: its prefix names
         // a target module, and a file whose module path matches wins. when no

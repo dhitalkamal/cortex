@@ -131,6 +131,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (variadic_parameter_declaration name: (identifier) @def.binding)\n\
              (short_var_declaration left: (expression_list (identifier) @def.binding))\n\
              (var_spec name: (identifier) @def.binding)\n\
+             (const_spec name: (identifier) @def.binding)\n\
              (range_clause left: (expression_list (identifier) @def.binding))\n\
              (type_switch_statement alias: (expression_list (identifier) @def.binding))\n\
              (import_spec !name path: (_) @import)\n\

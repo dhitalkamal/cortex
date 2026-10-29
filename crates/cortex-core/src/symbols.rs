@@ -269,6 +269,11 @@ fn local_binding_scope(node: Node, lang: Lang) -> Option<(usize, usize)> {
         root = parent;
         current = parent.parent();
     }
+    // go package level (var/const outside any function): no scope, so the name
+    // is visible to every file of the package
+    if lang == Lang::Go {
+        return None;
+    }
     // module level (a `with ... as name`): scope to the whole file, so the name
     // resolves anywhere in it but, being scoped, never leaks to importing files
     Some((root.start_byte(), root.end_byte()))
