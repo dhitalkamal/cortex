@@ -427,3 +427,7 @@ mod codemap_det_tests;
 #[cfg(test)]
 #[path = "server_tests_manifest_corrupt.rs"]
 mod manifest_corrupt_tests;
+
+#[cfg(test)]
+#[path = "server_tests_langguard.rs"]
+mod langguard_tests;
