@@ -4,6 +4,7 @@
 pub mod agent;
 pub mod codemap;
 mod codemap_clusters;
+mod codemap_hubs;
 mod codemap_rollup;
 pub mod manifest;
 pub mod types;
@@ -11,6 +12,7 @@ mod walk;
 
 pub use agent::Agent;
 pub use codemap_clusters::Cluster;
+pub use codemap_hubs::Hubs;
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
     SymbolContext, SymbolSummary,
