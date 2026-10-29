@@ -117,7 +117,10 @@ fn changed_project_regenerates_graph_html() {
     assert_ne!(mtime(&file), old_time(), "graph.html was not regenerated");
     let after = std::fs::read_to_string(&file).unwrap();
     assert_ne!(after, before);
-    assert!(after.contains("extra_user.py"), "new file missing from page");
+    assert!(
+        after.contains("extra_user.py"),
+        "new file missing from page"
+    );
 }
 
 #[test]

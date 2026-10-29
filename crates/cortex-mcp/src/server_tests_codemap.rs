@@ -44,7 +44,10 @@ fn codemap_writes_file_and_returns_path_and_summary() {
     let modules = agent.codemap(root_str);
     assert!(!modules.is_empty());
     let text = std::fs::read_to_string(&file).unwrap();
-    assert!(text.starts_with(&modules), "modules prefix differs:\n{text}");
+    assert!(
+        text.starts_with(&modules),
+        "modules prefix differs:\n{text}"
+    );
 }
 
 #[test]
