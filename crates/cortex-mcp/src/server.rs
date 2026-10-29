@@ -22,23 +22,13 @@ pub struct Server {
     cache_dir: Option<std::path::PathBuf>,
 }
 
-// under cfg(test) every Server gets a per-process tempdir so tests never
-// touch the real cache; otherwise None defers to env/home resolution
-fn default_cache_dir() -> Option<std::path::PathBuf> {
-    if cfg!(test) {
-        Some(std::env::temp_dir().join(format!("cortex-mcp-cache-{}", std::process::id())))
-    } else {
-        None
-    }
-}
-
 impl Server {
     pub fn new() -> Self {
         Self {
             agent: Agent::new(),
             files: HashMap::new(),
             root: None,
-            cache_dir: default_cache_dir(),
+            cache_dir: crate::cache::default_cache_dir(),
         }
     }
 
@@ -53,14 +43,7 @@ impl Server {
     // best effort: a manifest failure is noted on stderr, never fails load_project
     fn write_manifest(&self, root: &str) {
         let root = std::path::Path::new(root);
-        let dir = match &self.cache_dir {
-            Some(d) => d.clone(),
-            None => {
-                let env = std::env::var("CORTEX_CACHE_DIR").ok();
-                let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-                cortex_agent::manifest::cache_dir_for(root, env.as_deref(), home.as_deref())
-            }
-        };
+        let dir = crate::cache::resolve(self.cache_dir.as_ref(), root);
         let result = cortex_agent::manifest::Manifest::build(root).and_then(|m| m.write(&dir));
         if let Err(e) = result {
             eprintln!("cortex-mcp: manifest not written: {e}");
@@ -118,6 +101,11 @@ impl Server {
                 self.write_manifest(&root);
                 Ok(format!("loaded {n} files from {root}"))
             }
+            "codemap" => crate::cache::codemap_tool(
+                &self.agent,
+                self.root.as_deref(),
+                self.cache_dir.as_ref(),
+            ),
             "outline" => {
                 let fmt = Format::parse(args)?;
                 let v = self.agent.outline();
@@ -423,3 +411,7 @@ mod golden_tests;
 #[cfg(test)]
 #[path = "server_tests_manifest.rs"]
 mod manifest_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap.rs"]
+mod codemap_tests;

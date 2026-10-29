@@ -50,6 +50,11 @@ pub fn tool_schemas() -> Vec<Value> {
             }),
         ),
         tool(
+            "codemap",
+            "Write CODEMAP.md to the cache dir: per directory module the file count, top 3 most-used definitions, and module dependencies. Returns the path and a summary line.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool(
             "load_project",
             "Load an entire project from a directory: index every source file so find-usages, resolution, dependencies, and the overview see the whole program. Skips build/vendor/vcs dirs.",
             json!({
