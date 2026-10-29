@@ -75,7 +75,7 @@ fn small_map_has_no_truncation_line() {
 }
 
 #[test]
-fn oversized_map_is_cut_at_a_line_boundary_with_truncated_marker() {
+fn oversized_map_keeps_every_top_level_area_without_truncation() {
     let root = scratch("big");
     for i in 0..200 {
         let defs: String = (0..4)
@@ -85,13 +85,19 @@ fn oversized_map_is_cut_at_a_line_boundary_with_truncated_marker() {
     }
     let map = map_of(&root);
     assert!(map.chars().count() <= 8000, "len {}", map.chars().count());
-    let last = map.lines().last().unwrap();
-    assert!(last.starts_with("[truncated"), "last line: {last}");
-    // everything before the marker is whole lines of the normal shape
-    let body: Vec<&str> = map.lines().collect();
-    assert!(body.len() > 10, "too little content kept");
-    assert!(body[0].starts_with("module dir_000"), "{}", body[0]);
-    for line in &body[..body.len() - 1] {
+    // no alphabetical cut-off marker
+    assert!(
+        !map.lines().any(|l| l.starts_with("[truncated")),
+        "truncation marker present"
+    );
+    // every top-level area survives, first to last
+    for i in 0..200 {
+        let name = format!("dir_{i:03}");
+        assert!(map.contains(&name), "missing area {name}");
+    }
+    // every line is of the normal shape (the compact form uses the same
+    // module/files prefixes)
+    for line in map.lines() {
         assert!(
             line.starts_with("module ")
                 || line.starts_with("files: ")

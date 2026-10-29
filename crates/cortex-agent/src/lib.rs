@@ -3,6 +3,7 @@
 
 pub mod agent;
 pub mod codemap;
+mod codemap_rollup;
 pub mod manifest;
 pub mod types;
 mod walk;
