@@ -102,7 +102,7 @@ impl Server {
                 Ok(format!("loaded {n} files from {root}"))
             }
             "codemap" => crate::cache::codemap_tool(
-                &self.agent,
+                &mut self.agent,
                 self.root.as_deref(),
                 self.cache_dir.as_ref(),
             ),
@@ -415,3 +415,7 @@ mod manifest_tests;
 #[cfg(test)]
 #[path = "server_tests_codemap.rs"]
 mod codemap_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap_fresh.rs"]
+mod codemap_fresh_tests;

@@ -32,15 +32,41 @@ fn write_codemap(dir: &Path, text: &str) -> Result<PathBuf, String> {
     Ok(file)
 }
 
-/// Run the codemap tool: build, write, and return `<path>\n<N modules, M files>`.
+const CODEMAP_MANIFEST: &str = "codemap-manifest.json";
+
+// manifest recorded at the last CODEMAP generation, None when absent or unreadable
+fn read_recorded(dir: &Path) -> Option<cortex_agent::manifest::Manifest> {
+    let text = std::fs::read_to_string(dir.join(CODEMAP_MANIFEST)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+// record the manifest in its own file, apart from the one load_project writes
+fn write_recorded(dir: &Path, m: &cortex_agent::manifest::Manifest) -> Result<(), String> {
+    let file = dir.join(CODEMAP_MANIFEST);
+    let text = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
+    std::fs::write(&file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))
+}
+
+/// Run the codemap tool: returns `<path>\n<N modules, M files>`. CODEMAP.md is
+/// rewritten only when the project changed since the last generation or the
+/// file is missing; a changed project is reloaded into a fresh agent first,
+/// because load_files skips paths that are already loaded.
 pub fn codemap_tool(
-    agent: &cortex_agent::Agent,
+    agent: &mut cortex_agent::Agent,
     root: Option<&str>,
     injected: Option<&PathBuf>,
 ) -> Result<String, String> {
     let root = root.ok_or_else(|| "no project loaded".to_string())?;
     let dir = resolve(injected, Path::new(root));
-    let file = write_codemap(&dir, &agent.codemap(root))?;
+    let current = cortex_agent::manifest::Manifest::build(Path::new(root))?;
+    let file = dir.join("CODEMAP.md");
+    let fresh = file.exists() && read_recorded(&dir).as_ref() == Some(&current);
+    if !fresh {
+        *agent = cortex_agent::Agent::new();
+        agent.load_project(root);
+        write_codemap(&dir, &agent.codemap(root))?;
+        write_recorded(&dir, &current)?;
+    }
     let (modules, files) = agent.codemap_counts(root);
     Ok(format!(
         "{}\n{modules} modules, {files} files",
