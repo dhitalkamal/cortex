@@ -112,11 +112,13 @@ impl<'g> Index<'g> {
         // go: every file in one directory is one package, so a top-level def
         // in a sibling file resolves without an import.
         if lang == Some(Lang::Go) {
-            let dir = g.dir_of(reference.file);
+            let dir = g.raw_dir_of(reference.file);
             let sibling: Vec<&Symbol> = candidates
                 .iter()
                 .copied()
-                .filter(|d| d.scope.is_none() && g.dir_of(d.file) == dir)
+                .filter(|d| {
+                    d.scope.is_none() && d.container.is_none() && g.raw_dir_of(d.file) == dir
+                })
                 .collect();
             if !sibling.is_empty() {
                 return sibling;

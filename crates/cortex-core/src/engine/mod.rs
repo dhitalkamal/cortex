@@ -6,7 +6,7 @@ use tree_sitter::{Language, Parser, Query, Tree};
 use tree_sitter_highlight::{HighlightConfiguration, Highlighter};
 
 use crate::graph::Graph;
-use crate::highlight::{self, HlSpan, HIGHLIGHT_NAMES};
+use crate::highlight::{self, HIGHLIGHT_NAMES, HlSpan};
 use crate::index::Index;
 use crate::intent::QuickFix;
 use crate::lang::Lang;
@@ -158,6 +158,8 @@ impl Engine {
         self.graph
             .set_file_module(id, crate::module::module_path(path));
         self.graph.set_file_dir(id, crate::module::dir_path(path));
+        self.graph
+            .set_file_raw_dir(id, crate::module::raw_dir_key(path));
         self.files.insert(id, FileState { lang, rope, tree });
         id
     }
