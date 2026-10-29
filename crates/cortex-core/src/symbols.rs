@@ -231,7 +231,7 @@ fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
 /// The scope of a Python local binding (`@def.binding`): the whole enclosing
 /// lambda, function or comprehension node. Parameters live outside a function's body block and
 /// a lambda has no block, so `enclosing_scope` would miss both.
-fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
+fn local_binding_scope(node: Node, lang: Lang) -> Option<(usize, usize)> {
     let mut current = node.parent();
     let mut root = node;
     while let Some(parent) = current {
@@ -246,7 +246,8 @@ fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
                 | "set_comprehension"
                 | "dictionary_comprehension"
                 | "generator_expression"
-        ) {
+        ) || (lang == Lang::Go && is_go_local_scope(parent.kind()))
+        {
             return Some((parent.start_byte(), parent.end_byte()));
         }
         root = parent;
@@ -255,6 +256,24 @@ fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
     // module level (a `with ... as name`): scope to the whole file, so the name
     // resolves anywhere in it but, being scoped, never leaks to importing files
     Some((root.start_byte(), root.end_byte()))
+}
+
+/// Go nodes that bound a local: a block, a statement whose init clause or
+/// alias declares names (if, for, switch), or a case clause body.
+fn is_go_local_scope(kind: &str) -> bool {
+    matches!(
+        kind,
+        "block"
+            | "if_statement"
+            | "for_statement"
+            | "expression_switch_statement"
+            | "type_switch_statement"
+            | "expression_case"
+            | "type_case"
+            | "default_case"
+            | "communication_case"
+            | "select_statement"
+    )
 }
 
 /// A local variable/parameter and its inferred type, visible within a byte
@@ -395,7 +414,7 @@ pub fn extract_range(
             }
             let range = cap.node.byte_range();
             let scope = if kind == SymbolKind::Binding {
-                local_binding_scope(cap.node)
+                local_binding_scope(cap.node, lang)
             } else if role == SymbolRole::Def {
                 enclosing_scope(cap.node)
             } else {
