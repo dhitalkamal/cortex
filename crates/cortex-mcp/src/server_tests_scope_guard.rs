@@ -42,7 +42,10 @@ fn exact(tool: &str, target: usize) -> Vec<(String, String)> {
     let t10 = total(&format!("cf10-{tool}-{target}"), tool, 10);
     let t20 = total(&format!("cf20-{tool}-{target}"), tool, 20);
     let slope = (t20 - t10) / 10;
-    assert!(slope > 0 && (t20 - t10) % 10 == 0, "{tool}: not linear");
+    assert!(
+        slope > 0 && (t20 - t10).is_multiple_of(10),
+        "{tool}: not linear"
+    );
     let konst = t10 - slope * 10;
     let body_lines = target - konst;
     let mut f = lean(body_lines / slope);
