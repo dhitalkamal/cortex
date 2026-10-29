@@ -16,6 +16,8 @@ pub(crate) struct Module {
     pub(crate) files: usize,
     pub(crate) defs: Vec<(String, usize)>,
     pub(crate) deps: BTreeSet<String>,
+    // direct child dir names, set only when child modules were rolled in
+    pub(crate) contains: Vec<String>,
 }
 
 // path relative to root with `/` separators, None when outside the root
@@ -79,7 +81,10 @@ impl Agent {
 // most dependencies listed per module before the "(N more)" suffix
 const MAX_DEPS: usize = 5;
 
-// one module as four lines, showing at most `top_defs` definitions
+// most child dirs listed on a contains line before the "(N more)" suffix
+const MAX_CONTAINS: usize = 60;
+
+// one module as four lines (five when rolled into), showing at most `top_defs` definitions
 pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
     let mut defs = m.defs.clone();
     // most used first, name breaks ties so output is deterministic
@@ -105,8 +110,30 @@ pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
         }
         line
     };
+    let contains = contains_line(m);
     format!(
-        "module {name}\nfiles: {}\ntop defs: {top}\ndepends on: {deps}\n",
+        "module {name}\nfiles: {}\ntop defs: {top}\ndepends on: {deps}\n{contains}",
         m.files
     )
+}
+
+// the `contains: ...` line (with newline) for a rolled-up module, empty when
+// nothing was rolled into it; capped at MAX_CONTAINS names
+pub(crate) fn contains_line(m: &Module) -> String {
+    if m.contains.is_empty() {
+        return String::new();
+    }
+    // sorted so the cut at the cap is deterministic
+    let mut kids: Vec<&str> = m.contains.iter().map(String::as_str).collect();
+    kids.sort_unstable();
+    let mut line = kids
+        .iter()
+        .take(MAX_CONTAINS)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if kids.len() > MAX_CONTAINS {
+        line.push_str(&format!(" ({} more)", kids.len() - MAX_CONTAINS));
+    }
+    format!("contains: {line}\n")
 }
