@@ -132,7 +132,7 @@ fn is_exported(node: Node, lang: Lang, name: &str) -> bool {
         // go: exported iff the name begins with an uppercase letter.
         Lang::Go => name.chars().next().is_some_and(char::is_uppercase),
         // ts/js: exported iff the declaration sits under an `export_statement`.
-        Lang::TypeScript | Lang::JavaScript => under_kind(node, "export_statement"),
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => under_kind(node, "export_statement"),
         // java: exported unless an explicit `private` modifier (package-private,
         // protected, and public are all reachable elsewhere, so not flagged).
         Lang::Java => !java_is_private(node),

@@ -1,5 +1,33 @@
 use tree_sitter::Language;
 
+/// shared typescript tags query, a macro so it can be used inside concat!.
+macro_rules! ts_tags {
+    () => {
+        "(function_declaration name: (identifier) @def.function)\n\
+                 (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
+                 (class_declaration name: (type_identifier) @def.class)\n\
+                 (interface_declaration name: (type_identifier) @def.interface)\n\
+                 (type_alias_declaration name: (type_identifier) @def.type)\n\
+                 (method_definition name: (property_identifier) @def.method)\n\
+                 (call_expression function: (identifier) @ref)\n\
+                 (member_expression object: (identifier) @ref)\n\
+                 (new_expression constructor: (identifier) @ref)\n\
+                 (type_identifier) @ref.type\n\
+                 (import_specifier name: (identifier) @import)\n\
+                 (import_specifier name: (identifier) @ref)\n\
+                 (import_clause (identifier) @import)\n\
+                 (import_clause (identifier) @ref)"
+    };
+}
+
+/// jsx element usages; only valid for grammars that have jsx nodes (tsx, js).
+macro_rules! jsx_tags {
+    () => {
+        "(jsx_self_closing_element name: (identifier) @ref)\n\
+         (jsx_opening_element name: (identifier) @ref)"
+    };
+}
+
 /// The language registry. A language is *activated* (its grammar + tags query
 /// built) only when a file of that type is first opened — the lazy-activation
 /// model. Adding a language is one variant plus its tags query.
@@ -8,6 +36,7 @@ pub enum Lang {
     Rust,
     Python,
     TypeScript,
+    Tsx,
     Go,
     JavaScript,
     Java,
@@ -18,13 +47,25 @@ pub enum Lang {
 }
 
 impl Lang {
+    /// Whether two languages resolve names against each other: tsx shares
+    /// typescript's namespace, so a .tsx file can import from a .ts module.
+    pub fn same_family(self, other: Lang) -> bool {
+        self == other
+            || matches!(
+                (self, other),
+                (Lang::TypeScript, Lang::Tsx) | (Lang::Tsx, Lang::TypeScript)
+            )
+    }
+
     pub fn from_path(path: &str) -> Option<Lang> {
         match path.rsplit('.').next()? {
             "rs" => Some(Lang::Rust),
             "py" => Some(Lang::Python),
             "ts" => Some(Lang::TypeScript),
+            "tsx" => Some(Lang::Tsx),
             "go" => Some(Lang::Go),
-            "js" => Some(Lang::JavaScript),
+            // jsx rides the javascript grammar, which already parses jsx syntax
+            "js" | "jsx" => Some(Lang::JavaScript),
             "java" => Some(Lang::Java),
             "c" | "h" => Some(Lang::C),
             "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" => Some(Lang::Cpp),
@@ -39,6 +80,7 @@ impl Lang {
             Lang::Rust => tree_sitter_rust::LANGUAGE.into(),
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+            Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
             Lang::Go => tree_sitter_go::LANGUAGE.into(),
             Lang::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
             Lang::Java => tree_sitter_java::LANGUAGE.into(),
@@ -134,19 +176,11 @@ impl Lang {
                  (assignment left: (list_pattern (identifier) @def.binding))\n\
                  (assignment left: (list_pattern (list_splat_pattern (identifier) @def.binding)))"
             }
-            Lang::TypeScript => {
-                "(function_declaration name: (identifier) @def.function)\n\
-                 (class_declaration name: (type_identifier) @def.class)\n\
-                 (interface_declaration name: (type_identifier) @def.interface)\n\
-                 (type_alias_declaration name: (type_identifier) @def.type)\n\
-                 (method_definition name: (property_identifier) @def.method)\n\
-                 (call_expression function: (identifier) @ref)\n\
-                 (member_expression object: (identifier) @ref)\n\
-                 (new_expression constructor: (identifier) @ref)\n\
-                 (type_identifier) @ref.type\n\
-                 (import_specifier name: (identifier) @import)\n\
-                 (import_clause (identifier) @import)"
-            }
+            Lang::TypeScript => ts_tags!(),
+            // the tsx grammar adds jsx nodes: opening and self-closing tags
+            // are usages of the component; closing tags are skipped so a
+            // paired element is counted once.
+            Lang::Tsx => concat!(ts_tags!(), "\n", jsx_tags!()),
             Lang::Go => {
                 "(function_declaration name: (identifier) @def.function)\n\
                  (method_declaration name: (field_identifier) @def.method)\n\
@@ -155,15 +189,18 @@ impl Lang {
                  (selector_expression operand: (identifier) @ref)\n\
                  (type_identifier) @ref.type"
             }
-            Lang::JavaScript => {
+            Lang::JavaScript => concat!(
                 "(function_declaration name: (identifier) @def.function)\n\
+                 (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
                  (class_declaration name: (identifier) @def.class)\n\
                  (method_definition name: (property_identifier) @def.method)\n\
                  (call_expression function: (identifier) @ref)\n\
                  (member_expression object: (identifier) @ref)\n\
                  (new_expression constructor: (identifier) @ref)\n\
-                 (import_specifier name: (identifier) @import)"
-            }
+                 (import_specifier name: (identifier) @import)\n\
+                 (import_specifier name: (identifier) @ref)\n",
+                jsx_tags!()
+            ),
             Lang::Java => {
                 "(class_declaration name: (identifier) @def.class)\n\
                  (interface_declaration name: (identifier) @def.interface)\n\
@@ -207,7 +244,7 @@ impl Lang {
         match self {
             Lang::Rust => format!("fn {name}() {{}}"),
             Lang::Python => format!("def {name}():\n    pass"),
-            Lang::TypeScript | Lang::JavaScript => format!("function {name}() {{}}"),
+            Lang::TypeScript | Lang::Tsx | Lang::JavaScript => format!("function {name}() {{}}"),
             Lang::Go => format!("func {name}() {{}}"),
             Lang::Java | Lang::C | Lang::Cpp => format!("void {name}() {{}}"),
             Lang::Ruby => format!("def {name}\nend"),
@@ -220,7 +257,7 @@ impl Lang {
         match self {
             Lang::Rust => format!("struct {name} {{}}"),
             Lang::Python => format!("class {name}:\n    pass"),
-            Lang::TypeScript | Lang::JavaScript => format!("class {name} {{}}"),
+            Lang::TypeScript | Lang::Tsx | Lang::JavaScript => format!("class {name} {{}}"),
             Lang::Go => format!("type {name} struct {{}}"),
             Lang::Java => format!("class {name} {{}}"),
             Lang::C => format!("struct {name} {{}};"),
@@ -267,7 +304,7 @@ impl Lang {
             }
             // typescript: typed parameter and typed `const`/`let`, both annotated
             // via `(type_annotation (type_identifier))`.
-            Lang::TypeScript => {
+            Lang::TypeScript | Lang::Tsx => {
                 "(required_parameter pattern: (identifier) @name \
                     type: (type_annotation (type_identifier) @type))\n\
                  (variable_declarator name: (identifier) @name \
@@ -306,7 +343,7 @@ impl Lang {
             // typescript: free functions and class methods both carry a
             // `return_type: (type_annotation ...)`; only class-type returns
             // (type_identifier) matter for chaining, so predefined types are ignored.
-            Lang::TypeScript => {
+            Lang::TypeScript | Lang::Tsx => {
                 "(function_declaration name: (identifier) @fname \
                     return_type: (type_annotation (type_identifier) @ret))\n\
                  (method_definition name: (property_identifier) @fname \
@@ -340,7 +377,7 @@ impl Lang {
             Lang::Python => "(assignment left: (identifier) @name right: (_) @value)",
             // typescript/javascript: `const`/`let`/`var x = <expr>`. js has no
             // type annotations, so only constructor-typed values (`new C()`) flow.
-            Lang::TypeScript | Lang::JavaScript => {
+            Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
                 "(variable_declarator name: (identifier) @name value: (_) @value)"
             }
             // java: `Type x = <expr>` / `var x = <expr>` (both variable_declarator).
@@ -362,7 +399,7 @@ impl Lang {
         match self {
             Lang::Rust => tree_sitter_rust::HIGHLIGHTS_QUERY.to_string(),
             Lang::Python => tree_sitter_python::HIGHLIGHTS_QUERY.to_string(),
-            Lang::TypeScript => tree_sitter_typescript::HIGHLIGHTS_QUERY.to_string(),
+            Lang::TypeScript | Lang::Tsx => tree_sitter_typescript::HIGHLIGHTS_QUERY.to_string(),
             Lang::Go => tree_sitter_go::HIGHLIGHTS_QUERY.to_string(),
             Lang::JavaScript => tree_sitter_javascript::HIGHLIGHT_QUERY.to_string(),
             Lang::Java => tree_sitter_java::HIGHLIGHTS_QUERY.to_string(),
@@ -403,7 +440,7 @@ impl Lang {
                 let arrow = ret.map(|t| format!(" -> {t}")).unwrap_or_default();
                 format!("fn {name}({ps}){arrow} {{\n    {body}\n}}")
             }
-            Lang::TypeScript => {
+            Lang::TypeScript | Lang::Tsx => {
                 let ps = typed(params, ": ");
                 let anno = ret.map(|t| format!(": {t}")).unwrap_or_default();
                 format!("function {name}({ps}){anno} {{\n    {body}\n}}")

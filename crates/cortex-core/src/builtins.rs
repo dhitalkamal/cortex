@@ -215,7 +215,7 @@ pub fn is_builtin(lang: Lang, name: &str) -> bool {
             // conventional receiver name
             "self",
         ],
-        Lang::TypeScript | Lang::JavaScript => &[
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => &[
             "console",
             "Object",
             "Array",
