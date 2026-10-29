@@ -72,6 +72,22 @@ fn import_module(node: Node, rope: &Rope) -> Option<String> {
     None
 }
 
+/// go: true when `node` is the `name` of a `pkg.Name` qualified type.
+fn is_qualified_type_name(node: Node) -> bool {
+    node.parent().is_some_and(|p| {
+        p.kind() == "qualified_type"
+            && p.child_by_field_name("name")
+                .is_some_and(|n| n.id() == node.id())
+    })
+}
+
+/// go: the package name an unaliased import binds, the last path segment of
+/// the quoted path (`"net/http"` -> `http`).
+fn go_import_name(literal: &str) -> String {
+    let path = literal.trim_matches(|c| c == '"' || c == '`');
+    path.rsplit('/').next().unwrap_or(path).to_string()
+}
+
 /// The type a definition is a member of: the enclosing `impl` type (Rust) or
 /// class (Python/TypeScript/JavaScript). `None` for free functions.
 fn container_of(node: Node, rope: &Rope) -> Option<String> {
@@ -231,7 +247,7 @@ fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
 /// The scope of a Python local binding (`@def.binding`): the whole enclosing
 /// lambda, function or comprehension node. Parameters live outside a function's body block and
 /// a lambda has no block, so `enclosing_scope` would miss both.
-fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
+fn local_binding_scope(node: Node, lang: Lang) -> Option<(usize, usize)> {
     let mut current = node.parent();
     let mut root = node;
     while let Some(parent) = current {
@@ -239,19 +255,46 @@ fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
             parent.kind(),
             "lambda"
                 | "function_definition"
+                | "function_declaration"
+                | "method_declaration"
+                | "func_literal"
                 | "list_comprehension"
                 | "set_comprehension"
                 | "dictionary_comprehension"
                 | "generator_expression"
-        ) {
+        ) || (lang == Lang::Go && is_go_local_scope(parent.kind()))
+        {
             return Some((parent.start_byte(), parent.end_byte()));
         }
         root = parent;
         current = parent.parent();
     }
+    // go package level (var/const outside any function): no scope, so the name
+    // is visible to every file of the package
+    if lang == Lang::Go {
+        return None;
+    }
     // module level (a `with ... as name`): scope to the whole file, so the name
     // resolves anywhere in it but, being scoped, never leaks to importing files
     Some((root.start_byte(), root.end_byte()))
+}
+
+/// Go nodes that bound a local: a block, a statement whose init clause or
+/// alias declares names (if, for, switch), or a case clause body.
+fn is_go_local_scope(kind: &str) -> bool {
+    matches!(
+        kind,
+        "block"
+            | "if_statement"
+            | "for_statement"
+            | "expression_switch_statement"
+            | "type_switch_statement"
+            | "expression_case"
+            | "type_case"
+            | "default_case"
+            | "communication_case"
+            | "select_statement"
+    )
 }
 
 /// A local variable/parameter and its inferred type, visible within a byte
@@ -373,6 +416,11 @@ pub fn extract_range(
     while let Some(m) = it.next() {
         for cap in m.captures {
             let capture = names[cap.index as usize];
+            // go: the type after a package qualifier (`http.Client`) belongs to
+            // the package, not to this file's scope, so it is never a bare type
+            if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(cap.node) {
+                continue;
+            }
             let mut kind = SymbolKind::from_capture(capture);
             let role = if capture.starts_with("def") {
                 SymbolRole::Def
@@ -392,7 +440,7 @@ pub fn extract_range(
             }
             let range = cap.node.byte_range();
             let scope = if kind == SymbolKind::Binding {
-                local_binding_scope(cap.node)
+                local_binding_scope(cap.node, lang)
             } else if role == SymbolRole::Def {
                 enclosing_scope(cap.node)
             } else {
@@ -403,7 +451,14 @@ pub fn extract_range(
             } else {
                 None
             };
-            let name = rope.byte_slice(range.clone()).to_string();
+            let mut name = rope.byte_slice(range.clone()).to_string();
+            // go: an unaliased import binds the last segment of its path string
+            if lang == Lang::Go
+                && role == SymbolRole::Import
+                && cap.node.kind() != "package_identifier"
+            {
+                name = go_import_name(&name);
+            }
             // visibility and attributes are meaningful only for definitions.
             let exported = role != SymbolRole::Def || is_exported(cap.node, lang, &name);
             let attributed = role == SymbolRole::Def && is_attributed(cap.node, lang);
