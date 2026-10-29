@@ -13,6 +13,7 @@ pub mod inherit;
 pub mod inspect;
 pub mod intent;
 pub mod lang;
+pub mod louvain;
 pub mod module;
 pub mod parse;
 pub mod quickfix;
