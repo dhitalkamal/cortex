@@ -60,6 +60,34 @@ pub fn generate_project(files: usize, tag: &str) -> TempProject {
     TempProject { root }
 }
 
+// like generate_project, but appends to every file one private top-level fn that
+// nothing calls (unused def), one unused import, and one call to a name that is
+// defined nowhere (unresolved reference). names carry the file index.
+pub fn generate_project_with_problems(files: usize, tag: &str) -> TempProject {
+    let project = generate_project(files, tag);
+    for k in 0..files {
+        let path = project.root.join("src").join(format!("m{k}.rs"));
+        // import f1 from another generated module (k+2 mod files; needs files >= 2,
+        // std paths do not resolve in the engine) and never use it.
+        let next = (k + 2) % files;
+        let mut text = fs::read_to_string(&path).unwrap();
+        text.push_str(&format!(
+            "use crate::m{next}::f1 as Unused{k};\n\nfn orphan{k}(x: i32) -> i32 {{\n    x\n}}\n\npub fn broken{k}(x: i32) -> i32 {{\n    missing{k}(x)\n}}\n"
+        ));
+        fs::write(&path, text).unwrap();
+    }
+    project
+}
+
+// loads a problem-laden generated project through Agent::load_project.
+pub fn load_generated_with_problems(files: usize, tag: &str) -> (Agent, TempProject) {
+    let project = generate_project_with_problems(files, tag);
+    let mut agent = Agent::new();
+    let loaded = agent.load_project(project.root.to_str().unwrap());
+    assert_eq!(loaded, files, "every generated file should be indexed");
+    (agent, project)
+}
+
 // generates the project and loads it through Agent::load_project (which always
 // loads the whole program; there is no separate whole_program switch).
 pub fn load_generated(files: usize, tag: &str) -> (Agent, TempProject) {
