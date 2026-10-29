@@ -133,6 +133,9 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (var_spec name: (identifier) @def.binding)\n\
              (range_clause left: (expression_list (identifier) @def.binding))\n\
              (type_switch_statement alias: (expression_list (identifier) @def.binding))\n\
+             (import_spec !name path: (_) @import)\n\
+             (import_spec name: (package_identifier) @import)\n\
+             (qualified_type package: (package_identifier) @ref)\n\
              (type_identifier) @ref.type"
         }
         Lang::JavaScript => concat!(

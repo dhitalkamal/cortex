@@ -72,6 +72,22 @@ fn import_module(node: Node, rope: &Rope) -> Option<String> {
     None
 }
 
+/// go: true when `node` is the `name` of a `pkg.Name` qualified type.
+fn is_qualified_type_name(node: Node) -> bool {
+    node.parent().is_some_and(|p| {
+        p.kind() == "qualified_type"
+            && p.child_by_field_name("name")
+                .is_some_and(|n| n.id() == node.id())
+    })
+}
+
+/// go: the package name an unaliased import binds, the last path segment of
+/// the quoted path (`"net/http"` -> `http`).
+fn go_import_name(literal: &str) -> String {
+    let path = literal.trim_matches(|c| c == '"' || c == '`');
+    path.rsplit('/').next().unwrap_or(path).to_string()
+}
+
 /// The type a definition is a member of: the enclosing `impl` type (Rust) or
 /// class (Python/TypeScript/JavaScript). `None` for free functions.
 fn container_of(node: Node, rope: &Rope) -> Option<String> {
@@ -395,6 +411,11 @@ pub fn extract_range(
     while let Some(m) = it.next() {
         for cap in m.captures {
             let capture = names[cap.index as usize];
+            // go: the type after a package qualifier (`http.Client`) belongs to
+            // the package, not to this file's scope, so it is never a bare type
+            if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(cap.node) {
+                continue;
+            }
             let mut kind = SymbolKind::from_capture(capture);
             let role = if capture.starts_with("def") {
                 SymbolRole::Def
@@ -425,7 +446,14 @@ pub fn extract_range(
             } else {
                 None
             };
-            let name = rope.byte_slice(range.clone()).to_string();
+            let mut name = rope.byte_slice(range.clone()).to_string();
+            // go: an unaliased import binds the last segment of its path string
+            if lang == Lang::Go
+                && role == SymbolRole::Import
+                && cap.node.kind() != "package_identifier"
+            {
+                name = go_import_name(&name);
+            }
             // visibility and attributes are meaningful only for definitions.
             let exported = role != SymbolRole::Def || is_exported(cap.node, lang, &name);
             let attributed = role == SymbolRole::Def && is_attributed(cap.node, lang);

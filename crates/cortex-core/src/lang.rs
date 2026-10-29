@@ -101,7 +101,8 @@ impl Lang {
     /// name locally (python `import os`), so references to it resolve to the
     /// import itself rather than being reported unresolved.
     pub fn imports_bind_locally(&self) -> bool {
-        matches!(self, Lang::Python)
+        // go: `import "strings"` binds `strings` the same way
+        matches!(self, Lang::Python | Lang::Go)
     }
 
     /// Whether `name` is a well-known builtin/prelude symbol for this language.
