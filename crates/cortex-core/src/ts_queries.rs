@@ -37,7 +37,8 @@ macro_rules! jsx_tags {
 }
 
 /// typescript parameter and catch bindings (@def.binding, scoped to the whole
-/// function or catch clause by symbols::local_binding_scope). typescript wraps
+/// function or catch clause by symbols::local_binding_scope). generic type
+/// parameters bind here too, scoped to their declaration. typescript wraps
 /// every formal parameter in required_parameter or optional_parameter, whose
 /// pattern is an identifier or a destructuring/rest pattern (see ts_patterns). only
 /// valid for the typescript and tsx grammars.
@@ -46,7 +47,8 @@ macro_rules! ts_params {
         "(arrow_function parameter: (identifier) @def.binding)\n\
          (catch_clause parameter: (identifier) @def.binding)\n\
          (required_parameter pattern: (identifier) @def.binding)\n\
-         (optional_parameter pattern: (identifier) @def.binding)"
+         (optional_parameter pattern: (identifier) @def.binding)\n\
+         (type_parameter name: (type_identifier) @def.binding)"
     };
 }
 

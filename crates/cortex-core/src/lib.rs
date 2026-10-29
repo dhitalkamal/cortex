@@ -12,6 +12,7 @@ pub mod index;
 pub mod inherit;
 pub mod inspect;
 pub mod intent;
+mod ts_builtins;
 #[macro_use]
 mod ts_queries;
 pub mod lang;
