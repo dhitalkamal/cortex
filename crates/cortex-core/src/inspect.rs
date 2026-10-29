@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::graph::Graph;
+use crate::index::Index;
 use crate::lang::Lang;
 use crate::types::{Diagnostic, FileId, Severity, Symbol, SymbolKind, SymbolRole};
 
@@ -36,9 +37,13 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
         .map(|s| (s.file, s.name.as_str()))
         .collect();
 
+    // resolve every reference once; the checks below read the reverse maps
+    let index = Index::new(g);
+    let res = index.resolve_all();
+
     for s in g.symbols() {
         match s.role {
-            SymbolRole::Ref if g.resolve(s).is_empty() && !is_builtin(g, s) => {
+            SymbolRole::Ref if res.is_unresolved(s) && !is_builtin(g, s) => {
                 let what = if s.kind == SymbolKind::TypeRef {
                     "type"
                 } else {
@@ -51,7 +56,11 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 ));
             }
             // A scoped (nested/local) definition nobody uses.
-            SymbolRole::Def if s.scope.is_some() && g.usages(s).is_empty() => {
+            SymbolRole::Def
+                if s.scope.is_some()
+                    && s.kind != SymbolKind::Binding
+                    && res.usage_count(s) == 0 =>
+            {
                 out.push(diag(
                     s,
                     Severity::Warning,
@@ -70,7 +79,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !s.attributed
                     && !is_entry_point(&s.name)
                     && flaggable_toplevel(s.kind)
-                    && g.usages(s).is_empty() =>
+                    && res.usage_count(s) == 0 =>
             {
                 out.push(diag(
                     s,
@@ -85,7 +94,11 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     format!("import `{}` is shadowed by a local definition", s.name),
                 ));
             }
-            SymbolRole::Import if !g.import_is_used(s) && !is_builtin(g, s) => {
+            SymbolRole::Import
+                if !res.import_is_used(s)
+                    && !is_builtin(g, s)
+                    && !is_plain_module_import(g, &index, s) =>
+            {
                 out.push(diag(
                     s,
                     Severity::Warning,
@@ -95,6 +108,15 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             _ => {}
         }
     }
+}
+
+/// A python import that binds a name from outside the project: `import x` /
+/// `import x as y` (a module that may be imported for side effects) or
+/// `from m import x` where `m` is not a loaded file. Never reported as unused,
+/// since nothing in the project can show whether the name is needed.
+fn is_plain_module_import(g: &Graph, index: &Index, s: &Symbol) -> bool {
+    g.lang_of(s.file).is_some_and(|l| l.imports_bind_locally())
+        && (s.module.is_none() || !index.import_targets_project(s))
 }
 
 /// A conventional entry point or harness hook, never flagged unused even when

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use ropey::Rope;
 use tree_sitter::{Language, Parser, Query, Tree};
@@ -7,6 +7,7 @@ use tree_sitter_highlight::{HighlightConfiguration, Highlighter};
 
 use crate::graph::Graph;
 use crate::highlight::{self, HlSpan, HIGHLIGHT_NAMES};
+use crate::index::Index;
 use crate::intent::QuickFix;
 use crate::lang::Lang;
 use crate::parse::reparse;
@@ -156,8 +157,7 @@ impl Engine {
         self.graph.set_file_lang(id, lang);
         self.graph
             .set_file_module(id, crate::module::module_path(path));
-        self.graph
-            .set_file_dir(id, crate::module::dir_path(path));
+        self.graph.set_file_dir(id, crate::module::dir_path(path));
         self.files.insert(id, FileState { lang, rope, tree });
         id
     }
@@ -235,26 +235,19 @@ impl Engine {
 
     /// Files this file depends on: it references a definition living in them.
     pub fn dependencies_of(&self, file: FileId) -> Vec<FileId> {
-        self.dependency_edges(|r, d| (r.file == file && d.file != file).then_some(d.file))
+        Index::new(&self.graph).resolve_all().dependencies_of(file)
+    }
+
+    /// Dependencies of many files from a single resolution pass, in the order
+    /// of `files`. Each entry matches `dependencies_of` for that file.
+    pub fn dependencies_of_all(&self, files: &[FileId]) -> Vec<Vec<FileId>> {
+        let res = Index::new(&self.graph).resolve_all();
+        files.iter().map(|f| res.dependencies_of(*f)).collect()
     }
 
     /// Files that depend on this file: they reference a definition it owns.
     pub fn dependents_of(&self, file: FileId) -> Vec<FileId> {
-        self.dependency_edges(|r, d| (d.file == file && r.file != file).then_some(r.file))
-    }
-
-    fn dependency_edges(&self, pick: impl Fn(&Symbol, &Symbol) -> Option<FileId>) -> Vec<FileId> {
-        let mut files = HashSet::new();
-        for r in self.graph.references() {
-            for d in self.graph.resolve(&r) {
-                if let Some(f) = pick(&r, &d) {
-                    files.insert(f);
-                }
-            }
-        }
-        let mut out: Vec<FileId> = files.into_iter().collect();
-        out.sort_unstable();
-        out
+        Index::new(&self.graph).resolve_all().dependents_of(file)
     }
 
     fn related(&self, pick: impl Fn(&crate::inherit::Edge) -> Option<String>) -> Vec<Symbol> {

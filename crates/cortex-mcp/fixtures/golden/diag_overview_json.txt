@@ -1,0 +1,27 @@
+{
+  "files": [
+    {
+      "path": "<root>/src/bad.rs",
+      "symbols": [
+        {
+          "name": "broken",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "<root>/src/good.rs",
+      "symbols": [
+        {
+          "name": "fine",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": []
+    }
+  ],
+  "problem_count": 1
+}

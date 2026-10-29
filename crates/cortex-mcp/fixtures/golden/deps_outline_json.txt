@@ -1,0 +1,38 @@
+[
+  {
+    "name": "top_fn",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/top.rs",
+      "line": 3,
+      "column": 8,
+      "snippet": "pub fn top_fn() -> i32 {"
+    },
+    "usage_count": 0,
+    "public": true
+  },
+  {
+    "name": "base_fn",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/base.rs",
+      "line": 1,
+      "column": 8,
+      "snippet": "pub fn base_fn() -> i32 {"
+    },
+    "usage_count": 1,
+    "public": true
+  },
+  {
+    "name": "mid_fn",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/mid.rs",
+      "line": 3,
+      "column": 8,
+      "snippet": "pub fn mid_fn() -> i32 {"
+    },
+    "usage_count": 1,
+    "public": true
+  }
+]

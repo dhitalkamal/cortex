@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use cortex_core::index::Index;
 use cortex_core::{Engine, FileId, Intent, Severity, Symbol, SymbolRole};
 
 use crate::types::{
@@ -33,7 +34,7 @@ impl Agent {
     /// like find-usages and the dependency graph see the whole program.
     pub fn load_project(&mut self, root: &str) -> usize {
         let mut files = Vec::new();
-        collect_sources(std::path::Path::new(root), &mut files);
+        crate::walk::collect_sources(std::path::Path::new(root), &mut files);
         self.engine.load_files(files)
     }
 
@@ -59,11 +60,13 @@ impl Agent {
 
     /// Project outline: every definition and its usage count.
     pub fn outline(&self) -> Vec<DefInfo> {
-        self.engine
-            .graph()
+        // one index and one resolution pass for the whole outline, not one per def
+        let graph = self.engine.graph();
+        let resolution = Index::new(graph).resolve_all();
+        graph
             .definitions()
             .into_iter()
-            .map(|d| self.def_info(&d))
+            .map(|d| self.def_info_with(&d, resolution.usage_count(&d)))
             .collect()
     }
 
@@ -135,26 +138,25 @@ impl Agent {
 
     /// A compact architecture map: every file's definitions and dependencies.
     pub fn overview(&self) -> ProjectOverview {
-        let files = self
-            .engine
-            .open_files()
+        let open = self.engine.open_files();
+        // group definitions by file once (already ordered by file, position)
+        let mut by_file: std::collections::HashMap<FileId, Vec<SymbolSummary>> =
+            std::collections::HashMap::new();
+        for d in self.engine.graph().definitions() {
+            by_file.entry(d.file).or_default().push(SymbolSummary {
+                name: d.name,
+                kind: d.kind.label().into(),
+                public: d.exported,
+            });
+        }
+        // one resolution pass for every file's dependency edges
+        let deps = self.engine.dependencies_of_all(&open);
+        let files = open
             .into_iter()
-            .map(|f| {
-                let symbols = self
-                    .engine
-                    .graph()
-                    .definitions()
-                    .into_iter()
-                    .filter(|d| d.file == f)
-                    .map(|d| SymbolSummary {
-                        name: d.name,
-                        kind: d.kind.label().into(),
-                        public: d.exported,
-                    })
-                    .collect();
-                let depends_on = self
-                    .engine
-                    .dependencies_of(f)
+            .zip(deps)
+            .map(|(f, dep_ids)| {
+                let symbols = by_file.remove(&f).unwrap_or_default();
+                let depends_on = dep_ids
                     .into_iter()
                     .filter_map(|d| self.engine.path_of(d))
                     .collect();
@@ -214,8 +216,12 @@ impl Agent {
     }
 
     fn def_info(&self, d: &Symbol) -> DefInfo {
+        self.def_info_with(d, self.engine.graph().usages(d).len())
+    }
+
+    fn def_info_with(&self, d: &Symbol, usage_count: usize) -> DefInfo {
         DefInfo {
-            usage_count: self.engine.graph().usages(d).len(),
+            usage_count,
             location: self.location(d),
             kind: d.kind.label().into(),
             name: d.name.clone(),
@@ -426,31 +432,5 @@ impl Agent {
 impl Default for Agent {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// Recursively collect indexable source files under `dir` as (path, text),
-/// skipping ignored and dot directories. Unreadable entries are silently
-/// skipped - a project should load as much as it can, not fail on one bad file.
-fn collect_sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if path.is_dir() {
-            if !name.starts_with('.') && !cortex_core::workspace::IGNORED_DIRS.contains(&name.as_ref())
-            {
-                collect_sources(&path, out);
-            }
-        } else if let Some(p) = path.to_str() {
-            if cortex_core::workspace::should_index(p) {
-                if let Ok(text) = std::fs::read_to_string(&path) {
-                    out.push((p.to_string(), text));
-                }
-            }
-        }
     }
 }

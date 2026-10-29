@@ -2,16 +2,22 @@ use std::collections::HashMap;
 
 use cortex_agent::Agent;
 use cortex_core::FileId;
-use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::compact::{render_context, render_defs, render_dependencies, render_locations};
+use crate::format::{pretty, Format};
 use crate::schema::tool_schemas;
+use crate::scope;
 
 /// A minimal MCP server over JSON-RPC. Holds the engine (via `Agent`) and a
 /// path→file map so tools can address files by path.
 pub struct Server {
     agent: Agent,
     files: HashMap<String, FileId>,
+    /// root given to load_project, used to relativize output paths
+    root: Option<String>,
+    /// where load_project writes the manifest; None resolves per project root
+    cache_dir: Option<std::path::PathBuf>,
 }
 
 impl Server {
@@ -19,6 +25,32 @@ impl Server {
         Self {
             agent: Agent::new(),
             files: HashMap::new(),
+            root: None,
+            cache_dir: crate::cache::default_cache_dir(),
+        }
+    }
+
+    /// Inject the manifest cache dir, used verbatim. Only tests call it
+    /// today, so the bin build sees it as dead code.
+    #[allow(dead_code)]
+    pub fn with_cache_dir(mut self, dir: std::path::PathBuf) -> Self {
+        self.cache_dir = Some(dir);
+        self
+    }
+
+    // best effort: a manifest failure is noted on stderr, never fails load_project.
+    // manifest.json is also the record of what CODEMAP.md reflects, so once a
+    // CODEMAP.md exists it is left alone here: overwriting it with the current
+    // state would make a stale CODEMAP.md look fresh. Only codemap rewrites it.
+    fn write_manifest(&self, root: &str) {
+        let root = std::path::Path::new(root);
+        let dir = crate::cache::resolve(self.cache_dir.as_ref(), root);
+        if dir.join("CODEMAP.md").exists() {
+            return;
+        }
+        let result = cortex_agent::manifest::Manifest::build(root).and_then(|m| m.write(&dir));
+        if let Err(e) = result {
+            eprintln!("cortex-mcp: manifest not written: {e}");
         }
     }
 
@@ -69,12 +101,25 @@ impl Server {
             "load_project" => {
                 let root = str_arg(args, "root")?;
                 let n = self.agent.load_project(&root);
+                self.root = Some(root.clone());
+                self.write_manifest(&root);
                 Ok(format!("loaded {n} files from {root}"))
             }
-            "outline" => Ok(pretty(&self.agent.outline())),
-            "overview" => Ok(pretty(&self.agent.overview())),
-            "dependencies" => Ok(pretty(&self.agent.dependencies(self.file(args)?))),
-            "diagnostics" => Ok(pretty(&self.agent.diagnostics())),
+            "codemap" => crate::cache::codemap_tool(
+                &mut self.agent,
+                self.root.as_deref(),
+                self.cache_dir.as_ref(),
+            ),
+            "outline" => scope::outline(args, self.root.as_deref(), self.agent.outline()),
+            "overview" => scope::overview(args, self.root.as_deref(), self.agent.overview()),
+            "dependencies" => {
+                let fmt = Format::parse(args)?;
+                let v = self.agent.dependencies(self.file(args)?);
+                Ok(fmt.render(&v, || render_dependencies(self.root.as_deref(), &v)))
+            }
+            "diagnostics" => {
+                scope::diagnostics(args, self.root.as_deref(), self.agent.diagnostics())
+            }
             "quick_fixes" => {
                 let f = self.file(args)?;
                 let name = str_arg(args, "symbol")?;
@@ -86,30 +131,40 @@ impl Server {
                 Ok(pretty(&self.agent.apply_quick_fix(f, &name)))
             }
             "context" => {
+                let fmt = Format::parse(args)?;
                 let (f, b) = self.at(args)?;
-                self.agent
+                let c = self
+                    .agent
                     .context(f, b)
-                    .map(|c| pretty(&c))
-                    .ok_or_else(|| "symbol not found".to_string())
+                    .ok_or_else(|| "symbol not found".to_string())?;
+                Ok(fmt.render(&c, || render_context(self.root.as_deref(), &c)))
             }
             "find_usages" => {
+                let fmt = Format::parse(args)?;
                 let (f, b) = self.at(args)?;
-                Ok(pretty(&self.agent.find_usages(f, b)))
+                let v = self.agent.find_usages(f, b);
+                Ok(fmt.render(&v, || render_locations(self.root.as_deref(), &v)))
             }
             "callers" => {
+                let fmt = Format::parse(args)?;
                 let f = self.file(args)?;
-                Ok(pretty(&self.agent.callers(f, &str_arg(args, "symbol")?)))
+                let v = self.agent.callers(f, &str_arg(args, "symbol")?);
+                Ok(fmt.render(&v, || render_defs(self.root.as_deref(), &v)))
             }
             "callees" => {
+                let fmt = Format::parse(args)?;
                 let f = self.file(args)?;
-                Ok(pretty(&self.agent.callees(f, &str_arg(args, "symbol")?)))
+                let v = self.agent.callees(f, &str_arg(args, "symbol")?);
+                Ok(fmt.render(&v, || render_defs(self.root.as_deref(), &v)))
             }
             "methods" => Ok(pretty(&self.agent.methods(&str_arg(args, "name")?))),
             "subtypes" => Ok(pretty(&self.agent.subtypes(&str_arg(args, "name")?))),
             "supertypes" => Ok(pretty(&self.agent.supertypes(&str_arg(args, "name")?))),
             "goto_definition" => {
+                let fmt = Format::parse(args)?;
                 let (f, b) = self.at(args)?;
-                Ok(pretty(&self.agent.goto_definition(f, b)))
+                let v = self.agent.goto_definition(f, b);
+                Ok(fmt.render(&v, || render_locations(self.root.as_deref(), &v)))
             }
             "rename" => {
                 let (f, b) = self.at(args)?;
@@ -202,19 +257,13 @@ fn validate_range(src: &str, start: usize, end: usize) -> Result<(), String> {
 /// broken code silently.
 fn validate_identifier(name: &str) -> Result<(), String> {
     let mut chars = name.chars();
-    let starts_ok = chars
-        .next()
-        .is_some_and(|c| c.is_alphabetic() || c == '_');
+    let starts_ok = chars.next().is_some_and(|c| c.is_alphabetic() || c == '_');
     let rest_ok = chars.all(|c| c.is_alphanumeric() || c == '_');
     if starts_ok && rest_ok {
         Ok(())
     } else {
         Err(format!("invalid identifier: {name:?}"))
     }
-}
-
-fn pretty<T: Serialize>(value: &T) -> String {
-    serde_json::to_string_pretty(value).unwrap_or_default()
 }
 
 fn result(id: Option<Value>, res: Value) -> Value {
@@ -273,7 +322,11 @@ mod tests {
     #[test]
     fn rename_rejects_name_with_whitespace() {
         let mut server = Server::new();
-        open(&mut server, "e.rs", "fn helper() {}\nfn main() { helper(); }\n");
+        open(
+            &mut server,
+            "e.rs",
+            "fn helper() {}\nfn main() { helper(); }\n",
+        );
 
         let err = server
             .dispatch(
@@ -287,7 +340,11 @@ mod tests {
     #[test]
     fn rename_rejects_empty_name() {
         let mut server = Server::new();
-        open(&mut server, "e.rs", "fn helper() {}\nfn main() { helper(); }\n");
+        open(
+            &mut server,
+            "e.rs",
+            "fn helper() {}\nfn main() { helper(); }\n",
+        );
 
         let err = server
             .dispatch(
@@ -312,3 +369,71 @@ mod tests {
         assert!(ok.is_ok(), "{ok:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "server_tests.rs"]
+mod compact_tests;
+
+#[cfg(test)]
+#[path = "server_tests_views.rs"]
+mod view_tests;
+
+#[cfg(test)]
+#[path = "server_tests_map.rs"]
+mod map_tests;
+
+#[cfg(test)]
+#[path = "server_tests_card.rs"]
+mod card_tests;
+
+#[cfg(test)]
+#[path = "server_tests_format.rs"]
+mod format_tests;
+
+#[cfg(test)]
+#[path = "server_tests_guard.rs"]
+mod guard_tests;
+
+#[cfg(test)]
+#[path = "server_tests_deps.rs"]
+mod deps_tests;
+
+#[cfg(test)]
+#[path = "server_tests_golden.rs"]
+mod golden_tests;
+
+#[cfg(test)]
+#[path = "server_tests_manifest.rs"]
+mod manifest_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap.rs"]
+mod codemap_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap_fresh.rs"]
+mod codemap_fresh_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap_det.rs"]
+mod codemap_det_tests;
+
+#[cfg(test)]
+#[path = "server_tests_manifest_corrupt.rs"]
+mod manifest_corrupt_tests;
+
+#[cfg(test)]
+#[path = "server_tests_langguard.rs"]
+mod langguard_tests;
+
+#[cfg(test)]
+#[path = "server_tests_scope.rs"]
+mod scope_tests;
+
+#[cfg(test)]
+#[path = "server_tests_scope_guard.rs"]
+mod scope_guard_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap_session.rs"]
+mod codemap_session_tests;

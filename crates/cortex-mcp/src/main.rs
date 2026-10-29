@@ -4,12 +4,28 @@
 
 use std::io::{self, BufRead, Write};
 
+mod cache;
+mod cli;
+mod compact;
+mod format;
 mod schema;
+mod scope;
 mod server;
 
 use server::Server;
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("codemap") {
+        match cli::run_codemap(&args[1..]) {
+            Ok(path) => println!("{path}"),
+            Err(msg) => {
+                eprintln!("cortex-mcp: {msg}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let stdin = io::stdin();
     let mut stdout = io::stdout();
     let mut server = Server::new();

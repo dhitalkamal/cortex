@@ -1,0 +1,3 @@
+src/bad.rs: function broken
+src/good.rs: function fine
+problems: 1

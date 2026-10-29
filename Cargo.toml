@@ -3,7 +3,6 @@ resolver = "2"
 members = [
     "crates/cortex-core",
     "crates/cortex-spike",
-    "crates/cortex-ui",
     "crates/cortex-agent",
     "crates/cortex-mcp",
 ]
