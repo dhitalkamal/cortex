@@ -34,6 +34,21 @@ fn with_format(mut schema: Value) -> Value {
     schema
 }
 
+/// Add the optional `path` prefix filter and `limit` line cap properties.
+/// Never listed in `required`.
+fn with_scope(mut schema: Value) -> Value {
+    schema["properties"]["path"] = json!({
+        "type": "string",
+        "description": "only paths starting with this prefix (root-relative, or absolute under the root); empty means no filter"
+    });
+    schema["properties"]["limit"] = json!({
+        "type": "integer",
+        "minimum": 1,
+        "description": "max lines in compact output, default 200; json ignores it"
+    });
+    schema
+}
+
 /// The agent-callable tools. Each maps to one `Agent` method.
 pub fn tool_schemas() -> Vec<Value> {
     vec![
@@ -50,6 +65,11 @@ pub fn tool_schemas() -> Vec<Value> {
             }),
         ),
         tool(
+            "codemap",
+            "Write CODEMAP.md to the cache dir: per directory module the file count, top 3 most-used definitions, and module dependencies. Returns the path and a summary line.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool(
             "load_project",
             "Load an entire project from a directory: index every source file so find-usages, resolution, dependencies, and the overview see the whole program. Skips build/vendor/vcs dirs.",
             json!({
@@ -61,12 +81,12 @@ pub fn tool_schemas() -> Vec<Value> {
         tool(
             "outline",
             "List every definition across open files with its usage count. Output is compact by default: one line per definition (format=\"json\" for full JSON).",
-            with_format(json!({ "type": "object", "properties": {} })),
+            with_scope(with_format(json!({ "type": "object", "properties": {} }))),
         ),
         tool(
             "overview",
             "A compact architecture map: every file's definitions, dependencies, and the project's problem count. Output is compact by default: one line per file (format=\"json\" for full JSON).",
-            with_format(json!({ "type": "object", "properties": {} })),
+            with_scope(with_format(json!({ "type": "object", "properties": {} }))),
         ),
         tool(
             "context",
@@ -133,7 +153,7 @@ pub fn tool_schemas() -> Vec<Value> {
         tool(
             "diagnostics",
             "On-the-fly analysis: all unresolved-reference problems across open files. Output is compact by default: one line per problem (format=\"json\" for full JSON).",
-            with_format(json!({ "type": "object", "properties": {} })),
+            with_scope(with_format(json!({ "type": "object", "properties": {} }))),
         ),
         tool(
             "quick_fixes",

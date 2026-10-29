@@ -4,12 +4,10 @@ use cortex_agent::Agent;
 use cortex_core::FileId;
 use serde_json::{json, Value};
 
-use crate::compact::{
-    render_context, render_defs, render_dependencies, render_diagnostics, render_locations,
-    render_outline, render_overview,
-};
+use crate::compact::{render_context, render_defs, render_dependencies, render_locations};
 use crate::format::{pretty, Format};
 use crate::schema::tool_schemas;
+use crate::scope;
 
 /// A minimal MCP server over JSON-RPC. Holds the engine (via `Agent`) and a
 /// path→file map so tools can address files by path.
@@ -18,6 +16,8 @@ pub struct Server {
     files: HashMap<String, FileId>,
     /// root given to load_project, used to relativize output paths
     root: Option<String>,
+    /// where load_project writes the manifest; None resolves per project root
+    cache_dir: Option<std::path::PathBuf>,
 }
 
 impl Server {
@@ -26,6 +26,25 @@ impl Server {
             agent: Agent::new(),
             files: HashMap::new(),
             root: None,
+            cache_dir: crate::cache::default_cache_dir(),
+        }
+    }
+
+    /// Inject the manifest cache dir, used verbatim. Only tests call it
+    /// today, so the bin build sees it as dead code.
+    #[allow(dead_code)]
+    pub fn with_cache_dir(mut self, dir: std::path::PathBuf) -> Self {
+        self.cache_dir = Some(dir);
+        self
+    }
+
+    // best effort: a manifest failure is noted on stderr, never fails load_project
+    fn write_manifest(&self, root: &str) {
+        let root = std::path::Path::new(root);
+        let dir = crate::cache::resolve(self.cache_dir.as_ref(), root);
+        let result = cortex_agent::manifest::Manifest::build(root).and_then(|m| m.write(&dir));
+        if let Err(e) = result {
+            eprintln!("cortex-mcp: manifest not written: {e}");
         }
     }
 
@@ -77,27 +96,23 @@ impl Server {
                 let root = str_arg(args, "root")?;
                 let n = self.agent.load_project(&root);
                 self.root = Some(root.clone());
+                self.write_manifest(&root);
                 Ok(format!("loaded {n} files from {root}"))
             }
-            "outline" => {
-                let fmt = Format::parse(args)?;
-                let v = self.agent.outline();
-                Ok(fmt.render(&v, || render_outline(self.root.as_deref(), &v)))
-            }
-            "overview" => {
-                let fmt = Format::parse(args)?;
-                let v = self.agent.overview();
-                Ok(fmt.render(&v, || render_overview(self.root.as_deref(), &v)))
-            }
+            "codemap" => crate::cache::codemap_tool(
+                &mut self.agent,
+                self.root.as_deref(),
+                self.cache_dir.as_ref(),
+            ),
+            "outline" => scope::outline(args, self.root.as_deref(), self.agent.outline()),
+            "overview" => scope::overview(args, self.root.as_deref(), self.agent.overview()),
             "dependencies" => {
                 let fmt = Format::parse(args)?;
                 let v = self.agent.dependencies(self.file(args)?);
                 Ok(fmt.render(&v, || render_dependencies(self.root.as_deref(), &v)))
             }
             "diagnostics" => {
-                let fmt = Format::parse(args)?;
-                let v = self.agent.diagnostics();
-                Ok(fmt.render(&v, || render_diagnostics(self.root.as_deref(), &v)))
+                scope::diagnostics(args, self.root.as_deref(), self.agent.diagnostics())
             }
             "quick_fixes" => {
                 let f = self.file(args)?;
@@ -380,3 +395,35 @@ mod deps_tests;
 #[cfg(test)]
 #[path = "server_tests_golden.rs"]
 mod golden_tests;
+
+#[cfg(test)]
+#[path = "server_tests_manifest.rs"]
+mod manifest_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap.rs"]
+mod codemap_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap_fresh.rs"]
+mod codemap_fresh_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap_det.rs"]
+mod codemap_det_tests;
+
+#[cfg(test)]
+#[path = "server_tests_manifest_corrupt.rs"]
+mod manifest_corrupt_tests;
+
+#[cfg(test)]
+#[path = "server_tests_langguard.rs"]
+mod langguard_tests;
+
+#[cfg(test)]
+#[path = "server_tests_scope.rs"]
+mod scope_tests;
+
+#[cfg(test)]
+#[path = "server_tests_scope_guard.rs"]
+mod scope_guard_tests;
