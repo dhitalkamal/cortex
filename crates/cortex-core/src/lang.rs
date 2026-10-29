@@ -13,8 +13,12 @@ macro_rules! ts_tags {
                  (member_expression object: (identifier) @ref)\n\
                  (new_expression constructor: (identifier) @ref)\n\
                  (type_identifier) @ref.type\n\
-                 (import_specifier name: (identifier) @import)\n\
-                 (import_specifier name: (identifier) @ref)\n\
+                 (import_specifier name: (identifier) @import !alias)\n\
+                 (import_specifier name: (identifier) @ref !alias)\n\
+                 (import_specifier alias: (identifier) @import)\n\
+                 (import_specifier alias: (identifier) @ref)\n\
+                 (namespace_import (identifier) @import)\n\
+                 (namespace_import (identifier) @ref)\n\
                  (import_clause (identifier) @import)\n\
                  (import_clause (identifier) @ref)"
     };
@@ -277,7 +281,7 @@ impl Lang {
     /// name locally (python `import os`), so references to it resolve to the
     /// import itself rather than being reported unresolved.
     pub fn imports_bind_locally(&self) -> bool {
-        matches!(self, Lang::Python)
+        matches!(self, Lang::Python | Lang::TypeScript | Lang::Tsx)
     }
 
     /// Whether `name` is a well-known builtin/prelude symbol for this language.

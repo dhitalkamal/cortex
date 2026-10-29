@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use crate::lang::Lang;
+use crate::tsconfig::PathAliases;
 use crate::types::{Diagnostic, FileId, Symbol, SymbolKind, SymbolRole};
 
 /// The semantic graph. Symbols are stored per file so an edit replaces exactly
@@ -16,6 +17,8 @@ pub struct Graph {
     /// True once a whole project has been loaded (not just hand-opened files).
     /// Top-level unused-detection is only sound in this closed-world mode.
     whole_program: bool,
+    /// ts path aliases from tsconfig.json files
+    ts_aliases: PathAliases,
 }
 
 impl Graph {
@@ -67,6 +70,16 @@ impl Graph {
     /// makes top-level unused-detection sound.
     pub fn set_whole_program(&mut self, yes: bool) {
         self.whole_program = yes;
+    }
+
+    /// Register a tsconfig.json (its directory and text) so `@/` style path
+    /// aliases resolve to project files.
+    pub fn add_tsconfig(&mut self, dir: &str, text: &str) {
+        self.ts_aliases.add_tsconfig(dir, text);
+    }
+
+    pub(crate) fn ts_aliases(&self) -> &PathAliases {
+        &self.ts_aliases
     }
 
     pub(crate) fn is_whole_program(&self) -> bool {

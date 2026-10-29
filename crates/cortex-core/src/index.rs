@@ -133,14 +133,10 @@ impl<'g> Index<'g> {
         {
             return imports.to_vec();
         }
-        let current = g.module_of(reference.file);
-        let current_dir = g.dir_of(reference.file);
         let target_files: HashSet<FileId> = imports
             .iter()
             .filter_map(|imp| imp.module.as_deref())
-            .filter_map(|prefix| {
-                lang.and_then(|l| crate::module::resolve_import(current, current_dir, prefix, l))
-            })
+            .filter_map(|prefix| self.target_module(reference.file, prefix))
             .filter_map(|t| self.modules.get(t.as_slice()))
             .flatten()
             .copied()
@@ -165,24 +161,26 @@ impl<'g> Index<'g> {
         found
     }
 
+    /// The module path an import prefix in `file` points at: a tsconfig path
+    /// alias first (ts/tsx), then the language's own import grammar.
+    fn target_module(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
+        let g = self.graph;
+        let lang = g.lang_of(file)?;
+        if matches!(lang, Lang::TypeScript | Lang::Tsx) {
+            if let Some(t) = g.ts_aliases().resolve(prefix) {
+                return Some(t);
+            }
+        }
+        crate::module::resolve_import(g.module_of(file), g.dir_of(file), prefix, lang)
+    }
+
     /// Whether a qualified import names a module that is one of the loaded
     /// files.
     pub fn import_targets_project(&self, import: &Symbol) -> bool {
-        let g = self.graph;
-        let lang = g.lang_of(import.file);
         import
             .module
             .as_deref()
-            .and_then(|prefix| {
-                lang.and_then(|l| {
-                    crate::module::resolve_import(
-                        g.module_of(import.file),
-                        g.dir_of(import.file),
-                        prefix,
-                        l,
-                    )
-                })
-            })
+            .and_then(|prefix| self.target_module(import.file, prefix))
             .is_some_and(|t| self.modules.contains_key(t.as_slice()))
     }
 
