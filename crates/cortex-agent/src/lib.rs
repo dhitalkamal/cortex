@@ -2,6 +2,7 @@
 //! human window renders, exposed as agent-callable tools. See VISION.md.
 
 pub mod agent;
+pub mod manifest;
 pub mod types;
 mod walk;
 

@@ -18,6 +18,18 @@ pub struct Server {
     files: HashMap<String, FileId>,
     /// root given to load_project, used to relativize output paths
     root: Option<String>,
+    /// where load_project writes the manifest; None resolves per project root
+    cache_dir: Option<std::path::PathBuf>,
+}
+
+// under cfg(test) every Server gets a per-process tempdir so tests never
+// touch the real cache; otherwise None defers to env/home resolution
+fn default_cache_dir() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        Some(std::env::temp_dir().join(format!("cortex-mcp-cache-{}", std::process::id())))
+    } else {
+        None
+    }
 }
 
 impl Server {
@@ -26,6 +38,32 @@ impl Server {
             agent: Agent::new(),
             files: HashMap::new(),
             root: None,
+            cache_dir: default_cache_dir(),
+        }
+    }
+
+    /// Inject the manifest cache dir, used verbatim. Only tests call it
+    /// today, so the bin build sees it as dead code.
+    #[allow(dead_code)]
+    pub fn with_cache_dir(mut self, dir: std::path::PathBuf) -> Self {
+        self.cache_dir = Some(dir);
+        self
+    }
+
+    // best effort: a manifest failure is noted on stderr, never fails load_project
+    fn write_manifest(&self, root: &str) {
+        let root = std::path::Path::new(root);
+        let dir = match &self.cache_dir {
+            Some(d) => d.clone(),
+            None => {
+                let env = std::env::var("CORTEX_CACHE_DIR").ok();
+                let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+                cortex_agent::manifest::cache_dir_for(root, env.as_deref(), home.as_deref())
+            }
+        };
+        let result = cortex_agent::manifest::Manifest::build(root).and_then(|m| m.write(&dir));
+        if let Err(e) = result {
+            eprintln!("cortex-mcp: manifest not written: {e}");
         }
     }
 
@@ -77,6 +115,7 @@ impl Server {
                 let root = str_arg(args, "root")?;
                 let n = self.agent.load_project(&root);
                 self.root = Some(root.clone());
+                self.write_manifest(&root);
                 Ok(format!("loaded {n} files from {root}"))
             }
             "outline" => {
@@ -380,3 +419,7 @@ mod deps_tests;
 #[cfg(test)]
 #[path = "server_tests_golden.rs"]
 mod golden_tests;
+
+#[cfg(test)]
+#[path = "server_tests_manifest.rs"]
+mod manifest_tests;
