@@ -182,11 +182,16 @@ impl Lang {
             // paired element is counted once.
             Lang::Tsx => concat!(ts_tags!(), "\n", jsx_tags!()),
             Lang::Go => {
+                // params, receivers and named results are @def.binding, scoped to
+                // their function or literal (see symbols::local_binding_scope)
                 "(function_declaration name: (identifier) @def.function)\n\
                  (method_declaration name: (field_identifier) @def.method)\n\
                  (type_spec name: (type_identifier) @def.struct)\n\
                  (call_expression function: (identifier) @ref)\n\
                  (selector_expression operand: (identifier) @ref)\n\
+                 (return_statement (expression_list (identifier) @ref))\n\
+                 (parameter_declaration name: (identifier) @def.binding)\n\
+                 (variadic_parameter_declaration name: (identifier) @def.binding)\n\
                  (type_identifier) @ref.type"
             }
             Lang::JavaScript => concat!(

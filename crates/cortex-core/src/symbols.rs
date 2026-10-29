@@ -239,6 +239,9 @@ fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
             parent.kind(),
             "lambda"
                 | "function_definition"
+                | "function_declaration"
+                | "method_declaration"
+                | "func_literal"
                 | "list_comprehension"
                 | "set_comprehension"
                 | "dictionary_comprehension"
