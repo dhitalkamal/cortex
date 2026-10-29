@@ -76,6 +76,9 @@ impl Agent {
     }
 }
 
+// most dependencies listed per module before the "(N more)" suffix
+const MAX_DEPS: usize = 5;
+
 // one module as four lines, showing at most `top_defs` definitions
 pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
     let mut defs = m.defs.clone();
@@ -94,7 +97,13 @@ pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
     let deps = if m.deps.is_empty() {
         "none".to_string()
     } else {
-        m.deps.iter().cloned().collect::<Vec<_>>().join(", ")
+        let shown: Vec<&str> = m.deps.iter().take(MAX_DEPS).map(String::as_str).collect();
+        let mut line = shown.join(", ");
+        // name the dropped remainder so the cap is not silent
+        if m.deps.len() > MAX_DEPS {
+            line.push_str(&format!(" ({} more)", m.deps.len() - MAX_DEPS));
+        }
+        line
     };
     format!(
         "module {name}\nfiles: {}\ntop defs: {top}\ndepends on: {deps}\n",
