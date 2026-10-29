@@ -423,3 +423,7 @@ mod langguard_tests;
 #[cfg(test)]
 #[path = "server_tests_scope.rs"]
 mod scope_tests;
+
+#[cfg(test)]
+#[path = "server_tests_scope_guard.rs"]
+mod scope_guard_tests;

@@ -20,12 +20,12 @@ fn put(root: &std::path::Path, rel: &str, text: &str) {
 }
 
 // one def and one unresolved call per file, so every tool emits one line per file
-fn body(name: &str) -> String {
+pub(super) fn body(name: &str) -> String {
     format!("fn def_{name}() {{ missing_{name}(); }}\n")
 }
 
 // returns (server, root string); the cache dir is injected, never the home cache
-fn load(tag: &str, files: &[(String, String)]) -> (Server, String) {
+pub(super) fn load(tag: &str, files: &[(String, String)]) -> (Server, String) {
     let root = scratch(&format!("{tag}-root"));
     for (rel, text) in files {
         put(&root, rel, text);
@@ -61,7 +61,7 @@ fn big(tag: &str) -> (Server, String) {
     load(tag, &files)
 }
 
-fn run(server: &mut Server, tool: &str, args: Value) -> Result<String, String> {
+pub(super) fn run(server: &mut Server, tool: &str, args: Value) -> Result<String, String> {
     server.dispatch(tool, &args)
 }
 
