@@ -5,6 +5,7 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
 
 use crate::lang::Lang;
+use crate::ts_refs::{dedupe_refs, is_declaration_name};
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 /// Feeds node text to Tree-sitter's query engine directly from the rope, so a
@@ -83,7 +84,7 @@ fn container_of(node: Node, rope: &Rope) -> Option<String> {
                 let text = rope.byte_slice(ty.byte_range()).to_string();
                 return Some(text.rsplit("::").next().unwrap_or(&text).to_string());
             }
-            "class_definition" | "class_declaration" => {
+            "class_definition" | "class_declaration" | "abstract_class_declaration" => {
                 let name = parent.child_by_field_name("name")?;
                 return Some(rope.byte_slice(name.byte_range()).to_string());
             }
@@ -275,6 +276,8 @@ fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
                 | "abstract_class_declaration"
                 | "interface_declaration"
                 | "type_alias_declaration"
+                | "mapped_type"
+                | "conditional_type"
                 | "function_signature"
                 | "method_signature"
                 | "list_comprehension"
@@ -411,6 +414,14 @@ pub fn extract_range(
     while let Some(m) = it.next() {
         for cap in m.captures {
             let capture = names[cap.index as usize];
+            // typescript captures every identifier as a ref; skip the ones
+            // that are declaration names
+            if capture.starts_with("ref")
+                && matches!(lang, Lang::TypeScript | Lang::Tsx)
+                && is_declaration_name(cap.node, rope)
+            {
+                continue;
+            }
             let mut kind = SymbolKind::from_capture(capture);
             let role = if capture.starts_with("def") {
                 SymbolRole::Def
@@ -469,6 +480,9 @@ pub fn extract_range(
         .map(|s| (s.start_byte, s.end_byte))
         .collect();
     out.retain(|s| s.role == SymbolRole::Def || !def_ranges.contains(&(s.start_byte, s.end_byte)));
+    if matches!(lang, Lang::TypeScript | Lang::Tsx) {
+        dedupe_refs(&mut out);
+    }
     // a declarator can be both a function/component def and a local binding;
     // keep the richer def so exports and kinds stay intact
     let named_defs: HashSet<(usize, usize)> = out

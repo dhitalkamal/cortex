@@ -154,7 +154,7 @@ export function App(p: A, q: B) { return <div />; }\n";
 #[test]
 fn name_that_is_not_imported_is_still_unresolved_in_tsx() {
     let src = "import { Button } from '@/components/ui/button';\n\
-export function App() { return <Card />; }\n";
+export function App() { return <Card><Button /></Card>; }\n";
     let got = messages_of(&[("App.tsx", src)]);
     assert_eq!(got.len(), 1, "only Card is unresolved: {got:?}");
     assert!(got[0].contains("Card"), "{got:?}");

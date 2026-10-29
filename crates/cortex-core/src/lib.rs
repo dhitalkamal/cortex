@@ -20,6 +20,7 @@ pub mod module;
 pub mod parse;
 pub mod quickfix;
 pub mod symbols;
+mod ts_refs;
 pub mod tsconfig;
 pub mod types;
 pub mod workspace;

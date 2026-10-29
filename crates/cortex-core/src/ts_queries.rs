@@ -2,23 +2,24 @@
 macro_rules! ts_tags {
     () => {
         "(function_declaration name: (identifier) @def.function)\n\
+                 (generator_function_declaration name: (identifier) @def.function)\n\
+                 (function_signature name: (identifier) @def.function)\n\
                  (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
                  (class_declaration name: (type_identifier) @def.class)\n\
                  (interface_declaration name: (type_identifier) @def.interface)\n\
                  (type_alias_declaration name: (type_identifier) @def.type)\n\
+                 (enum_declaration name: (identifier) @def.enum)\n\
+                 (abstract_class_declaration name: (type_identifier) @def.class)\n\
+                 (internal_module name: (identifier) @def.class)\n\
+                 (internal_module name: (nested_identifier . (identifier) @def.class))\n\
                  (method_definition name: (property_identifier) @def.method)\n\
-                 (call_expression function: (identifier) @ref)\n\
-                 (member_expression object: (identifier) @ref)\n\
-                 (new_expression constructor: (identifier) @ref)\n\
                  (type_identifier) @ref.type\n\
                  (import_specifier name: (identifier) @import !alias)\n\
-                 (import_specifier name: (identifier) @ref !alias)\n\
                  (import_specifier alias: (identifier) @import)\n\
-                 (import_specifier alias: (identifier) @ref)\n\
                  (namespace_import (identifier) @import)\n\
-                 (namespace_import (identifier) @ref)\n\
                  (import_clause (identifier) @import)\n\
-                 (import_clause (identifier) @ref)"
+                 (identifier) @ref\n\
+                 (shorthand_property_identifier) @ref"
     };
 }
 
@@ -32,6 +33,7 @@ macro_rules! jsx_tags {
          ((jsx_opening_element name: (identifier) @ref) (#match? @ref \"^[A-Z]\"))\n\
          (jsx_self_closing_element name: (member_expression object: (identifier) @ref))\n\
          (jsx_opening_element name: (member_expression object: (identifier) @ref))\n\
+         (jsx_expression (identifier) @ref)\n\
          ((variable_declarator name: (identifier) @def.function) (#match? @def.function \"^[A-Z]\"))"
     };
 }
@@ -48,7 +50,13 @@ macro_rules! ts_params {
          (catch_clause parameter: (identifier) @def.binding)\n\
          (required_parameter pattern: (identifier) @def.binding)\n\
          (optional_parameter pattern: (identifier) @def.binding)\n\
-         (type_parameter name: (type_identifier) @def.binding)"
+         (function_expression name: (identifier) @def.binding)\n\
+         (class name: (type_identifier) @def.binding)\n\
+         (type_parameter name: (type_identifier) @def.binding)\n\
+         (mapped_type_clause name: (type_identifier) @def.binding)\n\
+         (infer_type (type_identifier) @def.binding)\n\
+         (import_alias . (identifier) @def.binding)\n\
+         (import_require_clause . (identifier) @def.binding)"
     };
 }
 

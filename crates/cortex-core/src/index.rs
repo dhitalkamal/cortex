@@ -199,6 +199,12 @@ impl<'g> Index<'g> {
                 res.unresolved.insert(r as *const Symbol);
                 continue;
             }
+            // ts/js capture an import's name as both an import and a ref at the
+            // same node; that ref is the declaration itself, not a use
+            let at_import_site = self
+                .imports
+                .get(&(r.file, r.name.as_str()))
+                .is_some_and(|v| v.iter().any(|i| i.start_byte == r.start_byte));
             let mut seen: HashSet<(FileId, usize)> = HashSet::new();
             for d in resolved {
                 if seen.insert((d.file, d.start_byte)) {
@@ -209,17 +215,19 @@ impl<'g> Index<'g> {
                 }
                 if d.file != r.file {
                     // a cross-file hit marks every import of the name used
-                    for imp in self
-                        .imports
-                        .get(&(r.file, r.name.as_str()))
-                        .into_iter()
-                        .flatten()
-                    {
-                        res.used_imports.insert((imp.file, imp.start_byte));
+                    if !at_import_site {
+                        for imp in self
+                            .imports
+                            .get(&(r.file, r.name.as_str()))
+                            .into_iter()
+                            .flatten()
+                        {
+                            res.used_imports.insert((imp.file, imp.start_byte));
+                        }
                     }
                     res.depends_on.entry(r.file).or_default().insert(d.file);
                     res.depended_by.entry(d.file).or_default().insert(r.file);
-                } else if d.role == SymbolRole::Import {
+                } else if d.role == SymbolRole::Import && !at_import_site {
                     res.used_imports.insert((d.file, d.start_byte));
                 }
             }
