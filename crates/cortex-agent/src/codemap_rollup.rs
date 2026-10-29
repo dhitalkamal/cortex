@@ -1,7 +1,7 @@
 //! Fits a module map into MAX_CHARS by rolling the least important deepest
 //! modules up into their parent directory, never dropping a top-level area.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::codemap::{render_module, Module, MAX_CHARS, TOP_DEFS};
 
@@ -51,6 +51,25 @@ fn render_areas(mods: &BTreeMap<String, Module>) -> String {
     out
 }
 
+// parent dir -> names of its direct child dirs
+type Children = BTreeMap<String, BTreeSet<String>>;
+
+// every ancestor path of every module counts, so dirs with no files of their
+// own still appear; names are the last path segment only
+fn child_names(mods: &BTreeMap<String, Module>) -> Children {
+    let mut kids = Children::new();
+    for name in mods.keys() {
+        let mut path = name.as_str();
+        while let Some(i) = path.rfind('/') {
+            kids.entry(path[..i].to_string())
+                .or_default()
+                .insert(path[i + 1..].to_string());
+            path = &path[..i];
+        }
+    }
+    kids
+}
+
 fn fits(s: &str) -> bool {
     s.chars().count() <= MAX_CHARS
 }
@@ -88,13 +107,17 @@ fn rollup_candidate(mods: &BTreeMap<String, Module>) -> Option<String> {
 
 // merge `name` into its parent: sum files, merge defs and deps, drop deps that
 // point inside the rolled subtree, and repoint other modules' deps at the parent
-fn roll_up(mods: &mut BTreeMap<String, Module>, name: &str) {
+fn roll_up(mods: &mut BTreeMap<String, Module>, kids: &Children, name: &str) {
     let Some(child) = mods.remove(name) else {
         return;
     };
     let parent_name = name[..name.rfind('/').unwrap_or(0)].to_string();
     let parent = mods.entry(parent_name.clone()).or_default();
     parent.files += child.files;
+    parent.contains = kids
+        .get(&parent_name)
+        .map(|s| s.iter().cloned().collect())
+        .unwrap_or_default();
     parent.defs.extend(child.defs);
     parent.deps.extend(child.deps);
     for (n, m) in mods.iter_mut() {
@@ -110,6 +133,7 @@ fn roll_up(mods: &mut BTreeMap<String, Module>, name: &str) {
 
 /// Render `mods` within MAX_CHARS. Output is unchanged when everything fits.
 pub(crate) fn fit(mut mods: BTreeMap<String, Module>) -> String {
+    let kids = child_names(&mods);
     let full = render_all(&mods, TOP_DEFS);
     if fits(&full) {
         return full;
@@ -129,7 +153,7 @@ pub(crate) fn fit(mut mods: BTreeMap<String, Module>) -> String {
             .cloned()
             .collect();
         for n in &group {
-            roll_up(&mut mods, n);
+            roll_up(&mut mods, &kids, n);
         }
         let out = render_all(&mods, TOP_DEFS);
         if fits(&out) {

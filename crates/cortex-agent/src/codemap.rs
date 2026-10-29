@@ -16,6 +16,8 @@ pub(crate) struct Module {
     pub(crate) files: usize,
     pub(crate) defs: Vec<(String, usize)>,
     pub(crate) deps: BTreeSet<String>,
+    // direct child dir names, set only when child modules were rolled in
+    pub(crate) contains: Vec<String>,
 }
 
 // path relative to root with `/` separators, None when outside the root
@@ -79,7 +81,7 @@ impl Agent {
 // most dependencies listed per module before the "(N more)" suffix
 const MAX_DEPS: usize = 5;
 
-// one module as four lines, showing at most `top_defs` definitions
+// one module as four lines (five when rolled into), showing at most `top_defs` definitions
 pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
     let mut defs = m.defs.clone();
     // most used first, name breaks ties so output is deterministic
@@ -105,8 +107,13 @@ pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
         }
         line
     };
+    let contains = if m.contains.is_empty() {
+        String::new()
+    } else {
+        format!("contains: {}\n", m.contains.join(", "))
+    };
     format!(
-        "module {name}\nfiles: {}\ntop defs: {top}\ndepends on: {deps}\n",
+        "module {name}\nfiles: {}\ntop defs: {top}\ndepends on: {deps}\n{contains}",
         m.files
     )
 }
