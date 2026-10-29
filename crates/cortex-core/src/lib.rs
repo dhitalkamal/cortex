@@ -8,6 +8,7 @@ pub mod graph;
 pub mod hierarchy;
 pub mod highlight;
 pub mod incremental;
+pub mod index;
 pub mod inherit;
 pub mod inspect;
 pub mod intent;

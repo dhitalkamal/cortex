@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::lang::Lang;
 use crate::types::{Diagnostic, FileId, Symbol, SymbolKind, SymbolRole};
@@ -49,7 +49,7 @@ impl Graph {
         self.modules.insert(file, module);
     }
 
-    fn module_of(&self, file: FileId) -> &[String] {
+    pub(crate) fn module_of(&self, file: FileId) -> &[String] {
         self.modules.get(&file).map(Vec::as_slice).unwrap_or(&[])
     }
 
@@ -59,7 +59,7 @@ impl Graph {
         self.dirs.insert(file, dir);
     }
 
-    fn dir_of(&self, file: FileId) -> &[String] {
+    pub(crate) fn dir_of(&self, file: FileId) -> &[String] {
         self.dirs.get(&file).map(Vec::as_slice).unwrap_or(&[])
     }
 
@@ -71,6 +71,10 @@ impl Graph {
 
     pub(crate) fn is_whole_program(&self) -> bool {
         self.whole_program
+    }
+
+    pub(crate) fn modules(&self) -> impl Iterator<Item = (&FileId, &Vec<String>)> {
+        self.modules.iter()
     }
 
     pub(crate) fn symbols(&self) -> impl Iterator<Item = &Symbol> {
@@ -102,92 +106,11 @@ impl Graph {
     /// definition wins (lexical shadowing); otherwise a module-level definition,
     /// preferring one in the reference's own file. Never crosses languages.
     pub fn resolve(&self, reference: &Symbol) -> Vec<Symbol> {
-        let lang = self.lang_of(reference.file);
-        let candidates: Vec<&Symbol> = self
-            .symbols()
-            .filter(|s| {
-                s.role == SymbolRole::Def
-                    && s.name == reference.name
-                    && same_family(self.lang_of(s.file), lang)
-            })
-            .collect();
-
-        // A scoped definition in the same file whose range covers the reference
-        // shadows everything outer; the innermost (smallest) one wins.
-        let innermost = candidates
-            .iter()
-            .copied()
-            .filter(|d| d.file == reference.file)
-            .filter_map(|d| d.scope.map(|(lo, hi)| (d, lo, hi)))
-            .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
-            .min_by_key(|(_, lo, hi)| hi - lo);
-        if let Some((def, _, _)) = innermost {
-            return vec![def.clone()];
-        }
-
-        // A module-level definition in the reference's own file wins next.
-        let local: Vec<&Symbol> = candidates
-            .iter()
-            .copied()
-            .filter(|d| d.scope.is_none() && d.file == reference.file)
-            .collect();
-        if !local.is_empty() {
-            return local.into_iter().cloned().collect();
-        }
-
-        // Cross-file only if the referencing file imports the name. A qualified
-        // import is resolved through the module tree: its prefix names a target
-        // module, and a file whose module path matches wins. When no open file
-        // matches the target (e.g. `crate::x` with no crate-root file present),
-        // resolution falls back to any same-language file — the permissive
-        // behavior that holds for a flat, structure-less set of files.
-        let imports: Vec<&Symbol> = self
-            .files
-            .get(&reference.file)
-            .map(|syms| {
-                syms.iter()
-                    .filter(|s| s.role == SymbolRole::Import && s.name == reference.name)
-                    .collect()
-            })
-            .unwrap_or_default();
-        if imports.is_empty() {
-            return vec![];
-        }
-        let current = self.module_of(reference.file);
-        let current_dir = self.dir_of(reference.file);
-        let targets: Vec<Vec<String>> = imports
-            .iter()
-            .filter_map(|imp| imp.module.as_deref())
-            .filter_map(|prefix| {
-                lang.and_then(|l| crate::module::resolve_import(current, current_dir, prefix, l))
-            })
-            .collect();
-        // a target file matches by module path. cross-language files may share a
-        // path, but they are never among `candidates` (which is language-filtered)
-        // and file ids are unique, so they only ever act as a harmless allowlist
-        // entry; resolution itself never crosses languages.
-        let target_files: HashSet<FileId> = self
-            .modules
-            .iter()
-            .filter(|(_, mp)| targets.iter().any(|t| t == *mp))
-            .map(|(f, _)| *f)
-            .collect();
-        let precise = !target_files.is_empty();
-        let found: Vec<Symbol> = candidates
+        crate::index::Index::new(self)
+            .resolve(reference)
             .into_iter()
-            .filter(|d| {
-                d.scope.is_none()
-                    && d.file != reference.file
-                    && (!precise || target_files.contains(&d.file))
-            })
             .cloned()
-            .collect();
-        // an import of an external module still binds its name: with no project
-        // definition behind it, the reference resolves to the import itself.
-        if found.is_empty() && lang.is_some_and(|l| l.imports_bind_locally()) {
-            return imports.into_iter().cloned().collect();
-        }
-        found
+            .collect()
     }
 
     /// The methods defined on a type (by container name), ordered by position.
@@ -209,33 +132,16 @@ impl Graph {
             .collect()
     }
 
-    /// Whether a qualified import names a module that is one of the loaded
-    /// files. False for an external module (stdlib, installed package), whose
-    /// names cannot be checked for use.
-    pub fn import_targets_project(&self, import: &Symbol) -> bool {
-        let lang = self.lang_of(import.file);
-        let target = import.module.as_deref().and_then(|prefix| {
-            lang.and_then(|l| {
-                crate::module::resolve_import(
-                    self.module_of(import.file),
-                    self.dir_of(import.file),
-                    prefix,
-                    l,
-                )
-            })
-        });
-        target.is_some_and(|t| self.modules.values().any(|mp| *mp == t))
-    }
-
     /// An import is used if some reference in its file resolves cross-file
     /// through it, or to the import itself (an external module that binds
     /// locally).
     pub fn import_is_used(&self, import: &Symbol) -> bool {
+        let index = crate::index::Index::new(self);
         self.symbols().any(|r| {
             r.role == SymbolRole::Ref
                 && r.file == import.file
                 && r.name == import.name
-                && self.resolve(r).iter().any(|d| {
+                && index.resolve(r).iter().any(|d| {
                     d.file != import.file
                         || (d.role == SymbolRole::Import && d.start_byte == import.start_byte)
                 })
@@ -245,10 +151,12 @@ impl Graph {
     /// The references that resolve to a given definition — scope-aware
     /// find-usages.
     pub fn usages(&self, def: &Symbol) -> Vec<Symbol> {
+        let index = crate::index::Index::new(self);
         self.symbols()
             .filter(|r| r.role == SymbolRole::Ref && r.name == def.name)
             .filter(|r| {
-                self.resolve(r)
+                index
+                    .resolve(r)
                     .iter()
                     .any(|d| d.file == def.file && d.start_byte == def.start_byte)
             })
@@ -270,15 +178,5 @@ impl Graph {
     /// duplicate definitions, and shadowed imports. See `inspect`.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         crate::inspect::diagnostics(self)
-    }
-}
-
-// two files resolve against each other when both languages are known and in
-// the same family (see Lang::same_family).
-fn same_family(a: Option<Lang>, b: Option<Lang>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => a.same_family(b),
-        (None, None) => true,
-        _ => false,
     }
 }

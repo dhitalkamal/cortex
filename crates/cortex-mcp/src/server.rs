@@ -376,3 +376,7 @@ mod guard_tests;
 #[cfg(test)]
 #[path = "server_tests_deps.rs"]
 mod deps_tests;
+
+#[cfg(test)]
+#[path = "server_tests_golden.rs"]
+mod golden_tests;

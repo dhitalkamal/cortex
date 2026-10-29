@@ -1,0 +1,47 @@
+{
+  "files": [
+    {
+      "path": "<root>/src/a.rs",
+      "symbols": [
+        {
+          "name": "run_a",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": [
+        "<root>/src/util.rs"
+      ]
+    },
+    {
+      "path": "<root>/src/util.rs",
+      "symbols": [
+        {
+          "name": "helper",
+          "kind": "function",
+          "public": true
+        },
+        {
+          "name": "lonely",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "<root>/src/b.rs",
+      "symbols": [
+        {
+          "name": "run_b",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": [
+        "<root>/src/util.rs"
+      ]
+    }
+  ],
+  "problem_count": 0
+}

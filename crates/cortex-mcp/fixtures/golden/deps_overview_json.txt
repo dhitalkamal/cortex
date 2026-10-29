@@ -1,0 +1,42 @@
+{
+  "files": [
+    {
+      "path": "<root>/src/top.rs",
+      "symbols": [
+        {
+          "name": "top_fn",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": [
+        "<root>/src/mid.rs"
+      ]
+    },
+    {
+      "path": "<root>/src/base.rs",
+      "symbols": [
+        {
+          "name": "base_fn",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": []
+    },
+    {
+      "path": "<root>/src/mid.rs",
+      "symbols": [
+        {
+          "name": "mid_fn",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": [
+        "<root>/src/base.rs"
+      ]
+    }
+  ],
+  "problem_count": 0
+}
