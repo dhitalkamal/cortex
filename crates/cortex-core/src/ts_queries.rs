@@ -39,20 +39,36 @@ macro_rules! jsx_tags {
 /// typescript parameter and catch bindings (@def.binding, scoped to the whole
 /// function or catch clause by symbols::local_binding_scope). typescript wraps
 /// every formal parameter in required_parameter or optional_parameter, whose
-/// pattern is an identifier, a destructuring pattern or a rest pattern. only
+/// pattern is an identifier or a destructuring/rest pattern (see ts_patterns). only
 /// valid for the typescript and tsx grammars.
 macro_rules! ts_params {
     () => {
         "(arrow_function parameter: (identifier) @def.binding)\n\
          (catch_clause parameter: (identifier) @def.binding)\n\
          (required_parameter pattern: (identifier) @def.binding)\n\
-         (optional_parameter pattern: (identifier) @def.binding)\n\
-         (required_parameter pattern: (rest_pattern (identifier) @def.binding))\n\
-         (required_parameter pattern: (array_pattern (identifier) @def.binding))\n\
-         (required_parameter pattern: (object_pattern (shorthand_property_identifier_pattern) @def.binding))\n\
-         (required_parameter pattern: (object_pattern (object_assignment_pattern left: (shorthand_property_identifier_pattern) @def.binding)))\n\
-         (required_parameter pattern: (object_pattern (pair_pattern value: (identifier) @def.binding)))\n\
-         (required_parameter pattern: (object_pattern (pair_pattern value: (assignment_pattern left: (identifier) @def.binding))))\n\
-         (required_parameter pattern: (object_pattern (rest_pattern (identifier) @def.binding)))"
+         (optional_parameter pattern: (identifier) @def.binding)"
+    };
+}
+
+/// typescript destructuring pattern bindings. patterns can nest to any depth
+/// and tree-sitter queries match descendants, so these node-level forms cover
+/// parameters, declarations and for-in/of heads alike without naming the
+/// parent. scope comes from symbols::local_binding_scope.
+macro_rules! ts_patterns {
+    () => {
+        "(shorthand_property_identifier_pattern) @def.binding\n\
+         (pair_pattern value: (identifier) @def.binding)\n\
+         (assignment_pattern left: (identifier) @def.binding)\n\
+         (array_pattern (identifier) @def.binding)\n\
+         (rest_pattern (identifier) @def.binding)"
+    };
+}
+
+/// typescript local variable bindings: const/let/var declarators and for-in/of
+/// loop variables (destructured ones come from ts_patterns).
+macro_rules! ts_locals {
+    () => {
+        "(variable_declarator name: (identifier) @def.binding)\n\
+         (for_in_statement left: (identifier) @def.binding)"
     };
 }

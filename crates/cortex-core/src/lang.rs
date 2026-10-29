@@ -148,11 +148,21 @@ impl Lang {
                  (assignment left: (list_pattern (identifier) @def.binding))\n\
                  (assignment left: (list_pattern (list_splat_pattern (identifier) @def.binding)))"
             }
-            Lang::TypeScript => concat!(ts_tags!(), "\n", ts_params!()),
+            Lang::TypeScript => concat!(ts_tags!(), "\n", ts_params!(), "\n", ts_patterns!(), "\n", ts_locals!()),
             // the tsx grammar adds jsx nodes: opening and self-closing tags
             // are usages of the component; closing tags are skipped so a
             // paired element is counted once.
-            Lang::Tsx => concat!(ts_tags!(), "\n", ts_params!(), "\n", jsx_tags!()),
+            Lang::Tsx => concat!(
+                ts_tags!(),
+                "\n",
+                ts_params!(),
+                "\n",
+                ts_patterns!(),
+                "\n",
+                ts_locals!(),
+                "\n",
+                jsx_tags!()
+            ),
             Lang::Go => {
                 "(function_declaration name: (identifier) @def.function)\n\
                  (method_declaration name: (field_identifier) @def.method)\n\

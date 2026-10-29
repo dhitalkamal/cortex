@@ -228,13 +228,40 @@ fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
     None
 }
 
-/// The scope of a Python local binding (`@def.binding`): the whole enclosing
-/// lambda, function or comprehension node. Parameters live outside a function's body block and
+/// The scope of a local binding (`@def.binding`): the whole enclosing lambda,
+/// function or comprehension node (python and typescript), narrowed to the
+/// block or loop for typescript const/let. Parameters live outside a function's body block and
 /// a lambda has no block, so `enclosing_scope` would miss both.
 fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
     let mut current = node.parent();
     let mut root = node;
+    // set once the walk passes a `var` declaration, which is function scoped
+    let mut function_scoped = false;
     while let Some(parent) = current {
+        // typescript lexical scopes: const/let live in their block, a loop
+        // variable in its loop. `var` skips both and runs on to the function.
+        match parent.kind() {
+            "variable_declaration" => function_scoped = true,
+            "statement_block" if !function_scoped => {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            // python also has for_statement but its loop target outlives the
+            // loop; only the c-style typescript form has an initializer
+            "for_statement"
+                if !function_scoped && parent.child_by_field_name("initializer").is_some() =>
+            {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            "for_in_statement" => {
+                let is_var = parent
+                    .child_by_field_name("kind")
+                    .is_some_and(|k| k.kind() == "var");
+                if !is_var && !function_scoped {
+                    return Some((parent.start_byte(), parent.end_byte()));
+                }
+            }
+            _ => {}
+        }
         if matches!(
             parent.kind(),
             "lambda"
@@ -436,5 +463,15 @@ pub fn extract_range(
         .map(|s| (s.start_byte, s.end_byte))
         .collect();
     out.retain(|s| s.role == SymbolRole::Def || !def_ranges.contains(&(s.start_byte, s.end_byte)));
+    // a declarator can be both a function/component def and a local binding;
+    // keep the richer def so exports and kinds stay intact
+    let named_defs: HashSet<(usize, usize)> = out
+        .iter()
+        .filter(|s| s.role == SymbolRole::Def && s.kind != SymbolKind::Binding)
+        .map(|s| (s.start_byte, s.end_byte))
+        .collect();
+    out.retain(|s| {
+        s.kind != SymbolKind::Binding || !named_defs.contains(&(s.start_byte, s.end_byte))
+    });
     out
 }
