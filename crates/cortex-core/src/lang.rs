@@ -20,11 +20,17 @@ macro_rules! ts_tags {
     };
 }
 
-/// jsx element usages; only valid for grammars that have jsx nodes (tsx, js).
+/// jsx element usages; lowercase tags are html intrinsics and skipped, member
+/// tags reference their root object, and capitalized const declarators count
+/// as component definitions. only valid for grammars that have jsx nodes
+/// (tsx, js).
 macro_rules! jsx_tags {
     () => {
-        "(jsx_self_closing_element name: (identifier) @ref)\n\
-         (jsx_opening_element name: (identifier) @ref)"
+        "((jsx_self_closing_element name: (identifier) @ref) (#match? @ref \"^[A-Z]\"))\n\
+         ((jsx_opening_element name: (identifier) @ref) (#match? @ref \"^[A-Z]\"))\n\
+         (jsx_self_closing_element name: (member_expression object: (identifier) @ref))\n\
+         (jsx_opening_element name: (member_expression object: (identifier) @ref))\n\
+         ((variable_declarator name: (identifier) @def.function) (#match? @def.function \"^[A-Z]\"))"
     };
 }
 
