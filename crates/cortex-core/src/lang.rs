@@ -1,43 +1,5 @@
 use tree_sitter::Language;
 
-/// shared typescript tags query, a macro so it can be used inside concat!.
-macro_rules! ts_tags {
-    () => {
-        "(function_declaration name: (identifier) @def.function)\n\
-                 (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
-                 (class_declaration name: (type_identifier) @def.class)\n\
-                 (interface_declaration name: (type_identifier) @def.interface)\n\
-                 (type_alias_declaration name: (type_identifier) @def.type)\n\
-                 (method_definition name: (property_identifier) @def.method)\n\
-                 (call_expression function: (identifier) @ref)\n\
-                 (member_expression object: (identifier) @ref)\n\
-                 (new_expression constructor: (identifier) @ref)\n\
-                 (type_identifier) @ref.type\n\
-                 (import_specifier name: (identifier) @import !alias)\n\
-                 (import_specifier name: (identifier) @ref !alias)\n\
-                 (import_specifier alias: (identifier) @import)\n\
-                 (import_specifier alias: (identifier) @ref)\n\
-                 (namespace_import (identifier) @import)\n\
-                 (namespace_import (identifier) @ref)\n\
-                 (import_clause (identifier) @import)\n\
-                 (import_clause (identifier) @ref)"
-    };
-}
-
-/// jsx element usages; lowercase tags are html intrinsics and skipped, member
-/// tags reference their root object, and capitalized const declarators count
-/// as component definitions. only valid for grammars that have jsx nodes
-/// (tsx, js).
-macro_rules! jsx_tags {
-    () => {
-        "((jsx_self_closing_element name: (identifier) @ref) (#match? @ref \"^[A-Z]\"))\n\
-         ((jsx_opening_element name: (identifier) @ref) (#match? @ref \"^[A-Z]\"))\n\
-         (jsx_self_closing_element name: (member_expression object: (identifier) @ref))\n\
-         (jsx_opening_element name: (member_expression object: (identifier) @ref))\n\
-         ((variable_declarator name: (identifier) @def.function) (#match? @def.function \"^[A-Z]\"))"
-    };
-}
-
 /// The language registry. A language is *activated* (its grammar + tags query
 /// built) only when a file of that type is first opened — the lazy-activation
 /// model. Adding a language is one variant plus its tags query.
@@ -186,11 +148,11 @@ impl Lang {
                  (assignment left: (list_pattern (identifier) @def.binding))\n\
                  (assignment left: (list_pattern (list_splat_pattern (identifier) @def.binding)))"
             }
-            Lang::TypeScript => ts_tags!(),
+            Lang::TypeScript => concat!(ts_tags!(), "\n", ts_params!()),
             // the tsx grammar adds jsx nodes: opening and self-closing tags
             // are usages of the component; closing tags are skipped so a
             // paired element is counted once.
-            Lang::Tsx => concat!(ts_tags!(), "\n", jsx_tags!()),
+            Lang::Tsx => concat!(ts_tags!(), "\n", ts_params!(), "\n", jsx_tags!()),
             Lang::Go => {
                 "(function_declaration name: (identifier) @def.function)\n\
                  (method_declaration name: (field_identifier) @def.method)\n\
