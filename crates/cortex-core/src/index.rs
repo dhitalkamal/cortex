@@ -122,6 +122,17 @@ impl<'g> Index<'g> {
         if imports.is_empty() {
             return vec![];
         }
+        // a bare npm package import never has a project definition behind it.
+        let js_like = matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
+        if js_like
+            && imports.iter().all(|imp| {
+                imp.module
+                    .as_deref()
+                    .is_some_and(crate::module::is_bare_package_specifier)
+            })
+        {
+            return imports.to_vec();
+        }
         let current = g.module_of(reference.file);
         let current_dir = g.dir_of(reference.file);
         let target_files: HashSet<FileId> = imports
