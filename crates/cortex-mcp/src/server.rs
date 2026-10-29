@@ -38,10 +38,16 @@ impl Server {
         self
     }
 
-    // best effort: a manifest failure is noted on stderr, never fails load_project
+    // best effort: a manifest failure is noted on stderr, never fails load_project.
+    // manifest.json is also the record of what CODEMAP.md reflects, so once a
+    // CODEMAP.md exists it is left alone here: overwriting it with the current
+    // state would make a stale CODEMAP.md look fresh. Only codemap rewrites it.
     fn write_manifest(&self, root: &str) {
         let root = std::path::Path::new(root);
         let dir = crate::cache::resolve(self.cache_dir.as_ref(), root);
+        if dir.join("CODEMAP.md").exists() {
+            return;
+        }
         let result = cortex_agent::manifest::Manifest::build(root).and_then(|m| m.write(&dir));
         if let Err(e) = result {
             eprintln!("cortex-mcp: manifest not written: {e}");
@@ -427,3 +433,7 @@ mod scope_tests;
 #[cfg(test)]
 #[path = "server_tests_scope_guard.rs"]
 mod scope_guard_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap_session.rs"]
+mod codemap_session_tests;

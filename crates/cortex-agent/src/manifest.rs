@@ -35,12 +35,10 @@ fn fnv1a_hex(bytes: &[u8]) -> String {
     format!("{h:016x}")
 }
 
-/// Cache dir for a root: env override verbatim, else home/.cache/cortex/<name>-<hash>.
+/// Cache dir for a root: <base>/<name>-<hash>, where base is the env override
+/// (a base dir shared by many projects) or home/.cache/cortex.
 /// The hash covers the canonical root path so equal basenames do not collide.
 pub fn cache_dir_for(root: &Path, env_override: Option<&str>, home: Option<&Path>) -> PathBuf {
-    if let Some(dir) = env_override {
-        return PathBuf::from(dir);
-    }
     let canon = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let name: String = canon
         .file_name()
@@ -61,10 +59,14 @@ pub fn cache_dir_for(root: &Path, env_override: Option<&str>, home: Option<&Path
         name
     };
     let hash = fnv1a_hex(canon.to_string_lossy().as_bytes());
-    home.map(|h| h.join(".cache"))
-        .unwrap_or_else(|| PathBuf::from(".cache"))
-        .join("cortex")
-        .join(format!("{name}-{hash}"))
+    let base = match env_override {
+        Some(dir) => PathBuf::from(dir),
+        None => home
+            .map(|h| h.join(".cache"))
+            .unwrap_or_else(|| PathBuf::from(".cache"))
+            .join("cortex"),
+    };
+    base.join(format!("{name}-{hash}"))
 }
 
 impl Manifest {

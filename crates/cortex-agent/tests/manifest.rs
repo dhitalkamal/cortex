@@ -17,15 +17,37 @@ fn put(root: &Path, rel: &str, text: &str) {
     std::fs::write(p, text).unwrap();
 }
 
+// the name-hash leaf of the home-based dir, the shape the env base must reuse too
+fn home_leaf(root: &Path) -> std::ffi::OsString {
+    let d = cache_dir_for(root, None, Some(Path::new("/home/u")));
+    d.file_name().unwrap().to_os_string()
+}
+
 #[test]
-fn env_override_is_used_verbatim() {
+fn env_override_is_a_base_with_name_hash_subdir() {
     let root = scratch("env-root");
     let dir = cache_dir_for(
         &root,
         Some("/tmp/cortex-explicit"),
         Some(Path::new("/home/u")),
     );
-    assert_eq!(dir, PathBuf::from("/tmp/cortex-explicit"));
+    assert_eq!(
+        dir,
+        PathBuf::from("/tmp/cortex-explicit").join(home_leaf(&root))
+    );
+}
+
+#[test]
+fn two_roots_sharing_one_env_base_get_different_dirs() {
+    let a = scratch("envshare-a").join("app");
+    let b = scratch("envshare-b").join("app");
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&b).unwrap();
+    let da = cache_dir_for(&a, Some("/tmp/shared"), None);
+    let db = cache_dir_for(&b, Some("/tmp/shared"), None);
+    assert_ne!(da, db);
+    assert_eq!(da.parent().unwrap(), Path::new("/tmp/shared"));
+    assert_eq!(db.parent().unwrap(), Path::new("/tmp/shared"));
 }
 
 #[test]

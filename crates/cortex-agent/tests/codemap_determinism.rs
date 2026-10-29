@@ -113,7 +113,7 @@ depends on: none\n\
 module app\n\
 files: 3\n\
 top defs: run (0), second (0), third (0)\n\
-depends on: core, data, lib, lib/sub, lib/sub/more, net, util, zz\n\
+depends on: core, data, lib, lib/sub, lib/sub/more (3 more)\n\
 module core\n\
 files: 2\n\
 top defs: k1 (1), k2 (1), k3 (1)\n\

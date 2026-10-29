@@ -59,6 +59,12 @@ pub fn resolve_import(
     }
 }
 
+/// Whether a JS/TS import specifier names an npm package (`react`,
+/// `@scope/pkg`) rather than a relative path or a path alias (`@/`, `~/`, `#`).
+pub fn is_bare_package_specifier(spec: &str) -> bool {
+    !spec.is_empty() && !spec.starts_with(['.', '/', '~', '#']) && !spec.starts_with("@/")
+}
+
 /// Python: `from foo.bar import x` is absolute (`["foo","bar"]`); a leading-dot
 /// import is relative to the file's package (`current_dir`), one dot for the
 /// package itself and each further dot climbing a parent. `None` above the root.
@@ -133,6 +139,15 @@ pub fn resolve_prefix(current: &[String], prefix: &str) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bare_package_specifiers() {
+        use super::is_bare_package_specifier as b;
+        assert!(b("react") && b("@testing-library/react") && b("some-pkg"));
+        for s in ["", ".", "./x", "../x", "/x", "@/x", "~/x", "#x"] {
+            assert!(!b(s), "{s}");
+        }
+    }
+
     use super::*;
 
     fn mp(p: &str) -> Vec<String> {

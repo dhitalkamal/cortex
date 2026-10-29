@@ -8,14 +8,14 @@ use crate::agent::Agent;
 /// Hard cap on the map text, in chars.
 pub const MAX_CHARS: usize = 8000;
 
-const TOP_DEFS: usize = 3;
+pub(crate) const TOP_DEFS: usize = 3;
 
 // one directory module, collected before rendering
 #[derive(Default)]
-struct Module {
-    files: usize,
-    defs: Vec<(String, usize)>,
-    deps: BTreeSet<String>,
+pub(crate) struct Module {
+    pub(crate) files: usize,
+    pub(crate) defs: Vec<(String, usize)>,
+    pub(crate) deps: BTreeSet<String>,
 }
 
 // path relative to root with `/` separators, None when outside the root
@@ -68,57 +68,45 @@ impl Agent {
         (mods.len(), mods.values().map(|m| m.files).sum())
     }
 
-    /// Directory-module map of the loaded project, capped at 8000 chars. When
-    /// the cap bites, whole lines are kept and a final `[truncated` line says so.
+    /// Directory-module map of the loaded project, always within MAX_CHARS.
+    /// When the full list does not fit, deep low-importance modules are rolled
+    /// up into their parent directory (see codemap_rollup).
     pub fn codemap(&self, root: &str) -> String {
-        let mut lines = Vec::new();
-        for (name, m) in self.modules(root) {
-            let mut defs = m.defs;
-            // most used first, name breaks ties so output is deterministic
-            defs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-            let top: Vec<String> = defs
-                .iter()
-                .take(TOP_DEFS)
-                .map(|(n, c)| format!("{n} ({c})"))
-                .collect();
-            let top = if top.is_empty() {
-                "none".to_string()
-            } else {
-                top.join(", ")
-            };
-            let deps = if m.deps.is_empty() {
-                "none".to_string()
-            } else {
-                m.deps.into_iter().collect::<Vec<_>>().join(", ")
-            };
-            lines.push(format!("module {name}"));
-            lines.push(format!("files: {}", m.files));
-            lines.push(format!("top defs: {top}"));
-            lines.push(format!("depends on: {deps}"));
-        }
-        cap(lines)
+        crate::codemap_rollup::fit(self.modules(root))
     }
 }
 
-// join lines, dropping trailing ones until the text plus the marker fits
-fn cap(lines: Vec<String>) -> String {
-    let total: usize = lines.iter().map(|l| l.chars().count() + 1).sum();
-    if total <= MAX_CHARS {
-        return lines.iter().map(|l| format!("{l}\n")).collect();
-    }
-    let marker = "[truncated: map exceeds 8000 chars]\n";
-    let budget = MAX_CHARS - marker.chars().count();
-    let mut out = String::new();
-    let mut used = 0;
-    for l in &lines {
-        let n = l.chars().count() + 1;
-        if used + n > budget {
-            break;
+// most dependencies listed per module before the "(N more)" suffix
+const MAX_DEPS: usize = 5;
+
+// one module as four lines, showing at most `top_defs` definitions
+pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
+    let mut defs = m.defs.clone();
+    // most used first, name breaks ties so output is deterministic
+    defs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let top: Vec<String> = defs
+        .iter()
+        .take(top_defs)
+        .map(|(n, c)| format!("{n} ({c})"))
+        .collect();
+    let top = if top.is_empty() {
+        "none".to_string()
+    } else {
+        top.join(", ")
+    };
+    let deps = if m.deps.is_empty() {
+        "none".to_string()
+    } else {
+        let shown: Vec<&str> = m.deps.iter().take(MAX_DEPS).map(String::as_str).collect();
+        let mut line = shown.join(", ");
+        // name the dropped remainder so the cap is not silent
+        if m.deps.len() > MAX_DEPS {
+            line.push_str(&format!(" ({} more)", m.deps.len() - MAX_DEPS));
         }
-        out.push_str(l);
-        out.push('\n');
-        used += n;
-    }
-    out.push_str(marker);
-    out
+        line
+    };
+    format!(
+        "module {name}\nfiles: {}\ntop defs: {top}\ndepends on: {deps}\n",
+        m.files
+    )
 }
