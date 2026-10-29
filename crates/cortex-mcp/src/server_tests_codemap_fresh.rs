@@ -110,3 +110,57 @@ fn deleted_codemap_is_regenerated_when_project_unchanged() {
     assert!(file.exists(), "CODEMAP.md was not recreated");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
 }
+
+#[test]
+fn cache_dir_holds_only_codemap_and_manifest() {
+    let (_server, _root, cache, _first) = first_run("two-files");
+    let mut names: Vec<String> = std::fs::read_dir(&cache)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, vec!["CODEMAP.md", "manifest.json"]);
+}
+
+#[test]
+fn load_project_after_change_does_not_make_stale_codemap_look_fresh() {
+    let (mut server, root, cache, _first) = first_run("lp-between");
+    let file = cache.join("CODEMAP.md");
+    put(&root, "extra.py", "def brand_new_thing():\n    return 2\n");
+    // reload rewrites manifest.json to the new state before codemap runs
+    server
+        .dispatch("load_project", &json!({ "root": root.to_str().unwrap() }))
+        .unwrap();
+    plant_old_mtime(&file);
+
+    let out = server.dispatch("codemap", &json!({})).unwrap();
+
+    assert_eq!(out.lines().nth(1).unwrap(), "2 modules, 3 files", "{out}");
+    assert_ne!(mtime(&file), old_time(), "stale CODEMAP.md looked fresh");
+    assert!(std::fs::read_to_string(&file)
+        .unwrap()
+        .contains("brand_new_thing"));
+
+    // the call after that is unchanged, so it must not rewrite again
+    plant_old_mtime(&file);
+    server.dispatch("codemap", &json!({})).unwrap();
+    assert_eq!(
+        mtime(&file),
+        old_time(),
+        "unchanged call rewrote CODEMAP.md"
+    );
+}
+
+#[test]
+fn changed_then_unchanged_calls_regenerate_once_with_single_manifest() {
+    let (mut server, root, cache, _first) = first_run("once");
+    let file = cache.join("CODEMAP.md");
+    put(&root, "extra.py", "def brand_new_thing():\n    return 2\n");
+    plant_old_mtime(&file);
+    server.dispatch("codemap", &json!({})).unwrap();
+    assert_ne!(mtime(&file), old_time());
+    plant_old_mtime(&file);
+    server.dispatch("codemap", &json!({})).unwrap();
+    assert_eq!(mtime(&file), old_time());
+    assert!(!cache.join("codemap-manifest.json").exists());
+}

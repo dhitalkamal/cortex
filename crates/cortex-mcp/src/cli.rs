@@ -1,6 +1,6 @@
 //! One-shot `codemap <root>` mode: refresh the cache files, no JSON-RPC loop.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::server::Server;
 
@@ -37,7 +37,8 @@ pub fn run_codemap(args: &[String]) -> Result<String, String> {
         return Err(format!("root is not a directory: {root}"));
     }
     let mut server = Server::new();
-    // load_project writes manifest.json, codemap writes CODEMAP.md
+    // load_project writes manifest.json only until a CODEMAP.md exists; codemap
+    // writes CODEMAP.md and keeps manifest.json in step with it
     call_tool(&mut server, "load_project", json!({ "root": root }))?;
     let out = call_tool(&mut server, "codemap", json!({}))?;
     // first line is the path, the rest is a summary the CLI drops

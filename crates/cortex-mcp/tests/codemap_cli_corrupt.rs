@@ -1,8 +1,8 @@
-// integration tests: `cortex-mcp codemap <root>` survives garbage manifests in the cache dir.
+// integration tests: `cortex-mcp codemap <root>` survives a garbage manifest in the cache dir.
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use cortex_agent::manifest::{Manifest, FORMAT_VERSION};
+use cortex_agent::manifest::{cache_dir_for, Manifest, FORMAT_VERSION};
 
 // unique scratch dir under the system temp dir, removed first if stale
 fn scratch(tag: &str) -> PathBuf {
@@ -55,30 +55,32 @@ fn assert_valid(cache: &Path, name: &str) {
 
 fn check(tag: &str, bytes: &[u8]) {
     let (root, cache, home) = fixture(tag);
-    std::fs::write(cache.join("manifest.json"), bytes).unwrap();
-    std::fs::write(cache.join("codemap-manifest.json"), bytes).unwrap();
-    std::fs::write(cache.join("CODEMAP.md"), "stale\n").unwrap();
+    // CORTEX_CACHE_DIR is a base: the repo's files live in its name-hash subdir
+    let dir = cache_dir_for(&root, Some(cache.to_str().unwrap()), Some(&home));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("manifest.json"), bytes).unwrap();
+    std::fs::write(dir.join("CODEMAP.md"), "stale\n").unwrap();
     let out = run(&root, &cache, &home);
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(out.status.success(), "{tag}: {:?} {err}", out.status);
     let printed = String::from_utf8(out.stdout).unwrap();
     assert_eq!(
         printed,
-        format!("{}\n", cache.join("CODEMAP.md").display()),
+        format!("{}\n", dir.join("CODEMAP.md").display()),
         "{tag}"
     );
     assert!(
-        std::fs::read_to_string(cache.join("CODEMAP.md"))
+        std::fs::read_to_string(dir.join("CODEMAP.md"))
             .unwrap()
             .contains("module lib\n"),
         "{tag}: CODEMAP.md not regenerated"
     );
-    assert_valid(&cache, "manifest.json");
-    assert_valid(&cache, "codemap-manifest.json");
+    assert_valid(&dir, "manifest.json");
+    assert!(!dir.join("codemap-manifest.json").exists(), "{tag}");
 }
 
 #[test]
-fn garbage_bytes_in_both_manifests() {
+fn garbage_bytes_in_manifest() {
     check("garbage", &[0xff, 0xfe, 0x00, 0x80, 0xc3, 0x28]);
 }
 

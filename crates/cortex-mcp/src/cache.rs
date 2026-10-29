@@ -12,7 +12,7 @@ pub fn default_cache_dir() -> Option<PathBuf> {
     }
 }
 
-/// The injected dir verbatim, else env override or home-based dir for `root`.
+/// The injected dir verbatim, else <env base or home cache>/<name>-<hash> for `root`.
 pub fn resolve(injected: Option<&PathBuf>, root: &Path) -> PathBuf {
     match injected {
         Some(d) => d.clone(),
@@ -32,21 +32,10 @@ fn write_codemap(dir: &Path, text: &str) -> Result<PathBuf, String> {
     Ok(file)
 }
 
-const CODEMAP_MANIFEST: &str = "codemap-manifest.json";
-
-// manifest recorded at the last CODEMAP generation, None when absent or unreadable
+// manifest.json holds the state CODEMAP.md reflects, None when absent,
+// unreadable, or of another version
 fn read_recorded(dir: &Path) -> Option<cortex_agent::manifest::Manifest> {
-    let text = std::fs::read_to_string(dir.join(CODEMAP_MANIFEST)).ok()?;
-    let m: cortex_agent::manifest::Manifest = serde_json::from_str(&text).ok()?;
-    // an other-version record is treated as absent
-    m.check_version().ok()
-}
-
-// record the manifest in its own file, apart from the one load_project writes
-fn write_recorded(dir: &Path, m: &cortex_agent::manifest::Manifest) -> Result<(), String> {
-    let file = dir.join(CODEMAP_MANIFEST);
-    let text = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
-    std::fs::write(&file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))
+    cortex_agent::manifest::Manifest::read(dir).ok()
 }
 
 /// Run the codemap tool: returns `<path>\n<N modules, M files>`. CODEMAP.md is
@@ -67,7 +56,7 @@ pub fn codemap_tool(
         *agent = cortex_agent::Agent::new();
         agent.load_project(root);
         write_codemap(&dir, &agent.codemap(root))?;
-        write_recorded(&dir, &current)?;
+        current.write(&dir)?;
     }
     let (modules, files) = agent.codemap_counts(root);
     Ok(format!(

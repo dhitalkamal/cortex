@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use cortex_agent::Agent;
 use cortex_core::FileId;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::compact::{render_context, render_defs, render_dependencies, render_locations};
-use crate::format::{pretty, Format};
+use crate::format::{Format, pretty};
 use crate::schema::tool_schemas;
 use crate::scope;
 
@@ -38,10 +38,16 @@ impl Server {
         self
     }
 
-    // best effort: a manifest failure is noted on stderr, never fails load_project
+    // best effort: a manifest failure is noted on stderr, never fails load_project.
+    // manifest.json is also the record of what CODEMAP.md reflects, so once a
+    // CODEMAP.md exists it is left alone here: overwriting it with the current
+    // state would make a stale CODEMAP.md look fresh. Only codemap rewrites it.
     fn write_manifest(&self, root: &str) {
         let root = std::path::Path::new(root);
         let dir = crate::cache::resolve(self.cache_dir.as_ref(), root);
+        if dir.join("CODEMAP.md").exists() {
+            return;
+        }
         let result = cortex_agent::manifest::Manifest::build(root).and_then(|m| m.write(&dir));
         if let Err(e) = result {
             eprintln!("cortex-mcp: manifest not written: {e}");

@@ -92,7 +92,7 @@ fn codemap_regenerates_over_bad_recorded_manifest() {
         let file = cache.join("CODEMAP.md");
         std::fs::write(&file, "stale placeholder\n").unwrap();
         plant_old_mtime(&file);
-        std::fs::write(cache.join("codemap-manifest.json"), &bytes).unwrap();
+        std::fs::write(cache.join("manifest.json"), &bytes).unwrap();
 
         let out = server
             .dispatch("codemap", &json!({}))
@@ -107,7 +107,7 @@ fn codemap_regenerates_over_bad_recorded_manifest() {
         assert_ne!(mtime(&file), old_time(), "{tag}: not regenerated");
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("module lib\n"), "{tag}: {text}");
-        let rec = std::fs::read_to_string(cache.join("codemap-manifest.json")).unwrap();
+        let rec = std::fs::read_to_string(cache.join("manifest.json")).unwrap();
         let m: Manifest = serde_json::from_str(&rec).unwrap_or_else(|e| panic!("{tag}: {e}"));
         assert_eq!(m.version, FORMAT_VERSION, "{tag}");
         assert_eq!(m.entries.len(), 2, "{tag}");
@@ -125,7 +125,7 @@ fn other_version_record_with_matching_entries_never_counts_as_unchanged() {
             .unwrap();
         server.dispatch("codemap", &json!({})).unwrap();
         // rewrite the record with identical entries but a different version
-        let rec = cache.join("codemap-manifest.json");
+        let rec = cache.join("manifest.json");
         let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&rec).unwrap()).unwrap();
         v["version"] = json!(version);
         std::fs::write(&rec, serde_json::to_string(&v).unwrap()).unwrap();
