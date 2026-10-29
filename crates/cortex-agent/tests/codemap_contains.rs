@@ -18,29 +18,34 @@ fn put(root: &Path, rel: &str, text: &str) {
     std::fs::write(p, text).unwrap();
 }
 
-// child dir names under src/features, created in a scrambled order (37 is
-// coprime with 120) so creation order is not the sorted order
+// 60 child dir names under src/features (the contains cap), created in a
+// scrambled order (37 is coprime with 57) so creation order is not sorted order
 fn child_names() -> Vec<String> {
-    let mut names: Vec<String> = (0..120)
-        .map(|i| format!("area{:03}", (i * 37) % 120))
+    let mut names: Vec<String> = (0..57)
+        .map(|i| format!("area{:03}", (i * 37) % 57))
         .collect();
     names.extend(["placements", "dashboard", "admin"].map(String::from));
     names
 }
 
-// 123 feature dirs with 2 files each (too many to list in 8000 chars), one
+// 60 feature dirs with 2 files each and long def names (too much to list in
+// 8000 chars, so src/features is rolled up), one
 // grandchild dir under area007, and a small lib/ area that is never rolled into
 fn fixture(root: &Path) {
     for (i, name) in child_names().iter().enumerate() {
         put(
             root,
             &format!("src/features/{name}/model.py"),
-            &format!("def model_{i:03}():\n    return {i}\n"),
+            &format!(
+                "def model_handler_with_a_rather_long_descriptive_name_{i:03}():\n    return {i}\n"
+            ),
         );
         put(
             root,
             &format!("src/features/{name}/view.py"),
-            &format!("def view_{i:03}():\n    return {i}\n"),
+            &format!(
+                "def view_handler_with_a_rather_long_descriptive_name_{i:03}():\n    return {i}\n"
+            ),
         );
     }
     // a grandchild must not show up in the contains line of src/features
@@ -140,4 +145,60 @@ fn entry_never_rolled_into_has_no_contains_line() {
         !lines.iter().any(|l| l.starts_with("contains:")),
         "lib entry: {lines:?}"
     );
+}
+
+// the contains line is capped: more than 60 children list the first 60 sorted
+// plus ` (N more)`, 60 or fewer list everything with no suffix.
+
+// zero-padded names so name order equals numeric order
+fn kid_names(n: usize) -> Vec<String> {
+    (1..=n).map(|i| format!("kid{i:03}")).collect()
+}
+
+// n feature dirs with long def names so the listing cannot fit in 8000 chars
+// and src/features is rolled up even at 60 children
+fn capped_fixture(root: &Path, n: usize) {
+    for (i, name) in kid_names(n).iter().enumerate() {
+        for f in ["model", "view"] {
+            put(
+                root,
+                &format!("src/features/{name}/{f}.py"),
+                &format!(
+                    "def {f}_handler_with_a_rather_long_descriptive_name_{i:03}():\n    return {i}\n"
+                ),
+            );
+        }
+    }
+}
+
+// the contains line of the src/features entry, if the entry has one
+fn features_contains(map: &str) -> Option<String> {
+    entry(map, "src/features")
+        .into_iter()
+        .find(|l| l.starts_with("contains: "))
+        .map(String::from)
+}
+
+#[test]
+fn hundred_children_list_first_sixty_then_forty_more() {
+    let root = scratch("hundred");
+    capped_fixture(&root, 100);
+    let expected = format!("contains: {} (40 more)", kid_names(60).join(", "));
+    assert_eq!(features_contains(&map_of(&root)), Some(expected));
+}
+
+#[test]
+fn sixty_one_children_list_sixty_then_one_more() {
+    let root = scratch("sixtyone");
+    capped_fixture(&root, 61);
+    let expected = format!("contains: {} (1 more)", kid_names(60).join(", "));
+    assert_eq!(features_contains(&map_of(&root)), Some(expected));
+}
+
+#[test]
+fn exactly_sixty_children_list_all_without_suffix() {
+    let root = scratch("sixty");
+    capped_fixture(&root, 60);
+    let expected = format!("contains: {}", kid_names(60).join(", "));
+    assert_eq!(features_contains(&map_of(&root)), Some(expected));
 }

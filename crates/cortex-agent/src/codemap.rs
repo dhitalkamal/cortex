@@ -81,6 +81,9 @@ impl Agent {
 // most dependencies listed per module before the "(N more)" suffix
 const MAX_DEPS: usize = 5;
 
+// most child dirs listed on a contains line before the "(N more)" suffix
+const MAX_CONTAINS: usize = 60;
+
 // one module as four lines (five when rolled into), showing at most `top_defs` definitions
 pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
     let mut defs = m.defs.clone();
@@ -110,7 +113,19 @@ pub(crate) fn render_module(name: &str, m: &Module, top_defs: usize) -> String {
     let contains = if m.contains.is_empty() {
         String::new()
     } else {
-        format!("contains: {}\n", m.contains.join(", "))
+        // sorted so the cut at the cap is deterministic
+        let mut kids: Vec<&str> = m.contains.iter().map(String::as_str).collect();
+        kids.sort_unstable();
+        let mut line = kids
+            .iter()
+            .take(MAX_CONTAINS)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ");
+        if kids.len() > MAX_CONTAINS {
+            line.push_str(&format!(" ({} more)", kids.len() - MAX_CONTAINS));
+        }
+        format!("contains: {line}\n")
     };
     format!(
         "module {name}\nfiles: {}\ntop defs: {top}\ndepends on: {deps}\n{contains}",
