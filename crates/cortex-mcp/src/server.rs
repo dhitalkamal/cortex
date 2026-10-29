@@ -4,12 +4,10 @@ use cortex_agent::Agent;
 use cortex_core::FileId;
 use serde_json::{json, Value};
 
-use crate::compact::{
-    render_context, render_defs, render_dependencies, render_diagnostics, render_locations,
-    render_outline, render_overview,
-};
+use crate::compact::{render_context, render_defs, render_dependencies, render_locations};
 use crate::format::{pretty, Format};
 use crate::schema::tool_schemas;
+use crate::scope;
 
 /// A minimal MCP server over JSON-RPC. Holds the engine (via `Agent`) and a
 /// path→file map so tools can address files by path.
@@ -106,25 +104,15 @@ impl Server {
                 self.root.as_deref(),
                 self.cache_dir.as_ref(),
             ),
-            "outline" => {
-                let fmt = Format::parse(args)?;
-                let v = self.agent.outline();
-                Ok(fmt.render(&v, || render_outline(self.root.as_deref(), &v)))
-            }
-            "overview" => {
-                let fmt = Format::parse(args)?;
-                let v = self.agent.overview();
-                Ok(fmt.render(&v, || render_overview(self.root.as_deref(), &v)))
-            }
+            "outline" => scope::outline(args, self.root.as_deref(), self.agent.outline()),
+            "overview" => scope::overview(args, self.root.as_deref(), self.agent.overview()),
             "dependencies" => {
                 let fmt = Format::parse(args)?;
                 let v = self.agent.dependencies(self.file(args)?);
                 Ok(fmt.render(&v, || render_dependencies(self.root.as_deref(), &v)))
             }
             "diagnostics" => {
-                let fmt = Format::parse(args)?;
-                let v = self.agent.diagnostics();
-                Ok(fmt.render(&v, || render_diagnostics(self.root.as_deref(), &v)))
+                scope::diagnostics(args, self.root.as_deref(), self.agent.diagnostics())
             }
             "quick_fixes" => {
                 let f = self.file(args)?;
@@ -431,3 +419,7 @@ mod manifest_corrupt_tests;
 #[cfg(test)]
 #[path = "server_tests_langguard.rs"]
 mod langguard_tests;
+
+#[cfg(test)]
+#[path = "server_tests_scope.rs"]
+mod scope_tests;

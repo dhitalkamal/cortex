@@ -9,6 +9,7 @@ mod cli;
 mod compact;
 mod format;
 mod schema;
+mod scope;
 mod server;
 
 use server::Server;
