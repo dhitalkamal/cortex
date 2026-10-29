@@ -59,7 +59,7 @@ pub fn codemap_tool(
         // path -> FileId map stay consistent (opened files, hand edits survive)
         let mut scratch = cortex_agent::Agent::new();
         scratch.load_project(root);
-        write_codemap(&dir, &scratch.codemap(root))?;
+        write_codemap(&dir, &scratch.codemap_full(root))?;
         current.write(&dir)?;
         scratch.codemap_counts(root)
     };

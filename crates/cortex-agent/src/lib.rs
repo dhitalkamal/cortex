@@ -6,6 +6,7 @@ pub mod codemap;
 mod codemap_clusters;
 mod codemap_hubs;
 mod codemap_rollup;
+mod codemap_sections;
 pub mod manifest;
 pub mod types;
 mod walk;

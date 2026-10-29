@@ -41,9 +41,10 @@ fn codemap_writes_file_and_returns_path_and_summary() {
 
     let mut agent = cortex_agent::Agent::new();
     agent.load_project(root_str);
-    let want = agent.codemap(root_str);
-    assert!(!want.is_empty());
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), want);
+    let modules = agent.codemap(root_str);
+    assert!(!modules.is_empty());
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.starts_with(&modules), "modules prefix differs:\n{text}");
 }
 
 #[test]
