@@ -1,10 +1,10 @@
 //! Clusters and hubs sections appended to the codemap text. Bounded by
 //! construction: SECTIONS_BUDGET chars at most, whatever the project size.
 
-use crate::Agent;
 use crate::codemap::MAX_CHARS;
 use crate::codemap_clusters::Cluster;
 use crate::codemap_hubs::Hubs;
+use crate::Agent;
 
 /// Upper bound on the rendered sections, in chars.
 pub(crate) const SECTIONS_BUDGET: usize = 2000;
