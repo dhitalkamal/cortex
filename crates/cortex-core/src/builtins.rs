@@ -215,29 +215,9 @@ pub fn is_builtin(lang: Lang, name: &str) -> bool {
             // conventional receiver name
             "self",
         ],
-        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => &[
-            "console",
-            "Object",
-            "Array",
-            "String",
-            "Number",
-            "Boolean",
-            "Promise",
-            "Map",
-            "Set",
-            "JSON",
-            "Math",
-            "Date",
-            "Error",
-            "undefined",
-            "null",
-            "require",
-            "window",
-            "document",
-            "this",
-            "Symbol",
-            "RegExp",
-        ],
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
+            return crate::ts_builtins::is_builtin(name);
+        }
         Lang::Go => &[
             "nil", "true", "false", "len", "cap", "make", "new", "append", "copy", "delete",
             "panic", "recover", "print", "println", "error", "string", "int", "int64", "float64",

@@ -5,6 +5,7 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
 
 use crate::lang::Lang;
+use crate::ts_refs::{dedupe_refs, is_declaration_name};
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 /// Feeds node text to Tree-sitter's query engine directly from the rope, so a
@@ -83,7 +84,7 @@ fn container_of(node: Node, rope: &Rope) -> Option<String> {
                 let text = rope.byte_slice(ty.byte_range()).to_string();
                 return Some(text.rsplit("::").next().unwrap_or(&text).to_string());
             }
-            "class_definition" | "class_declaration" => {
+            "class_definition" | "class_declaration" | "abstract_class_declaration" => {
                 let name = parent.child_by_field_name("name")?;
                 return Some(rope.byte_slice(name.byte_range()).to_string());
             }
@@ -228,17 +229,57 @@ fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
     None
 }
 
-/// The scope of a Python local binding (`@def.binding`): the whole enclosing
-/// lambda, function or comprehension node. Parameters live outside a function's body block and
+/// The scope of a local binding (`@def.binding`): the whole enclosing lambda,
+/// function or comprehension node (python and typescript), narrowed to the
+/// block or loop for typescript const/let. Parameters live outside a function's body block and
 /// a lambda has no block, so `enclosing_scope` would miss both.
 fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
     let mut current = node.parent();
     let mut root = node;
+    // set once the walk passes a `var` declaration, which is function scoped
+    let mut function_scoped = false;
     while let Some(parent) = current {
+        // typescript lexical scopes: const/let live in their block, a loop
+        // variable in its loop. `var` skips both and runs on to the function.
+        match parent.kind() {
+            "variable_declaration" => function_scoped = true,
+            "statement_block" if !function_scoped => {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            // python also has for_statement but its loop target outlives the
+            // loop; only the c-style typescript form has an initializer
+            "for_statement"
+                if !function_scoped && parent.child_by_field_name("initializer").is_some() =>
+            {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            "for_in_statement" => {
+                let is_var = parent
+                    .child_by_field_name("kind")
+                    .is_some_and(|k| k.kind() == "var");
+                if !is_var && !function_scoped {
+                    return Some((parent.start_byte(), parent.end_byte()));
+                }
+            }
+            _ => {}
+        }
         if matches!(
             parent.kind(),
             "lambda"
                 | "function_definition"
+                | "function_declaration"
+                | "function_expression"
+                | "arrow_function"
+                | "method_definition"
+                | "catch_clause"
+                | "class_declaration"
+                | "abstract_class_declaration"
+                | "interface_declaration"
+                | "type_alias_declaration"
+                | "mapped_type"
+                | "conditional_type"
+                | "function_signature"
+                | "method_signature"
                 | "list_comprehension"
                 | "set_comprehension"
                 | "dictionary_comprehension"
@@ -373,6 +414,14 @@ pub fn extract_range(
     while let Some(m) = it.next() {
         for cap in m.captures {
             let capture = names[cap.index as usize];
+            // typescript captures every identifier as a ref; skip the ones
+            // that are declaration names
+            if capture.starts_with("ref")
+                && matches!(lang, Lang::TypeScript | Lang::Tsx)
+                && is_declaration_name(cap.node, rope)
+            {
+                continue;
+            }
             let mut kind = SymbolKind::from_capture(capture);
             let role = if capture.starts_with("def") {
                 SymbolRole::Def
@@ -431,5 +480,18 @@ pub fn extract_range(
         .map(|s| (s.start_byte, s.end_byte))
         .collect();
     out.retain(|s| s.role == SymbolRole::Def || !def_ranges.contains(&(s.start_byte, s.end_byte)));
+    if matches!(lang, Lang::TypeScript | Lang::Tsx) {
+        dedupe_refs(&mut out);
+    }
+    // a declarator can be both a function/component def and a local binding;
+    // keep the richer def so exports and kinds stay intact
+    let named_defs: HashSet<(usize, usize)> = out
+        .iter()
+        .filter(|s| s.role == SymbolRole::Def && s.kind != SymbolKind::Binding)
+        .map(|s| (s.start_byte, s.end_byte))
+        .collect();
+    out.retain(|s| {
+        s.kind != SymbolKind::Binding || !named_defs.contains(&(s.start_byte, s.end_byte))
+    });
     out
 }

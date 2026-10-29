@@ -12,11 +12,16 @@ pub mod index;
 pub mod inherit;
 pub mod inspect;
 pub mod intent;
+mod ts_builtins;
+#[macro_use]
+mod ts_queries;
 pub mod lang;
 pub mod module;
 pub mod parse;
 pub mod quickfix;
 pub mod symbols;
+mod ts_refs;
+pub mod tsconfig;
 pub mod types;
 pub mod workspace;
 
