@@ -40,8 +40,8 @@ fn read_recorded(dir: &Path) -> Option<cortex_agent::manifest::Manifest> {
 
 /// Run the codemap tool: returns `<path>\n<N modules, M files>`. CODEMAP.md is
 /// rewritten only when the project changed since the last generation or the
-/// file is missing; a changed project is reloaded into a fresh agent first,
-/// because load_files skips paths that are already loaded.
+/// file is missing; a changed project is loaded into a scratch agent, so the
+/// live agent and the server file ids are never replaced.
 pub fn codemap_tool(
     agent: &mut cortex_agent::Agent,
     root: Option<&str>,
@@ -52,13 +52,17 @@ pub fn codemap_tool(
     let current = cortex_agent::manifest::Manifest::build(Path::new(root))?;
     let file = dir.join("CODEMAP.md");
     let fresh = file.exists() && read_recorded(&dir).as_ref() == Some(&current);
-    if !fresh {
-        *agent = cortex_agent::Agent::new();
-        agent.load_project(root);
-        write_codemap(&dir, &agent.codemap(root))?;
+    let (modules, files) = if fresh {
+        agent.codemap_counts(root)
+    } else {
+        // regenerate from a scratch agent so the live agent and the server's
+        // path -> FileId map stay consistent (opened files, hand edits survive)
+        let mut scratch = cortex_agent::Agent::new();
+        scratch.load_project(root);
+        write_codemap(&dir, &scratch.codemap(root))?;
         current.write(&dir)?;
-    }
-    let (modules, files) = agent.codemap_counts(root);
+        scratch.codemap_counts(root)
+    };
     Ok(format!(
         "{}\n{modules} modules, {files} files",
         file.display()

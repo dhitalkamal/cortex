@@ -433,3 +433,7 @@ mod scope_tests;
 #[cfg(test)]
 #[path = "server_tests_scope_guard.rs"]
 mod scope_guard_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap_session.rs"]
+mod codemap_session_tests;
