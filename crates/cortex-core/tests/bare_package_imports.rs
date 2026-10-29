@@ -27,8 +27,7 @@ fn resolve_call(engine: &Engine, file: u32) -> Vec<Symbol> {
         .graph()
         .references()
         .into_iter()
-        .filter(|r| r.file == file && r.name == "render")
-        .next_back()
+        .rfind(|r| r.file == file && r.name == "render")
         .expect("render reference");
     engine.graph().resolve(&r)
 }
