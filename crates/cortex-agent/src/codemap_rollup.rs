@@ -18,6 +18,39 @@ fn render_compact(mods: &BTreeMap<String, Module>) -> String {
         .collect()
 }
 
+// one line per area, denser than compact but still naming every area
+fn render_dense(mods: &BTreeMap<String, Module>) -> String {
+    mods.iter()
+        .map(|(n, m)| format!("module {n} ({} files)\n", m.files))
+        .collect()
+}
+
+// names only, the densest form that still lists every area
+fn render_names(mods: &BTreeMap<String, Module>) -> String {
+    mods.keys().map(|n| format!("module {n}\n")).collect()
+}
+
+// one comma-separated list of area names, wrapped to short lines
+fn render_areas(mods: &BTreeMap<String, Module>) -> String {
+    let mut out = String::from("areas:");
+    let mut line = out.len();
+    for (i, n) in mods.keys().enumerate() {
+        let sep = if i == 0 { " " } else { ", " };
+        if line + sep.len() + n.len() > 100 {
+            // wrap: keep the comma at the end of the previous line
+            out.push_str(if i == 0 { "\n" } else { ",\n" });
+            line = 0;
+        } else {
+            out.push_str(sep);
+            line += sep.len();
+        }
+        out.push_str(n);
+        line += n.len();
+    }
+    out.push('\n');
+    out
+}
+
 fn fits(s: &str) -> bool {
     s.chars().count() <= MAX_CHARS
 }
@@ -110,10 +143,13 @@ pub(crate) fn fit(mut mods: BTreeMap<String, Module>) -> String {
             return out;
         }
     }
-    let out = render_compact(&mods);
-    if fits(&out) {
-        return out;
+    for form in [render_compact, render_dense, render_names, render_areas] {
+        let out = form(&mods);
+        if fits(&out) {
+            return out;
+        }
     }
+    let out = render_areas(&mods);
     // degenerate: more areas than chars, cut at a line boundary
     let mut cut = String::new();
     for l in out.lines() {
