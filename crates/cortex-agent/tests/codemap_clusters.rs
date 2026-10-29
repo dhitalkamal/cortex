@@ -127,5 +127,7 @@ fn only_files_under_root_count() {
     agent.open("/other/z.rs", "pub fn stray() -> i32 {\n    3\n}\n");
     let cs = agent.clusters(ROOT);
     assert_eq!(names(&cs), vec!["a:hub", "b:engine"]);
-    assert!(cs.iter().all(|c| c.files.iter().all(|f| !f.contains("other"))));
+    assert!(cs
+        .iter()
+        .all(|c| c.files.iter().all(|f| !f.contains("other"))));
 }

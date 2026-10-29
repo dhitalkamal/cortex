@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::codemap::{Module, TOP_DEFS, contains_line, render_module};
+use crate::codemap::{contains_line, render_module, Module, TOP_DEFS};
 
 fn render_all(mods: &BTreeMap<String, Module>, top_defs: usize) -> String {
     mods.iter()
