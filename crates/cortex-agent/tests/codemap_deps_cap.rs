@@ -28,7 +28,11 @@ fn project_importing(tag: &str, n: usize) -> PathBuf {
     let root = scratch(tag);
     let mut imports = String::new();
     for i in 1..=n {
-        put(&root, &format!("dep{i}/m.py"), &format!("def f{i}():\n    return {i}\n"));
+        put(
+            &root,
+            &format!("dep{i}/m.py"),
+            &format!("def f{i}():\n    return {i}\n"),
+        );
         imports.push_str(&format!("from dep{i}.m import f{i}\n"));
     }
     // edges come from usages, so the importer must call every imported name

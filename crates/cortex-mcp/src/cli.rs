@@ -1,6 +1,6 @@
 //! One-shot `codemap <root>` mode: refresh the cache files, no JSON-RPC loop.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::server::Server;
 

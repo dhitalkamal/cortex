@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use cortex_agent::Agent;
 use cortex_core::FileId;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::compact::{render_context, render_defs, render_dependencies, render_locations};
-use crate::format::{Format, pretty};
+use crate::format::{pretty, Format};
 use crate::schema::tool_schemas;
 use crate::scope;
 

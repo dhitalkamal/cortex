@@ -3,8 +3,8 @@
 // projects of different shapes.
 use std::path::{Path, PathBuf};
 
-use cortex_agent::Agent;
 use cortex_agent::codemap::MAX_CHARS;
+use cortex_agent::Agent;
 
 // unique scratch dir under the system temp dir, removed first if stale
 fn scratch(tag: &str) -> PathBuf {

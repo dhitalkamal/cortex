@@ -2,8 +2,8 @@
 // the full module list would not fit, instead of truncating alphabetically.
 use std::path::{Path, PathBuf};
 
-use cortex_agent::Agent;
 use cortex_agent::codemap::MAX_CHARS;
+use cortex_agent::Agent;
 
 // unique scratch dir under the system temp dir, removed first if stale
 fn scratch(tag: &str) -> PathBuf {
@@ -45,7 +45,11 @@ fn fixture(root: &Path) {
     }
     // zlib sorts after src, so alphabetical truncation would drop it
     put(root, "zlib/core/base.py", "def base_fn():\n    return 1\n");
-    put(root, "zlib/core/extra.py", "def extra_fn():\n    return 2\n");
+    put(
+        root,
+        "zlib/core/extra.py",
+        "def extra_fn():\n    return 2\n",
+    );
     put(root, "zlib/core/more.py", "def more_fn():\n    return 3\n");
     put(root, "lib/misc.py", "def misc():\n    return 0\n");
     put(root, "scripts/run.py", "def run():\n    return 0\n");
