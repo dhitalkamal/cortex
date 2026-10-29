@@ -6,7 +6,7 @@ use tree_sitter::{Language, Parser, Query, Tree};
 use tree_sitter_highlight::{HighlightConfiguration, Highlighter};
 
 use crate::graph::Graph;
-use crate::highlight::{self, HIGHLIGHT_NAMES, HlSpan};
+use crate::highlight::{self, HlSpan, HIGHLIGHT_NAMES};
 use crate::index::Index;
 use crate::intent::QuickFix;
 use crate::lang::Lang;
