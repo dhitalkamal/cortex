@@ -419,3 +419,7 @@ mod codemap_tests;
 #[cfg(test)]
 #[path = "server_tests_codemap_fresh.rs"]
 mod codemap_fresh_tests;
+
+#[cfg(test)]
+#[path = "server_tests_codemap_det.rs"]
+mod codemap_det_tests;
