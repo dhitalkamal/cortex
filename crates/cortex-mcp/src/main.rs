@@ -28,6 +28,11 @@ fn main() {
         println!("{}", version_line());
         return;
     }
+    if let Some(flag) = args.first().filter(|a| a.starts_with('-')) {
+        eprintln!("cortex-mcp: unknown option {flag}");
+        eprintln!("usage: cortex-mcp [--version | -V | codemap <root>]");
+        std::process::exit(2);
+    }
     if args.first().map(String::as_str) == Some("codemap") {
         match cli::run_codemap(&args[1..]) {
             Ok(path) => println!("{path}"),
