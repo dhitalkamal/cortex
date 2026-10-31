@@ -62,6 +62,10 @@ impl<'g> Index<'g> {
                 SymbolRole::Ref => {}
             }
         }
+        // the graph iterates in hash order, so fix the candidate order here
+        for list in defs.values_mut().chain(imports.values_mut()) {
+            list.sort_by_key(|s| (s.file, s.start_byte));
+        }
         let mut modules: HashMap<&[String], Vec<FileId>> = HashMap::new();
         for (f, mp) in graph.modules() {
             modules.entry(mp.as_slice()).or_default().push(*f);

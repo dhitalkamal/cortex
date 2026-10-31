@@ -12,6 +12,18 @@
     "public": true
   },
   {
+    "name": "run_b",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/b.rs",
+      "line": 3,
+      "column": 8,
+      "snippet": "pub fn run_b() -> i32 {"
+    },
+    "usage_count": 0,
+    "public": true
+  },
+  {
     "name": "helper",
     "kind": "function",
     "location": {
@@ -31,18 +43,6 @@
       "line": 5,
       "column": 8,
       "snippet": "pub fn lonely() -> i32 {"
-    },
-    "usage_count": 0,
-    "public": true
-  },
-  {
-    "name": "run_b",
-    "kind": "function",
-    "location": {
-      "path": "<root>/src/b.rs",
-      "line": 3,
-      "column": 8,
-      "snippet": "pub fn run_b() -> i32 {"
     },
     "usage_count": 0,
     "public": true
