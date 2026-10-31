@@ -43,7 +43,12 @@ fn run_once(root: &Path, cache: &Path) -> Vec<String> {
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
         if v["id"].as_u64().is_some_and(|id| id >= 3) {
             assert_eq!(v["result"]["isError"], false, "{line}");
-            texts.push(v["result"]["content"][0]["text"].as_str().unwrap().to_string());
+            texts.push(
+                v["result"]["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .to_string(),
+            );
         }
     }
     texts

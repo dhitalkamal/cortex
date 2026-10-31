@@ -35,11 +35,23 @@ fn write(root: &Path, rel: &str, text: &str) {
 // out reversed; hashed filesystems (ext4) scramble it instead. either way the
 // ids must still follow sorted order. same-named defs across several files.
 fn build_tree(root: &Path) {
-    write(root, "a.py", "from util import helper\n\ndef run_a():\n    return helper(1)\n");
+    write(
+        root,
+        "a.py",
+        "from util import helper\n\ndef run_a():\n    return helper(1)\n",
+    );
     write(root, "a/x.py", "def helper(x):\n    return x * 2\n");
-    write(root, "b.py", "from util import helper\n\ndef helper2():\n    return helper(2)\n");
+    write(
+        root,
+        "b.py",
+        "from util import helper\n\ndef helper2():\n    return helper(2)\n",
+    );
     write(root, "bad.py", "def broken():\n    return missing_fn()\n");
-    write(root, "c.py", "from util import helper\n\ndef run_c():\n    return helper(4)\n");
+    write(
+        root,
+        "c.py",
+        "from util import helper\n\ndef run_c():\n    return helper(4)\n",
+    );
     write(root, "nested/deep/z.py", "def helper(x):\n    return x\n");
     write(root, "util.py", "def helper(x):\n    return x + 1\n");
 }
