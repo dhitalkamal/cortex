@@ -1,4 +1,4 @@
-src/top.rs: function top_fn | deps: src/mid.rs
 src/base.rs: function base_fn
 src/mid.rs: function mid_fn | deps: src/base.rs
+src/top.rs: function top_fn | deps: src/mid.rs
 problems: 0
