@@ -11,9 +11,9 @@ struct Run {
     stderr: String,
 }
 
-fn spawn(stdin: Stdio) -> Child {
+fn spawn(flag: &str, stdin: Stdio) -> Child {
     Command::new(env!("CARGO_BIN_EXE_cortex-mcp"))
-        .arg("--version")
+        .arg(flag)
         .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -57,19 +57,19 @@ fn finish(mut child: Child, _keep: Option<std::process::ChildStdin>) -> Run {
     }
 }
 
-fn run_with_null_stdin() -> Run {
-    finish(spawn(Stdio::null()), None)
+fn run_with_null_stdin(flag: &str) -> Run {
+    finish(spawn(flag, Stdio::null()), None)
 }
 
-fn run_with_open_pipe_stdin() -> Run {
-    let mut child = spawn(Stdio::piped());
+fn run_with_open_pipe_stdin(flag: &str) -> Run {
+    let mut child = spawn(flag, Stdio::piped());
     let pipe = child.stdin.take();
     finish(child, pipe)
 }
 
 // whole-output check: "cortex-mcp <version> (<hex commit or unknown>)\n"
 fn assert_version_line(run: &Run) {
-    let status = run.status.expect("--version hung instead of exiting");
+    let status = run.status.expect("version flag hung instead of exiting");
     assert!(status.success(), "exit status was {status}");
     assert_eq!(run.stderr, "", "stderr must be empty");
     let line = run
@@ -97,10 +97,20 @@ fn assert_version_line(run: &Run) {
 
 #[test]
 fn version_flag_prints_one_line_with_crate_version_and_commit_when_stdin_is_closed() {
-    assert_version_line(&run_with_null_stdin());
+    assert_version_line(&run_with_null_stdin("--version"));
 }
 
 #[test]
 fn version_flag_exits_without_reading_stdin_when_stdin_is_an_open_idle_pipe() {
-    assert_version_line(&run_with_open_pipe_stdin());
+    assert_version_line(&run_with_open_pipe_stdin("--version"));
+}
+
+#[test]
+fn short_version_flag_prints_one_line_with_crate_version_and_commit_when_stdin_is_closed() {
+    assert_version_line(&run_with_null_stdin("-V"));
+}
+
+#[test]
+fn short_version_flag_exits_without_reading_stdin_when_stdin_is_an_open_idle_pipe() {
+    assert_version_line(&run_with_open_pipe_stdin("-V"));
 }

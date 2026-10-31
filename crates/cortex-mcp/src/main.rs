@@ -24,7 +24,7 @@ fn version_line() -> String {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // handled before codemap dispatch and before stdin is touched
-    if args.first().map(String::as_str) == Some("--version") {
+    if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("{}", version_line());
         return;
     }
