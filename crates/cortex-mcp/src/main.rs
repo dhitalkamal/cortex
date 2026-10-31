@@ -14,8 +14,20 @@ mod server;
 
 use server::Server;
 
+/// the single line printed by `--version`. the commit comes from the build
+/// environment and falls back to "unknown" when it was not exported.
+fn version_line() -> String {
+    let commit = option_env!("CORTEX_GIT_COMMIT").unwrap_or("unknown");
+    format!("cortex-mcp {} ({commit})", env!("CARGO_PKG_VERSION"))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // handled before codemap dispatch and before stdin is touched
+    if args.first().map(String::as_str) == Some("--version") {
+        println!("{}", version_line());
+        return;
+    }
     if args.first().map(String::as_str) == Some("codemap") {
         match cli::run_codemap(&args[1..]) {
             Ok(path) => println!("{path}"),
