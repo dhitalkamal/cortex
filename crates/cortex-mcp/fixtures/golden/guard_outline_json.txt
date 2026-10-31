@@ -12,15 +12,15 @@
     "public": true
   },
   {
-    "name": "helper",
+    "name": "run_b",
     "kind": "function",
     "location": {
-      "path": "<root>/src/util.rs",
-      "line": 1,
+      "path": "<root>/src/b.rs",
+      "line": 3,
       "column": 8,
-      "snippet": "pub fn helper(x: i32) -> i32 {"
+      "snippet": "pub fn run_b() -> i32 {"
     },
-    "usage_count": 5,
+    "usage_count": 0,
     "public": true
   },
   {
@@ -36,18 +36,6 @@
     "public": true
   },
   {
-    "name": "run_b",
-    "kind": "function",
-    "location": {
-      "path": "<root>/src/b.rs",
-      "line": 3,
-      "column": 8,
-      "snippet": "pub fn run_b() -> i32 {"
-    },
-    "usage_count": 0,
-    "public": true
-  },
-  {
     "name": "run_c",
     "kind": "function",
     "location": {
@@ -57,6 +45,18 @@
       "snippet": "pub fn run_c() -> i32 {"
     },
     "usage_count": 0,
+    "public": true
+  },
+  {
+    "name": "helper",
+    "kind": "function",
+    "location": {
+      "path": "<root>/src/util.rs",
+      "line": 1,
+      "column": 8,
+      "snippet": "pub fn helper(x: i32) -> i32 {"
+    },
+    "usage_count": 5,
     "public": true
   }
 ]
