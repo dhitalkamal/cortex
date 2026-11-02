@@ -197,7 +197,7 @@ impl<'g> Index<'g> {
         candidates: &[&'g Symbol],
     ) -> Vec<&'g Symbol> {
         let Some(files) = self
-            .target_module(reference.file, prefix)
+            .qualified_target(reference.file, prefix)
             .and_then(|t| self.modules.get(t.as_slice()))
         else {
             return vec![];
@@ -207,6 +207,35 @@ impl<'g> Index<'g> {
             .copied()
             .filter(|d| d.scope.is_none() && files.contains(&d.file))
             .collect()
+    }
+
+    /// The loaded module a rust path qualifier names. A bare head segment
+    /// (`a::b`) is tried as a module brought in by `use x::a;`, then as a child
+    /// of the current module, then from the crate root.
+    fn qualified_target(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
+        let (head, rest) = match prefix.split_once("::") {
+            Some((h, r)) => (h, Some(r)),
+            None => (prefix, None),
+        };
+        if !matches!(head, "crate" | "self" | "super") {
+            let mut tries = Vec::new();
+            for imp in self.imports.get(&(file, head)).into_iter().flatten() {
+                if let Some(base) = imp.module.as_deref() {
+                    tries.push(match rest {
+                        Some(r) => format!("{base}::{head}::{r}"),
+                        None => format!("{base}::{head}"),
+                    });
+                }
+            }
+            tries.push(format!("self::{prefix}"));
+            for t in tries {
+                let target = self.target_module(file, &t);
+                if target.as_ref().is_some_and(|t| self.modules.contains_key(t.as_slice())) {
+                    return target;
+                }
+            }
+        }
+        self.target_module(file, prefix)
     }
 
     /// The module path an import prefix in `file` points at: a tsconfig path

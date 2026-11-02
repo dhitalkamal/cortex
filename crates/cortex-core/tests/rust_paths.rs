@@ -45,3 +45,26 @@ fn super_and_self_qualified_calls_resolve_through_the_module_tree() {
         assert_eq!(target[0].file, sub, "{how}::helper must reach src/app/sub.rs");
     }
 }
+
+#[test]
+fn bare_module_path_calls_resolve_from_root_child_and_use() {
+    let mut engine = Engine::new();
+    let a = engine.open("src/a.rs", "pub fn helper() -> i32 { 1 }\n");
+    let child = engine.open("src/app/sub.rs", "pub fn helper() -> i32 { 2 }\n");
+    engine.open("src/sub.rs", "pub fn helper() -> i32 { 9 }\n"); // decoy for the child case
+    // crate root: `a::helper` is the top-level module a
+    let root = engine.open("src/lib.rs", "pub fn run() -> i32 { a::helper() }\n");
+    // inside module app, `sub::helper` is the child app::sub, not crate::sub
+    let app = engine.open("src/app.rs", "pub fn run() -> i32 { sub::helper() }\n");
+    // `use crate::a;` brings module a into scope, then `a::helper` goes through it
+    let user = engine.open(
+        "src/deep/user.rs",
+        "use crate::a;\npub fn run() -> i32 { a::helper() }\n",
+    );
+
+    for (file, want, how) in [(root, a, "root a"), (app, child, "child sub"), (user, a, "use crate::a")] {
+        let target = resolve_ref(&engine, file, "helper");
+        assert_eq!(target.len(), 1, "{how}: one def expected, got {target:?}");
+        assert_eq!(target[0].file, want, "{how}: wrong file");
+    }
+}
