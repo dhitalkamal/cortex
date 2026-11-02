@@ -24,3 +24,9 @@ fn external_crate_import_binds_the_imported_name() {
     );
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn unused_external_import_is_still_reported() {
+    let msgs = messages("use serde_json::Value;\npub fn size() -> usize { 0 }\n");
+    assert_eq!(msgs, vec!["unused import `Value`".to_string()]);
+}
