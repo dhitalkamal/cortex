@@ -31,3 +31,14 @@ fn goto_definition_from_a_file_that_only_uses_the_name() {
         .unwrap();
     assert!(out.starts_with("src/a.rs:1:"), "first use is crate::a::helper: {out}");
 }
+
+#[test]
+fn find_usages_from_a_file_that_only_uses_the_name() {
+    let out = server()
+        .dispatch(
+            "find_usages",
+            &json!({ "path": "src/user.rs", "symbol": "helper" }),
+        )
+        .unwrap();
+    assert_eq!(out, "src/user.rs:2:15: crate::a::helper()", "a's only call");
+}
