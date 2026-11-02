@@ -1,4 +1,4 @@
 src/a.rs: function run_a | deps: src/util.rs
-src/util.rs: function helper, function lonely
 src/b.rs: function run_b | deps: src/util.rs
+src/util.rs: function helper, function lonely
 problems: 0

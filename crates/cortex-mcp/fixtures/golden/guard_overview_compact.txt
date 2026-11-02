@@ -1,6 +1,6 @@
 src/a.rs: function run_a | deps: src/util.rs
-src/util.rs: function helper
-src/bad.rs: function broken
 src/b.rs: function run_b | deps: src/util.rs
+src/bad.rs: function broken
 src/c.rs: function run_c | deps: src/util.rs
+src/util.rs: function helper
 problems: 1

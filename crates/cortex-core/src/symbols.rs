@@ -5,6 +5,8 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
 
 use crate::lang::Lang;
+pub(crate) use crate::scope::binding_scope;
+use crate::scope::{enclosing_scope, local_binding_scope};
 use crate::ts_refs::{dedupe_refs, is_declaration_name};
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
@@ -71,6 +73,22 @@ fn import_module(node: Node, rope: &Rope) -> Option<String> {
         }
     }
     None
+}
+
+/// go: true when `node` is the `name` of a `pkg.Name` qualified type.
+fn is_qualified_type_name(node: Node) -> bool {
+    node.parent().is_some_and(|p| {
+        p.kind() == "qualified_type"
+            && p.child_by_field_name("name")
+                .is_some_and(|n| n.id() == node.id())
+    })
+}
+
+/// go: the package name an unaliased import binds, the last path segment of
+/// the quoted path (`"net/http"` -> `http`).
+fn go_import_name(literal: &str) -> String {
+    let path = literal.trim_matches(|c| c == '"' || c == '`');
+    path.rsplit('/').next().unwrap_or(path).to_string()
 }
 
 /// The type a definition is a member of: the enclosing `impl` type (Rust) or
@@ -213,112 +231,9 @@ fn child_of_kind<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
         .find(|c| c.kind() == kind)
 }
 
-/// The nearest enclosing block a node sits inside — a definition's lexical
-/// scope. `None` at module level. Works across languages because Rust/Python
-/// use `block` and TypeScript uses `statement_block` for function bodies.
-fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
-    let mut current = node.parent();
-    while let Some(parent) = current {
-        match parent.kind() {
-            "block" | "statement_block" => {
-                return Some((parent.start_byte(), parent.end_byte()));
-            }
-            _ => current = parent.parent(),
-        }
-    }
-    None
-}
-
-/// The scope of a local binding (`@def.binding`): the whole enclosing lambda,
-/// function or comprehension node (python and typescript), narrowed to the
-/// block or loop for typescript const/let. Parameters live outside a function's body block and
-/// a lambda has no block, so `enclosing_scope` would miss both.
-fn local_binding_scope(node: Node) -> Option<(usize, usize)> {
-    let mut current = node.parent();
-    let mut root = node;
-    // set once the walk passes a `var` declaration, which is function scoped
-    let mut function_scoped = false;
-    while let Some(parent) = current {
-        // typescript lexical scopes: const/let live in their block, a loop
-        // variable in its loop. `var` skips both and runs on to the function.
-        match parent.kind() {
-            "variable_declaration" => function_scoped = true,
-            "statement_block" if !function_scoped => {
-                return Some((parent.start_byte(), parent.end_byte()));
-            }
-            // python also has for_statement but its loop target outlives the
-            // loop; only the c-style typescript form has an initializer
-            "for_statement"
-                if !function_scoped && parent.child_by_field_name("initializer").is_some() =>
-            {
-                return Some((parent.start_byte(), parent.end_byte()));
-            }
-            "for_in_statement" => {
-                let is_var = parent
-                    .child_by_field_name("kind")
-                    .is_some_and(|k| k.kind() == "var");
-                if !is_var && !function_scoped {
-                    return Some((parent.start_byte(), parent.end_byte()));
-                }
-            }
-            _ => {}
-        }
-        if matches!(
-            parent.kind(),
-            "lambda"
-                | "function_definition"
-                | "function_declaration"
-                | "function_expression"
-                | "arrow_function"
-                | "method_definition"
-                | "catch_clause"
-                | "class_declaration"
-                | "abstract_class_declaration"
-                | "interface_declaration"
-                | "type_alias_declaration"
-                | "mapped_type"
-                | "conditional_type"
-                | "function_signature"
-                | "method_signature"
-                | "list_comprehension"
-                | "set_comprehension"
-                | "dictionary_comprehension"
-                | "generator_expression"
-        ) {
-            return Some((parent.start_byte(), parent.end_byte()));
-        }
-        root = parent;
-        current = parent.parent();
-    }
-    // module level (a `with ... as name`): scope to the whole file, so the name
-    // resolves anywhere in it but, being scoped, never leaks to importing files
-    Some((root.start_byte(), root.end_byte()))
-}
-
 /// A local variable/parameter and its inferred type, visible within a byte
 /// range: `(name, type, scope_lo, scope_hi)`.
 pub type Binding = (String, String, usize, usize);
-
-/// The visibility range of a binding: its nearest enclosing block, or — for a
-/// parameter, which lives outside the body block — the enclosing function.
-pub(crate) fn binding_scope(node: Node) -> Option<(usize, usize)> {
-    let mut current = node.parent();
-    while let Some(parent) = current {
-        match parent.kind() {
-            "block"
-            | "statement_block"
-            | "function_item"
-            | "function_definition"
-            | "function_declaration"
-            | "method_declaration"
-            | "method_definition" => {
-                return Some((parent.start_byte(), parent.end_byte()));
-            }
-            _ => current = parent.parent(),
-        }
-    }
-    None
-}
 
 /// Pair each `@name` capture with its `@type` within a match, scoping the
 /// binding to the name's enclosing block.
@@ -422,6 +337,11 @@ pub fn extract_range(
             {
                 continue;
             }
+            // go: the type after a package qualifier (`http.Client`) belongs to
+            // the package, not to this file's scope, so it is never a bare type
+            if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(cap.node) {
+                continue;
+            }
             let mut kind = SymbolKind::from_capture(capture);
             let role = if capture.starts_with("def") {
                 SymbolRole::Def
@@ -441,7 +361,7 @@ pub fn extract_range(
             }
             let range = cap.node.byte_range();
             let scope = if kind == SymbolKind::Binding {
-                local_binding_scope(cap.node)
+                local_binding_scope(cap.node, lang)
             } else if role == SymbolRole::Def {
                 enclosing_scope(cap.node)
             } else {
@@ -452,7 +372,14 @@ pub fn extract_range(
             } else {
                 None
             };
-            let name = rope.byte_slice(range.clone()).to_string();
+            let mut name = rope.byte_slice(range.clone()).to_string();
+            // go: an unaliased import binds the last segment of its path string
+            if lang == Lang::Go
+                && role == SymbolRole::Import
+                && cap.node.kind() != "package_identifier"
+            {
+                name = go_import_name(&name);
+            }
             // visibility and attributes are meaningful only for definitions.
             let exported = role != SymbolRole::Def || is_exported(cap.node, lang, &name);
             let attributed = role == SymbolRole::Def && is_attributed(cap.node, lang);

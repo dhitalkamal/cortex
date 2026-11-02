@@ -41,6 +41,19 @@ pub fn dir_path(path: &str) -> Vec<String> {
     segs
 }
 
+/// Normalized parent-directory key for a file path, used to group Go files into
+/// a package. Backslashes become `/`, empty and `.` segments are dropped, and the
+/// filename is removed, so `./a/x.go`, `a/x.go` and `a\\x.go` all give `a`.
+pub fn raw_dir_key(path: &str) -> String {
+    let norm = path.replace('\\', "/");
+    let mut segs: Vec<&str> = norm
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != ".")
+        .collect();
+    segs.pop(); // drop the filename component
+    segs.join("/")
+}
+
 /// Resolve an import to a target module path, dispatching on language. Rust uses
 /// `::` paths (`crate`/`super`/`self`); Python uses dotted and dot-relative
 /// packages; TypeScript uses relative specifiers. Languages without a module
@@ -139,6 +152,17 @@ pub fn resolve_prefix(current: &[String], prefix: &str) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn raw_dir_key_normalizes() {
+        use super::raw_dir_key as k;
+        assert_eq!(k("./a/x.go"), "a");
+        assert_eq!(k("a/./y.go"), "a");
+        assert_eq!(k("a\\x.go"), "a");
+        assert_eq!(k("./x.go"), "");
+        assert_eq!(k("x.go"), "");
+        assert_eq!(k("a/b/x.go"), "a/b");
+    }
+
     #[test]
     fn bare_package_specifiers() {
         use super::is_bare_package_specifier as b;

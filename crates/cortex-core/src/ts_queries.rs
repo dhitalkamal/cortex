@@ -39,7 +39,7 @@ macro_rules! jsx_tags {
 }
 
 /// typescript parameter and catch bindings (@def.binding, scoped to the whole
-/// function or catch clause by symbols::local_binding_scope). generic type
+/// function or catch clause by scope::local_binding_scope). generic type
 /// parameters bind here too, scoped to their declaration. typescript wraps
 /// every formal parameter in required_parameter or optional_parameter, whose
 /// pattern is an identifier or a destructuring/rest pattern (see ts_patterns). only
@@ -63,7 +63,7 @@ macro_rules! ts_params {
 /// typescript destructuring pattern bindings. patterns can nest to any depth
 /// and tree-sitter queries match descendants, so these node-level forms cover
 /// parameters, declarations and for-in/of heads alike without naming the
-/// parent. scope comes from symbols::local_binding_scope.
+/// parent. scope comes from scope::local_binding_scope.
 macro_rules! ts_patterns {
     () => {
         "(shorthand_property_identifier_pattern) @def.binding\n\

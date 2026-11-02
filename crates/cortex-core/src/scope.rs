@@ -1,0 +1,135 @@
+//! lexical scope lookups for symbol extraction: which byte range a
+//! definition or local binding is visible in.
+
+use tree_sitter::Node;
+
+use crate::lang::Lang;
+
+/// The nearest enclosing block a node sits inside - a definition's lexical
+/// scope. `None` at module level. Works across languages because Rust/Python
+/// use `block` and TypeScript uses `statement_block` for function bodies.
+pub(crate) fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
+    let mut current = node.parent();
+    while let Some(parent) = current {
+        match parent.kind() {
+            "block" | "statement_block" => {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            _ => current = parent.parent(),
+        }
+    }
+    None
+}
+
+/// The scope of a local binding (`@def.binding`): the whole enclosing lambda,
+/// function or comprehension node (python and typescript), narrowed to the
+/// block or loop for typescript const/let. Parameters live outside a function's body block and
+/// a lambda has no block, so `enclosing_scope` would miss both.
+pub(crate) fn local_binding_scope(node: Node, lang: Lang) -> Option<(usize, usize)> {
+    let mut current = node.parent();
+    let mut root = node;
+    // set once the walk passes a `var` declaration, which is function scoped
+    let mut function_scoped = false;
+    while let Some(parent) = current {
+        // typescript lexical scopes: const/let live in their block, a loop
+        // variable in its loop. `var` skips both and runs on to the function.
+        match parent.kind() {
+            "variable_declaration" => function_scoped = true,
+            "statement_block" if !function_scoped => {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            // python also has for_statement but its loop target outlives the
+            // loop; only the c-style typescript form has an initializer
+            "for_statement"
+                if !function_scoped && parent.child_by_field_name("initializer").is_some() =>
+            {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            "for_in_statement" => {
+                let is_var = parent
+                    .child_by_field_name("kind")
+                    .is_some_and(|k| k.kind() == "var");
+                if !is_var && !function_scoped {
+                    return Some((parent.start_byte(), parent.end_byte()));
+                }
+            }
+            _ => {}
+        }
+        if matches!(
+            parent.kind(),
+            "lambda"
+                | "function_definition"
+                | "function_declaration"
+                | "function_expression"
+                | "arrow_function"
+                | "method_definition"
+                | "catch_clause"
+                | "class_declaration"
+                | "abstract_class_declaration"
+                | "interface_declaration"
+                | "type_alias_declaration"
+                | "mapped_type"
+                | "conditional_type"
+                | "function_signature"
+                | "method_signature"
+                | "method_declaration"
+                | "func_literal"
+                | "list_comprehension"
+                | "set_comprehension"
+                | "dictionary_comprehension"
+                | "generator_expression"
+        ) || (lang == Lang::Go && is_go_local_scope(parent.kind()))
+        {
+            return Some((parent.start_byte(), parent.end_byte()));
+        }
+        root = parent;
+        current = parent.parent();
+    }
+    // go package level (var/const outside any function): no scope, so the name
+    // is visible to every file of the package
+    if lang == Lang::Go {
+        return None;
+    }
+    // module level (a `with ... as name`): scope to the whole file, so the name
+    // resolves anywhere in it but, being scoped, never leaks to importing files
+    Some((root.start_byte(), root.end_byte()))
+}
+
+/// Go nodes that bound a local: a block, a statement whose init clause or
+/// alias declares names (if, for, switch), or a case clause body.
+fn is_go_local_scope(kind: &str) -> bool {
+    matches!(
+        kind,
+        "block"
+            | "if_statement"
+            | "for_statement"
+            | "expression_switch_statement"
+            | "type_switch_statement"
+            | "expression_case"
+            | "type_case"
+            | "default_case"
+            | "communication_case"
+            | "select_statement"
+    )
+}
+
+/// The visibility range of a binding: its nearest enclosing block, or, for a
+/// parameter, which lives outside the body block, the enclosing function.
+pub(crate) fn binding_scope(node: Node) -> Option<(usize, usize)> {
+    let mut current = node.parent();
+    while let Some(parent) = current {
+        match parent.kind() {
+            "block"
+            | "statement_block"
+            | "function_item"
+            | "function_definition"
+            | "function_declaration"
+            | "method_declaration"
+            | "method_definition" => {
+                return Some((parent.start_byte(), parent.end_byte()));
+            }
+            _ => current = parent.parent(),
+        }
+    }
+    None
+}

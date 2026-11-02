@@ -14,6 +14,7 @@ pub struct Graph {
     langs: HashMap<FileId, Lang>,
     modules: HashMap<FileId, Vec<String>>,
     dirs: HashMap<FileId, Vec<String>>,
+    raw_dirs: HashMap<FileId, String>,
     /// True once a whole project has been loaded (not just hand-opened files).
     /// Top-level unused-detection is only sound in this closed-world mode.
     whole_program: bool,
@@ -64,6 +65,16 @@ impl Graph {
 
     pub(crate) fn dir_of(&self, file: FileId) -> &[String] {
         self.dirs.get(&file).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// Record a file's raw parent directory (no `src/` stripping), the go
+    /// package key: one directory is one package.
+    pub fn set_file_raw_dir(&mut self, file: FileId, dir: String) {
+        self.raw_dirs.insert(file, dir);
+    }
+
+    pub(crate) fn raw_dir_of(&self, file: FileId) -> &str {
+        self.raw_dirs.get(&file).map(String::as_str).unwrap_or("")
     }
 
     /// Record that the graph now holds a whole program (a closed world), which
