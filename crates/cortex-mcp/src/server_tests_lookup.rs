@@ -105,3 +105,30 @@ fn a_name_absent_from_the_file_says_so() {
         .unwrap_err();
     assert_eq!(err, "no symbol named helper on line 1 of src/user.rs");
 }
+
+#[test]
+fn relative_path_resolves_against_the_loaded_root() {
+    let root = format!("{}/fixtures/compact", env!("CARGO_MANIFEST_DIR"));
+    let mut server = Server::new();
+    server
+        .dispatch("load_project", &json!({ "root": root }))
+        .unwrap();
+    let ask = |server: &mut Server, tool: &str, path: &str| {
+        server.dispatch(tool, &json!({ "path": path, "symbol": "helper" }))
+    };
+    let absolute = format!("{root}/src/util.rs");
+    for tool in ["find_usages", "goto_definition", "context"] {
+        let want = ask(&mut server, tool, &absolute).unwrap();
+        for rel in ["src/util.rs", "./src/util.rs"] {
+            assert_eq!(
+                ask(&mut server, tool, rel).unwrap(),
+                want,
+                "{tool} with {rel}"
+            );
+        }
+    }
+    let deps = server
+        .dispatch("dependencies", &json!({ "path": "src/a.rs" }))
+        .unwrap();
+    assert!(deps.contains("src/util.rs"), "{deps}");
+}

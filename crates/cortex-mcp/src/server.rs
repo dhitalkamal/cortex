@@ -4,6 +4,7 @@ use cortex_agent::Agent;
 use cortex_core::FileId;
 use serde_json::{json, Value};
 
+use crate::args::{num_arg, opt_num_arg, str_arg, validate_identifier, validate_range};
 use crate::compact::{render_context, render_defs, render_dependencies, render_locations};
 use crate::format::{pretty, Format};
 use crate::schema::tool_schemas;
@@ -199,7 +200,19 @@ impl Server {
             .get(&path)
             .copied()
             .or_else(|| self.agent.id_of(&path))
+            .or_else(|| self.agent.id_of(&self.under_root(&path)?))
             .ok_or_else(|| format!("file not open: {path}"))
+    }
+
+    /// A relative `path` joined onto the load_project root, the same base the
+    /// tools print paths relative to. `None` for an absolute path or no root.
+    fn under_root(&self, path: &str) -> Option<String> {
+        let root = self.root.as_deref()?;
+        if std::path::Path::new(path).is_absolute() {
+            return None;
+        }
+        let rel = path.trim_start_matches("./");
+        Some(format!("{}/{rel}", root.trim_end_matches(['/', '\\'])))
     }
 
     fn at(&self, args: &Value) -> Result<(FileId, usize), String> {
@@ -224,58 +237,6 @@ impl Default for Server {
     }
 }
 
-/// An optional number argument; absent or not a number is `None`.
-fn opt_num_arg(args: &Value, key: &str) -> Option<usize> {
-    args.get(key).and_then(Value::as_u64).map(|n| n as usize)
-}
-
-fn num_arg(args: &Value, key: &str) -> Result<usize, String> {
-    args.get(key)
-        .and_then(Value::as_u64)
-        .map(|n| n as usize)
-        .ok_or_else(|| format!("missing number argument: {key}"))
-}
-
-fn str_arg(args: &Value, key: &str) -> Result<String, String> {
-    args.get(key)
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .ok_or_else(|| format!("missing argument: {key}"))
-}
-
-/// Reject a byte range that would panic when sliced: empty/inverted,
-/// past the end of the file, or landing mid-character in a multi-byte
-/// UTF-8 sequence. Checked against the file's current text before the
-/// range ever reaches the engine's slicing code.
-fn validate_range(src: &str, start: usize, end: usize) -> Result<(), String> {
-    if start >= end || end > src.len() {
-        return Err(format!(
-            "invalid range {start}..{end}: start must be less than end and within the file ({} bytes)",
-            src.len()
-        ));
-    }
-    if !src.is_char_boundary(start) || !src.is_char_boundary(end) {
-        return Err(format!(
-            "invalid range {start}..{end}: offsets must fall on a UTF-8 character boundary"
-        ));
-    }
-    Ok(())
-}
-
-/// Reject a rename/extract target that isn't a valid identifier - empty,
-/// or containing whitespace or other characters that would splice into
-/// broken code silently.
-fn validate_identifier(name: &str) -> Result<(), String> {
-    let mut chars = name.chars();
-    let starts_ok = chars.next().is_some_and(|c| c.is_alphabetic() || c == '_');
-    let rest_ok = chars.all(|c| c.is_alphanumeric() || c == '_');
-    if starts_ok && rest_ok {
-        Ok(())
-    } else {
-        Err(format!("invalid identifier: {name:?}"))
-    }
-}
-
 fn result(id: Option<Value>, res: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": res })
 }
@@ -289,96 +250,8 @@ fn tool_text(text: String, is_error: bool) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn open(server: &mut Server, path: &str, text: &str) {
-        server
-            .dispatch("open_file", &json!({ "path": path, "text": text }))
-            .unwrap();
-    }
-
-    #[test]
-    fn extract_rejects_non_char_boundary_offsets_without_panicking() {
-        let mut server = Server::new();
-        // "fn f(){ aé }" - é spans bytes 9..11; end=10 lands mid-character.
-        // This exact input used to crash the whole process.
-        open(&mut server, "e.rs", "fn f(){ aé }");
-
-        let err = server
-            .dispatch(
-                "extract",
-                &json!({ "path": "e.rs", "start": 8, "end": 10, "name": "go" }),
-            )
-            .expect_err("non-char-boundary offsets must be rejected, not silently accepted");
-
-        assert!(err.contains("character boundary"), "{err}");
-    }
-
-    #[test]
-    fn extract_rejects_empty_name() {
-        let mut server = Server::new();
-        open(&mut server, "e.rs", "fn f() { 1 + 1; }\n");
-
-        let err = server
-            .dispatch(
-                "extract",
-                &json!({ "path": "e.rs", "start": 9, "end": 14, "name": "" }),
-            )
-            .expect_err("empty extract name must be rejected");
-        assert!(err.contains("invalid identifier"), "{err}");
-    }
-
-    #[test]
-    fn rename_rejects_name_with_whitespace() {
-        let mut server = Server::new();
-        open(
-            &mut server,
-            "e.rs",
-            "fn helper() {}\nfn main() { helper(); }\n",
-        );
-
-        let err = server
-            .dispatch(
-                "rename",
-                &json!({ "path": "e.rs", "symbol": "helper", "new_name": "a b" }),
-            )
-            .expect_err("rename target with whitespace must be rejected");
-        assert!(err.contains("invalid identifier"), "{err}");
-    }
-
-    #[test]
-    fn rename_rejects_empty_name() {
-        let mut server = Server::new();
-        open(
-            &mut server,
-            "e.rs",
-            "fn helper() {}\nfn main() { helper(); }\n",
-        );
-
-        let err = server
-            .dispatch(
-                "rename",
-                &json!({ "path": "e.rs", "symbol": "helper", "new_name": "" }),
-            )
-            .expect_err("empty rename target must be rejected");
-        assert!(err.contains("invalid identifier"), "{err}");
-    }
-
-    #[test]
-    fn extract_with_valid_char_boundary_offsets_still_works() {
-        let mut server = Server::new();
-        open(&mut server, "e.rs", "fn f(){ aé }");
-
-        // start=8 (before 'a'), end=11 (right after the 2-byte é) are both
-        // valid boundaries - this must keep working after the fix.
-        let ok = server.dispatch(
-            "extract",
-            &json!({ "path": "e.rs", "start": 8, "end": 11, "name": "go" }),
-        );
-        assert!(ok.is_ok(), "{ok:?}");
-    }
-}
+#[path = "server_tests_validate.rs"]
+mod validate_tests;
 
 #[cfg(test)]
 #[path = "server_tests.rs"]
