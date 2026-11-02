@@ -30,7 +30,12 @@ fn rel_line(loc: &Location) -> String {
         .strip_prefix(&format!("{}/", fixture_root()))
         .unwrap_or_else(|| panic!("fixture path not under root: {}", loc.path));
     let tag = loc.kind.map(|k| format!("[{k}] ")).unwrap_or_default();
-    format!("{rel}:{}:{}: {tag}{}", loc.line, loc.column, loc.snippet.trim())
+    format!(
+        "{rel}:{}:{}: {tag}{}",
+        loc.line,
+        loc.column,
+        loc.snippet.trim()
+    )
 }
 
 // hit order from the engine is not stable across runs, so multi-hit
@@ -78,7 +83,10 @@ fn find_usages_tags_import_lines() {
         )
         .unwrap();
 
-    let imports: Vec<&str> = out.lines().filter(|l| l.contains("use crate::util::helper")).collect();
+    let imports: Vec<&str> = out
+        .lines()
+        .filter(|l| l.contains("use crate::util::helper"))
+        .collect();
     assert_eq!(
         imports,
         vec![
@@ -87,7 +95,10 @@ fn find_usages_tags_import_lines() {
         ],
         "{out}"
     );
-    assert!(out.lines().filter(|l| !l.contains("use crate")).all(|l| !l.contains("[import]")));
+    assert!(out
+        .lines()
+        .filter(|l| !l.contains("use crate"))
+        .all(|l| !l.contains("[import]")));
 }
 
 #[test]

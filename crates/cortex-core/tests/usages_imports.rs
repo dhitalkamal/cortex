@@ -44,7 +44,10 @@ fn rust_use_and_pub_use_lines_import_the_def() {
     let reexport = "pub(crate) use crate::scope::".len();
     let plain = "use crate::symbols::".len();
     assert_eq!(got, vec![(symbols, reexport), (user, plain)]);
-    assert_eq!(importers(&engine, other, "helper"), vec![(decoy_user, "use crate::other::".len())]);
+    assert_eq!(
+        importers(&engine, other, "helper"),
+        vec![(decoy_user, "use crate::other::".len())]
+    );
 }
 
 #[test]
@@ -54,5 +57,8 @@ fn python_from_import_imports_the_def() {
     engine.open("b.py", "def helper():\n    return 2\n"); // decoy
     let main = engine.open("main.py", "from a import helper\nhelper()\n");
 
-    assert_eq!(importers(&engine, a, "helper"), vec![(main, "from a import ".len())]);
+    assert_eq!(
+        importers(&engine, a, "helper"),
+        vec![(main, "from a import ".len())]
+    );
 }

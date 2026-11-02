@@ -28,6 +28,9 @@ fn find_usages_appends_tagged_import_lines_after_calls() {
     );
 
     let json = serde_json::to_value(&hits).unwrap();
-    assert!(json[0].get("kind").is_none(), "call sites keep their old json");
+    assert!(
+        json[0].get("kind").is_none(),
+        "call sites keep their old json"
+    );
     assert_eq!(json[1]["kind"], "import");
 }
