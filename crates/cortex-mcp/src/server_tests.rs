@@ -29,7 +29,13 @@ fn rel_line(loc: &Location) -> String {
         .path
         .strip_prefix(&format!("{}/", fixture_root()))
         .unwrap_or_else(|| panic!("fixture path not under root: {}", loc.path));
-    format!("{rel}:{}:{}: {}", loc.line, loc.column, loc.snippet.trim())
+    let tag = loc.kind.map(|k| format!("[{k}] ")).unwrap_or_default();
+    format!(
+        "{rel}:{}:{}: {tag}{}",
+        loc.line,
+        loc.column,
+        loc.snippet.trim()
+    )
 }
 
 // hit order from the engine is not stable across runs, so multi-hit
@@ -65,6 +71,34 @@ fn find_usages_is_one_relative_line_per_hit() {
     assert!(!out.contains("\n\n") && !out.ends_with('\n'));
     assert!(!out.ends_with('\n'));
     assert!(out.lines().all(|l| !l.contains(&fixture_root())), "{out}");
+}
+
+#[test]
+fn find_usages_tags_import_lines() {
+    let mut server = loaded(&fixture_root());
+    let out = server
+        .dispatch(
+            "find_usages",
+            &json!({ "path": util_path(), "symbol": "helper" }),
+        )
+        .unwrap();
+
+    let imports: Vec<&str> = out
+        .lines()
+        .filter(|l| l.contains("use crate::util::helper"))
+        .collect();
+    assert_eq!(
+        imports,
+        vec![
+            "src/a.rs:1:18: [import] use crate::util::helper;",
+            "src/b.rs:1:18: [import] use crate::util::helper;",
+        ],
+        "{out}"
+    );
+    assert!(out
+        .lines()
+        .filter(|l| !l.contains("use crate"))
+        .all(|l| !l.contains("[import]")));
 }
 
 #[test]

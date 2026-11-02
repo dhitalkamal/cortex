@@ -8,6 +8,10 @@ pub struct Location {
     pub line: usize,
     pub column: usize,
     pub snippet: String,
+    /// `Some("import")` for an import line in find_usages; absent for plain
+    /// references, so their json is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<&'static str>,
 }
 
 /// The compact semantic card an agent gets for a symbol — signature, where it
