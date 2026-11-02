@@ -81,3 +81,21 @@ fn only_lookup_tools_advertise_line() {
         assert!(!has_line(t), "{t} does not use the lookup, so no line");
     }
 }
+
+#[test]
+fn a_name_absent_from_the_file_says_so() {
+    let err = server()
+        .dispatch(
+            "goto_definition",
+            &json!({ "path": "src/user.rs", "symbol": "missing" }),
+        )
+        .unwrap_err();
+    assert_eq!(err, "no symbol named missing in src/user.rs");
+    let err = server()
+        .dispatch(
+            "goto_definition",
+            &json!({ "path": "src/user.rs", "symbol": "helper", "line": 1 }),
+        )
+        .unwrap_err();
+    assert_eq!(err, "no symbol named helper on line 1 of src/user.rs");
+}

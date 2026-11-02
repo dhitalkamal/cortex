@@ -140,7 +140,7 @@ fn unknown_symbol_is_an_error() {
         .dispatch("context", &json!({ "path": "m.rs", "symbol": "ghost" }))
         .expect_err("unknown symbol must error");
     assert!(
-        err.contains("symbol not found") || err.contains("no definition named"),
+        err.contains("symbol not found") || err.contains("no symbol named ghost"),
         "{err}"
     );
 }

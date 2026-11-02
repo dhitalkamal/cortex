@@ -205,10 +205,15 @@ impl Server {
     fn at(&self, args: &Value) -> Result<(FileId, usize), String> {
         let file = self.file(args)?;
         let symbol = str_arg(args, "symbol")?;
+        let path = str_arg(args, "path")?;
+        let line = opt_num_arg(args, "line");
         let byte = self
             .agent
-            .locate_use(file, &symbol, opt_num_arg(args, "line"))
-            .ok_or_else(|| format!("no definition named {symbol}"))?;
+            .locate_use(file, &symbol, line)
+            .ok_or_else(|| match line {
+                Some(l) => format!("no symbol named {symbol} on line {l} of {path}"),
+                None => format!("no symbol named {symbol} in {path}"),
+            })?;
         Ok((file, byte))
     }
 }
