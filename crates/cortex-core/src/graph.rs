@@ -194,6 +194,30 @@ impl Graph {
         self.files.get(&file)?.iter().find(|s| s.contains(byte))
     }
 
+    /// The imports (`use`, `pub use`, `from x import`) that bring `def` into
+    /// another file.
+    pub fn importers(&self, def: &Symbol) -> Vec<Symbol> {
+        let index = crate::index::Index::new(self);
+        self.symbols()
+            .filter(|imp| imp.role == SymbolRole::Import && imp.name == def.name)
+            .filter(|imp| {
+                // resolve the imported name as a use in the importing file; the
+                // resolver already follows the import (and rust re-exports)
+                let as_use = Symbol {
+                    role: SymbolRole::Ref,
+                    module: None,
+                    scope: None,
+                    ..(*imp).clone()
+                };
+                index
+                    .resolve(&as_use)
+                    .iter()
+                    .any(|d| d.file == def.file && d.start_byte == def.start_byte)
+            })
+            .cloned()
+            .collect()
+    }
+
     pub fn symbol_count(&self) -> usize {
         self.files.values().map(Vec::len).sum()
     }
