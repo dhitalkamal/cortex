@@ -46,7 +46,11 @@ fn generic_type_params_are_bound_in_their_item() {
 #[test]
 fn generic_param_does_not_leak_out_of_its_item() {
     let msgs = messages("pub fn a<T>(x: T) -> T { x }\npub fn b(y: T) {}\n");
-    assert_eq!(msgs, vec!["unresolved type `T`".to_string()], "only b's T is wrong");
+    assert_eq!(
+        msgs,
+        vec!["unresolved type `T`".to_string()],
+        "only b's T is wrong"
+    );
 }
 
 #[test]
