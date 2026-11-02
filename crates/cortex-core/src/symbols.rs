@@ -386,7 +386,12 @@ pub fn extract_range(
                 name = go_import_name(&name);
             }
             // visibility and attributes are meaningful only for definitions.
-            let exported = role != SymbolRole::Def || is_exported(cap.node, lang, &name);
+            // a rust import is exported only as a `pub use` re-export
+            let exported = if role == SymbolRole::Import && lang == Lang::Rust {
+                crate::rust_paths::is_reexport(cap.node)
+            } else {
+                role != SymbolRole::Def || is_exported(cap.node, lang, &name)
+            };
             let attributed = role == SymbolRole::Def && is_attributed(cap.node, lang);
             out.push(Symbol {
                 name,

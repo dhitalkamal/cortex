@@ -28,6 +28,12 @@ fn is_builtin(g: &Graph, s: &Symbol) -> bool {
     g.lang_of(s.file).is_some_and(|l| l.is_builtin(&s.name))
 }
 
+/// A rust `pub use` re-export exists for other modules to reach through, so
+/// it is not reported unused from its own file.
+fn is_rust_reexport(g: &Graph, s: &Symbol) -> bool {
+    s.exported && g.lang_of(s.file) == Some(crate::lang::Lang::Rust)
+}
+
 /// Per-symbol checks: unresolved references, unused definitions, and imports
 /// that are either shadowed by a local definition or unused.
 fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
@@ -99,7 +105,8 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             SymbolRole::Import
                 if !res.import_is_used(s)
                     && !is_builtin(g, s)
-                    && !is_plain_module_import(g, &index, s) =>
+                    && !is_plain_module_import(g, &index, s)
+                    && !is_rust_reexport(g, s) =>
             {
                 out.push(diag(
                     s,

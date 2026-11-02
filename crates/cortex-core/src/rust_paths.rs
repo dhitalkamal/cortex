@@ -44,3 +44,19 @@ fn in_use_item(node: Node) -> bool {
     }
     false
 }
+
+/// Whether a rust import sits in a `pub` / `pub(crate)` use item, i.e. a
+/// re-export other modules reach through.
+pub(crate) fn is_reexport(node: Node) -> bool {
+    let mut current = node.parent();
+    while let Some(n) = current {
+        if n.kind() == "use_declaration" {
+            let mut cursor = n.walk();
+            return n
+                .children(&mut cursor)
+                .any(|c| c.kind() == "visibility_modifier");
+        }
+        current = n.parent();
+    }
+    false
+}

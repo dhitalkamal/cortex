@@ -180,6 +180,13 @@ impl<'g> Index<'g> {
                     && (!precise || target_files.contains(&d.file))
             })
             .collect();
+        // rust: the imported module may only re-export the name (`pub use`)
+        if found.is_empty() && precise && lang == Some(Lang::Rust) {
+            let mut files: Vec<FileId> = target_files.into_iter().collect();
+            files.sort();
+            let name = reference.name.as_str();
+            return self.defs_through_reexports(&files, name, candidates, &mut HashSet::new());
+        }
         // an import of an external module still binds its name: with no
         // project definition behind it, the reference resolves to the import.
         if found.is_empty() && lang.is_some_and(|l| l.imports_bind_locally()) {

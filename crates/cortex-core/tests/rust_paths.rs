@@ -109,3 +109,20 @@ fn qualified_call_follows_a_pub_use_re_export() {
     assert_eq!(target[0].file, scope);
     assert_eq!(engine.graph().usages(&def_in(&engine, scope, "helper")).len(), 1);
 }
+
+#[test]
+fn imported_name_follows_a_pub_use_re_export() {
+    let mut engine = Engine::new();
+    let scope = engine.open("src/scope.rs", "pub fn helper() -> i32 { 1 }\n");
+    engine.open("src/other.rs", "pub fn helper() -> i32 { 9 }\n"); // decoy
+    engine.open("src/symbols.rs", "pub use crate::scope::helper;\n");
+    let user = engine.open(
+        "src/engine/infer.rs",
+        "use crate::symbols::helper;\nfn run() -> i32 { helper() }\n",
+    );
+
+    let target = resolve_ref(&engine, user, "helper");
+    assert_eq!(target.len(), 1, "got {target:?}");
+    assert_eq!(target[0].file, scope);
+    assert!(engine.graph().diagnostics().is_empty(), "{:?}", engine.graph().diagnostics());
+}
