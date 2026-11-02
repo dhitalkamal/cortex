@@ -178,3 +178,19 @@ fn type_qualified_call_picks_the_imported_type_among_same_named_ones() {
     assert_eq!(target.len(), 1, "got {target:?}");
     assert_eq!(target[0].file, a);
 }
+
+#[test]
+fn qualified_type_path_counts_as_a_usage_of_the_struct() {
+    let mut engine = Engine::new();
+    let types = engine.open("src/types.rs", "pub struct Symbol;\n");
+    engine.open("src/other.rs", "pub struct Symbol;\n"); // decoy
+    let user = engine.open(
+        "src/graph.rs",
+        "pub fn first(s: crate::types::Symbol) -> Option<crate::types::Symbol> { Some(s) }\n",
+    );
+
+    let target = resolve_ref(&engine, user, "Symbol");
+    assert_eq!(target.len(), 1, "got {target:?}");
+    assert_eq!(target[0].file, types);
+    assert_eq!(engine.graph().usages(&def_in(&engine, types, "Symbol")).len(), 2);
+}

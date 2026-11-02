@@ -8,7 +8,7 @@ use tree_sitter::Node;
 /// The qualifier of a rust reference that is the last segment of a path:
 /// `crate::a` for the `helper` in `crate::a::helper`. `None` for a bare name.
 pub(crate) fn qualifier(node: Node, rope: &Rope) -> Option<String> {
-    let parent = node.parent().filter(|p| p.kind() == "scoped_identifier")?;
+    let parent = node.parent().filter(|p| is_path(*p))?;
     if parent.child_by_field_name("name") != Some(node) {
         return None;
     }
@@ -28,10 +28,15 @@ pub(crate) fn skip_ref(node: Node) -> bool {
     }
     let inner_segment = parent
         .parent()
-        .filter(|g| g.kind() == "scoped_identifier")
+        .filter(|g| is_path(*g))
         .and_then(|g| g.child_by_field_name("path"))
         == Some(parent);
     inner_segment || in_use_item(parent)
+}
+
+// a value path (`a::f`) or a type path (`a::Type`)
+fn is_path(node: Node) -> bool {
+    matches!(node.kind(), "scoped_identifier" | "scoped_type_identifier")
 }
 
 fn in_use_item(node: Node) -> bool {
