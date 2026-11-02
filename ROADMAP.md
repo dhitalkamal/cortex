@@ -57,9 +57,6 @@ crate, an enum variant) stays silent instead of being reported unresolved.
 
 **What still remains.**
 
-- **MCP name lookup from a usage file**: the name-based tools (`goto_definition`,
-  `find_usages`, `rename`, ...) locate `symbol` by a definition in `path`, so
-  asking from a file that only uses the name fails; the engine resolves it.
 
 - **TS `tsconfig` path aliases** and non-relative (bare) resolution: relative
   specifiers work, but `paths`/`baseUrl` mappings and node_modules are not read.
