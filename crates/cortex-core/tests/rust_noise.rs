@@ -1,0 +1,26 @@
+// rust names cortex cannot see the definition of, but which are fine: types
+// imported from crates outside the project, generic type parameters, the
+// inferred `_` type and `Self`. none of them may be reported unresolved, while
+// real mistakes (an unused import, a generic used outside its item) still are.
+use cortex_core::Engine;
+
+// the diagnostic messages for one file's source.
+fn messages(src: &str) -> Vec<String> {
+    let mut engine = Engine::new();
+    engine.open("src/main.rs", src);
+    engine
+        .graph()
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
+}
+
+#[test]
+fn external_crate_import_binds_the_imported_name() {
+    let msgs = messages(
+        "use serde_json::Value;\nuse ropey::Rope;\n\
+         pub fn size(v: Value) -> usize { let r = Rope::new(); r.len_bytes() + v.to_string().len() }\n",
+    );
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}
