@@ -328,94 +328,98 @@ pub fn extract_range(
     let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
     while let Some(m) = it.next() {
         for cap in m.captures {
-            let capture = names[cap.index as usize];
-            // typescript captures every identifier as a ref; skip the ones
-            // that are declaration names
-            if capture.starts_with("ref")
-                && matches!(lang, Lang::TypeScript | Lang::Tsx)
-                && is_declaration_name(cap.node, rope)
-            {
-                continue;
+            // a rust pattern root expands to the local names it binds
+            let expanded =
+                crate::rust_locals::expand(lang, names[cap.index as usize], cap.node, rope);
+            for (node, capture) in expanded {
+                // typescript captures every identifier as a ref; skip the ones
+                // that are declaration names
+                if capture.starts_with("ref")
+                    && matches!(lang, Lang::TypeScript | Lang::Tsx)
+                    && is_declaration_name(node, rope)
+                {
+                    continue;
+                }
+                // go: the type after a package qualifier (`http.Client`) belongs to
+                // the package, not to this file's scope, so it is never a bare type
+                if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(node) {
+                    continue;
+                }
+                if lang == Lang::Rust && capture == "ref" && crate::rust_paths::skip_ref(node) {
+                    continue;
+                }
+                if lang == Lang::Rust
+                    && capture == "ref.type"
+                    && crate::rust_paths::is_assoc_type_name(node)
+                {
+                    continue;
+                }
+                let mut kind = SymbolKind::from_capture(capture);
+                let role = if capture.starts_with("def") {
+                    SymbolRole::Def
+                } else if capture == "import" {
+                    SymbolRole::Import
+                } else {
+                    SymbolRole::Ref
+                };
+                let container = if role == SymbolRole::Def && kind != SymbolKind::Binding {
+                    container_of(node, rope)
+                } else {
+                    None
+                };
+                // A function defined inside a type/class is a method.
+                if container.is_some() && kind == SymbolKind::Function {
+                    kind = SymbolKind::Method;
+                }
+                let range = node.byte_range();
+                let scope = if kind == SymbolKind::Binding {
+                    local_binding_scope(node, lang)
+                } else if role == SymbolRole::Def {
+                    enclosing_scope(node)
+                } else {
+                    None
+                };
+                let module = if role == SymbolRole::Import {
+                    import_module(node, rope)
+                } else if lang == Lang::Rust {
+                    crate::rust_paths::qualifier(node, rope)
+                } else {
+                    None
+                };
+                let mut name = rope.byte_slice(range.clone()).to_string();
+                // go: an unaliased import binds the last segment of its path string
+                if lang == Lang::Go
+                    && role == SymbolRole::Import
+                    && node.kind() != "package_identifier"
+                {
+                    name = go_import_name(&name);
+                }
+                // visibility and attributes are meaningful only for definitions.
+                // a rust import is exported only as a `pub use` re-export
+                let exported = if role == SymbolRole::Import && lang == Lang::Rust {
+                    crate::rust_paths::is_reexport(node)
+                } else {
+                    role != SymbolRole::Def || is_exported(node, lang, &name)
+                };
+                let attributed = role == SymbolRole::Def && is_attributed(node, lang);
+                let path_head = lang == Lang::Rust
+                    && role == SymbolRole::Ref
+                    && crate::rust_paths::is_path_head(node);
+                out.push(Symbol {
+                    name,
+                    role,
+                    file,
+                    start_byte: range.start,
+                    end_byte: range.end,
+                    scope,
+                    kind,
+                    module,
+                    container,
+                    exported,
+                    attributed,
+                    path_head,
+                });
             }
-            // go: the type after a package qualifier (`http.Client`) belongs to
-            // the package, not to this file's scope, so it is never a bare type
-            if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(cap.node) {
-                continue;
-            }
-            if lang == Lang::Rust && capture == "ref" && crate::rust_paths::skip_ref(cap.node) {
-                continue;
-            }
-            if lang == Lang::Rust
-                && capture == "ref.type"
-                && crate::rust_paths::is_assoc_type_name(cap.node)
-            {
-                continue;
-            }
-            let mut kind = SymbolKind::from_capture(capture);
-            let role = if capture.starts_with("def") {
-                SymbolRole::Def
-            } else if capture == "import" {
-                SymbolRole::Import
-            } else {
-                SymbolRole::Ref
-            };
-            let container = if role == SymbolRole::Def && kind != SymbolKind::Binding {
-                container_of(cap.node, rope)
-            } else {
-                None
-            };
-            // A function defined inside a type/class is a method.
-            if container.is_some() && kind == SymbolKind::Function {
-                kind = SymbolKind::Method;
-            }
-            let range = cap.node.byte_range();
-            let scope = if kind == SymbolKind::Binding {
-                local_binding_scope(cap.node, lang)
-            } else if role == SymbolRole::Def {
-                enclosing_scope(cap.node)
-            } else {
-                None
-            };
-            let module = if role == SymbolRole::Import {
-                import_module(cap.node, rope)
-            } else if lang == Lang::Rust {
-                crate::rust_paths::qualifier(cap.node, rope)
-            } else {
-                None
-            };
-            let mut name = rope.byte_slice(range.clone()).to_string();
-            // go: an unaliased import binds the last segment of its path string
-            if lang == Lang::Go
-                && role == SymbolRole::Import
-                && cap.node.kind() != "package_identifier"
-            {
-                name = go_import_name(&name);
-            }
-            // visibility and attributes are meaningful only for definitions.
-            // a rust import is exported only as a `pub use` re-export
-            let exported = if role == SymbolRole::Import && lang == Lang::Rust {
-                crate::rust_paths::is_reexport(cap.node)
-            } else {
-                role != SymbolRole::Def || is_exported(cap.node, lang, &name)
-            };
-            let attributed = role == SymbolRole::Def && is_attributed(cap.node, lang);
-            let path_head = lang == Lang::Rust
-                && role == SymbolRole::Ref
-                && crate::rust_paths::is_path_head(cap.node);
-            out.push(Symbol {
-                name,
-                role,
-                file,
-                start_byte: range.start,
-                end_byte: range.end,
-                scope,
-                kind,
-                module,
-                container,
-                exported,
-                attributed,
-                path_head,
-            });
         }
     }
 
