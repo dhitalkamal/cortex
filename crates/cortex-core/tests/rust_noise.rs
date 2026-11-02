@@ -48,3 +48,13 @@ fn generic_param_does_not_leak_out_of_its_item() {
     let msgs = messages("pub fn a<T>(x: T) -> T { x }\npub fn b(y: T) {}\n");
     assert_eq!(msgs, vec!["unresolved type `T`".to_string()], "only b's T is wrong");
 }
+
+#[test]
+fn inferred_underscore_and_self_types_are_not_unresolved() {
+    let msgs = messages(
+        "pub struct Counter { n: u32 }\n\
+         impl Counter {\n    pub fn new() -> Self { Self { n: 0 } }\n}\n\
+         pub fn evens(xs: &[u32]) -> usize { let v: Vec<_> = xs.iter().filter(|x| *x % 2 == 0).collect(); v.len() }\n",
+    );
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}
