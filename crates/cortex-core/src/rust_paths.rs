@@ -83,3 +83,10 @@ pub(crate) fn is_assoc_type_name(node: Node) -> bool {
             && p.child_by_field_name("name") == Some(node)
     })
 }
+
+/// The module a rust glob import reads from: `super` for `use super::*`,
+/// `crate::m` for `use crate::m::*`.
+pub(crate) fn glob_path(node: Node, rope: &Rope) -> Option<String> {
+    let path = node.named_child(0)?;
+    Some(rope.byte_slice(path.byte_range()).to_string())
+}

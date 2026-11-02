@@ -149,6 +149,10 @@ impl<'g> Index<'g> {
             .map(Vec::as_slice)
             .unwrap_or(&[]);
         if imports.is_empty() {
+            // rust: the name may come in through a `use path::*`
+            if lang == Some(Lang::Rust) {
+                return self.resolve_via_globs(reference, candidates);
+            }
             return vec![];
         }
         // a bare npm package import never has a project definition behind it.

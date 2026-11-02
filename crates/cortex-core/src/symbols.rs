@@ -357,7 +357,7 @@ pub fn extract_range(
                 let mut kind = SymbolKind::from_capture(capture);
                 let role = if capture.starts_with("def") {
                     SymbolRole::Def
-                } else if capture == "import" {
+                } else if capture.starts_with("import") {
                     SymbolRole::Import
                 } else {
                     SymbolRole::Ref
@@ -379,7 +379,9 @@ pub fn extract_range(
                 } else {
                     None
                 };
-                let module = if role == SymbolRole::Import {
+                let module = if capture == "import.glob" {
+                    crate::rust_paths::glob_path(node, rope)
+                } else if role == SymbolRole::Import {
                     import_module(node, rope)
                 } else if lang == Lang::Rust {
                     crate::rust_paths::qualifier(node, rope)
@@ -387,6 +389,10 @@ pub fn extract_range(
                     None
                 };
                 let mut name = rope.byte_slice(range.clone()).to_string();
+                // rust `use super::*` is recorded as an import named `*`
+                if capture == "import.glob" {
+                    name = "*".to_string();
+                }
                 // go: an unaliased import binds the last segment of its path string
                 if lang == Lang::Go
                     && role == SymbolRole::Import
