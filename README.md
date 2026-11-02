@@ -57,6 +57,8 @@ is included for project scope), then an agent can call `open_file`, `context`,
 `load_project` (index a whole directory tree at once). The name-based tools
 (`goto_definition`, `find_usages`, `context`, `rename`) accept a `symbol` that is
 only used in `path`, not defined there; an optional `line` picks one use.
+A relative `path` is read against the `load_project` root, the same base the
+tools print paths relative to, so output can be passed straight back in.
 
 ```sh
 cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp

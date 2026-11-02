@@ -4,6 +4,7 @@
 
 use std::io::{self, BufRead, Write};
 
+mod args;
 mod cache;
 mod cli;
 mod compact;
