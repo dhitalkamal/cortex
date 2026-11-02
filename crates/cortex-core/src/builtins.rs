@@ -42,6 +42,8 @@ pub fn is_builtin(lang: Lang, name: &str) -> bool {
             "Sized",
             "Drop",
             "Self",
+            // the inferred type in `Vec<_>` / `let x: _`
+            "_",
             "Cow",
             "Path",
             "PathBuf",
