@@ -57,7 +57,11 @@ is included for project scope), then an agent can call `open_file`, `context`,
 
 ```sh
 cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp
+cargo install --path crates/cortex-mcp --locked   # puts cortex-mcp on PATH
 ```
+
+The bundled `.mcp.json` runs `cortex-mcp` from PATH, so it works on any machine
+after the `cargo install` above.
 
 ## Status
 
