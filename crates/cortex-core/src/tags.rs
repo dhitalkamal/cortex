@@ -7,6 +7,8 @@ use crate::lang::Lang;
 pub fn tags_query(lang: Lang) -> &'static str {
     match lang {
         Lang::Rust => {
+            // generic params (`<T: Clone>`) are @def.binding, scoped to their
+            // item (see scope::local_binding_scope)
             "(function_item name: (identifier) @def.function)\n\
              (struct_item name: (type_identifier) @def.struct)\n\
              (enum_item name: (type_identifier) @def.enum)\n\
@@ -15,6 +17,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (call_expression function: (identifier) @ref)\n\
              (scoped_identifier path: (identifier) @ref)\n\
              (scoped_identifier name: (identifier) @ref)\n\
+             (type_parameter name: (type_identifier) @def.binding)\n\
              (type_identifier) @ref.type\n\
              (use_declaration argument: (scoped_identifier name: (identifier) @import))\n\
              (use_declaration argument: (identifier) @import)\n\

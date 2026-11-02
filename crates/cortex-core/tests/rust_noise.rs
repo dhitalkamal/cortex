@@ -30,3 +30,15 @@ fn unused_external_import_is_still_reported() {
     let msgs = messages("use serde_json::Value;\npub fn size() -> usize { 0 }\n");
     assert_eq!(msgs, vec!["unused import `Value`".to_string()]);
 }
+
+#[test]
+fn generic_type_params_are_bound_in_their_item() {
+    let msgs = messages(
+        "pub fn first<T: Clone>(xs: &[T]) -> T { xs[0].clone() }\n\
+         pub struct Wrap<T> { inner: T }\n\
+         impl<T> Wrap<T> {\n    pub fn get(&self) -> &T { &self.inner }\n}\n\
+         pub trait Make<U> { fn make(&self) -> U; }\n\
+         pub enum Either<L, R> { Left(L), Right(R) }\n",
+    );
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}
