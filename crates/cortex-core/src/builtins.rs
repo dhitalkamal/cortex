@@ -41,6 +41,10 @@ pub fn is_builtin(lang: Lang, name: &str) -> bool {
             "Sync",
             "Sized",
             "Drop",
+            "Fn",
+            "FnMut",
+            "FnOnce",
+            "drop",
             "Self",
             // the inferred type in `Vec<_>` / `let x: _`
             "_",

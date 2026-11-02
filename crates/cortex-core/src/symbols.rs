@@ -345,6 +345,12 @@ pub fn extract_range(
             if lang == Lang::Rust && capture == "ref" && crate::rust_paths::skip_ref(cap.node) {
                 continue;
             }
+            if lang == Lang::Rust
+                && capture == "ref.type"
+                && crate::rust_paths::is_assoc_type_name(cap.node)
+            {
+                continue;
+            }
             let mut kind = SymbolKind::from_capture(capture);
             let role = if capture.starts_with("def") {
                 SymbolRole::Def
