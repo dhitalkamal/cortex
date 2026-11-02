@@ -26,3 +26,22 @@ fn crate_qualified_call_resolves_without_a_use() {
     assert_eq!(target.len(), 1, "must pick src/a.rs only, not the b decoy");
     assert_eq!(target[0].file, a);
 }
+
+#[test]
+fn super_and_self_qualified_calls_resolve_through_the_module_tree() {
+    let mut engine = Engine::new();
+    let sub = engine.open("src/app/sub.rs", "pub fn helper() -> i32 { 1 }\n");
+    engine.open("src/other.rs", "pub fn helper() -> i32 { 9 }\n"); // decoy
+    // from module ["app","sub","deep"], super is ["app","sub"]
+    let deep = engine.open("src/app/sub/deep.rs", "fn run() -> i32 { super::helper() }\n");
+    // from module ["app","caller"], super::sub is ["app","sub"]
+    let caller = engine.open("src/app/caller.rs", "fn run() -> i32 { super::sub::helper() }\n");
+    // from module ["app"], self::sub is ["app","sub"]
+    let root = engine.open("src/app/mod.rs", "pub fn run() -> i32 { self::sub::helper() }\n");
+
+    for (file, how) in [(deep, "super"), (caller, "super::sub"), (root, "self::sub")] {
+        let target = resolve_ref(&engine, file, "helper");
+        assert_eq!(target.len(), 1, "{how}::helper must resolve to one def");
+        assert_eq!(target[0].file, sub, "{how}::helper must reach src/app/sub.rs");
+    }
+}
