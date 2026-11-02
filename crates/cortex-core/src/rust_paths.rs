@@ -103,8 +103,8 @@ pub(crate) fn skip_use(node: Node) -> bool {
         parent.kind(),
         "enum_variant" | "mod_item" | "const_item" | "static_item" | "macro_definition"
     ) && parent.child_by_field_name("name") == Some(node);
-    let macro_name = parent.kind() == "macro_invocation"
-        && parent.child_by_field_name("macro") == Some(node);
+    let macro_name =
+        parent.kind() == "macro_invocation" && parent.child_by_field_name("macro") == Some(node);
     declares
         || macro_name
         || is_path(parent)

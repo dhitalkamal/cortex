@@ -53,10 +53,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             // like `std`, a plain identifier use) that matches nothing points
             // outside what cortex models, so it stays silent
             SymbolRole::Ref
-                if res.is_unresolved(s)
-                    && !is_builtin(g, s)
-                    && s.module.is_none()
-                    && !s.quiet =>
+                if res.is_unresolved(s) && !is_builtin(g, s) && s.module.is_none() && !s.quiet =>
             {
                 let what = if s.kind == SymbolKind::TypeRef {
                     "type"

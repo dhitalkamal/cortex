@@ -14,7 +14,11 @@ fn messages(files: &[(&str, &str)]) -> Vec<String> {
             .map(|(p, t)| (p.to_string(), t.to_string()))
             .collect(),
     );
-    engine.diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 #[test]
