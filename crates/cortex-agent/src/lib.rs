@@ -9,6 +9,7 @@ mod codemap_rollup;
 mod codemap_sections;
 mod graph_html;
 pub mod graph_layout;
+mod lookup;
 mod graph_script;
 pub mod manifest;
 pub mod types;

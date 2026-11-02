@@ -207,7 +207,7 @@ impl Server {
         let symbol = str_arg(args, "symbol")?;
         let byte = self
             .agent
-            .locate(file, &symbol)
+            .locate_use(file, &symbol)
             .ok_or_else(|| format!("no definition named {symbol}"))?;
         Ok((file, byte))
     }
@@ -441,3 +441,7 @@ mod codemap_session_tests;
 #[cfg(test)]
 #[path = "server_tests_graph_html.rs"]
 mod graph_html_tests;
+
+#[cfg(test)]
+#[path = "server_tests_lookup.rs"]
+mod lookup_tests;
