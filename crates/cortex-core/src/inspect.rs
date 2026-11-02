@@ -113,9 +113,11 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
 /// A python import that binds a name from outside the project: `import x` /
 /// `import x as y` (a module that may be imported for side effects) or
 /// `from m import x` where `m` is not a loaded file. Never reported as unused,
-/// since nothing in the project can show whether the name is needed.
+/// since nothing in the project can show whether the name is needed. TS/TSX
+/// imports bind locally too but are reported: a named import is a plain
+/// binding, so an unreferenced one is dead even when the module is external.
 fn is_plain_module_import(g: &Graph, index: &Index, s: &Symbol) -> bool {
-    g.lang_of(s.file).is_some_and(|l| l.imports_bind_locally())
+    g.lang_of(s.file) == Some(Lang::Python)
         && (s.module.is_none() || !index.import_targets_project(s))
 }
 

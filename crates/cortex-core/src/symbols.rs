@@ -5,6 +5,9 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
 
 use crate::lang::Lang;
+pub(crate) use crate::scope::binding_scope;
+use crate::scope::{enclosing_scope, local_binding_scope};
+use crate::ts_refs::{dedupe_refs, is_declaration_name};
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 /// Feeds node text to Tree-sitter's query engine directly from the rope, so a
@@ -99,7 +102,7 @@ fn container_of(node: Node, rope: &Rope) -> Option<String> {
                 let text = rope.byte_slice(ty.byte_range()).to_string();
                 return Some(text.rsplit("::").next().unwrap_or(&text).to_string());
             }
-            "class_definition" | "class_declaration" => {
+            "class_definition" | "class_declaration" | "abstract_class_declaration" => {
                 let name = parent.child_by_field_name("name")?;
                 return Some(rope.byte_slice(name.byte_range()).to_string());
             }
@@ -228,99 +231,9 @@ fn child_of_kind<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
         .find(|c| c.kind() == kind)
 }
 
-/// The nearest enclosing block a node sits inside — a definition's lexical
-/// scope. `None` at module level. Works across languages because Rust/Python
-/// use `block` and TypeScript uses `statement_block` for function bodies.
-fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
-    let mut current = node.parent();
-    while let Some(parent) = current {
-        match parent.kind() {
-            "block" | "statement_block" => {
-                return Some((parent.start_byte(), parent.end_byte()));
-            }
-            _ => current = parent.parent(),
-        }
-    }
-    None
-}
-
-/// The scope of a Python local binding (`@def.binding`): the whole enclosing
-/// lambda, function or comprehension node. Parameters live outside a function's body block and
-/// a lambda has no block, so `enclosing_scope` would miss both.
-fn local_binding_scope(node: Node, lang: Lang) -> Option<(usize, usize)> {
-    let mut current = node.parent();
-    let mut root = node;
-    while let Some(parent) = current {
-        if matches!(
-            parent.kind(),
-            "lambda"
-                | "function_definition"
-                | "function_declaration"
-                | "method_declaration"
-                | "func_literal"
-                | "list_comprehension"
-                | "set_comprehension"
-                | "dictionary_comprehension"
-                | "generator_expression"
-        ) || (lang == Lang::Go && is_go_local_scope(parent.kind()))
-        {
-            return Some((parent.start_byte(), parent.end_byte()));
-        }
-        root = parent;
-        current = parent.parent();
-    }
-    // go package level (var/const outside any function): no scope, so the name
-    // is visible to every file of the package
-    if lang == Lang::Go {
-        return None;
-    }
-    // module level (a `with ... as name`): scope to the whole file, so the name
-    // resolves anywhere in it but, being scoped, never leaks to importing files
-    Some((root.start_byte(), root.end_byte()))
-}
-
-/// Go nodes that bound a local: a block, a statement whose init clause or
-/// alias declares names (if, for, switch), or a case clause body.
-fn is_go_local_scope(kind: &str) -> bool {
-    matches!(
-        kind,
-        "block"
-            | "if_statement"
-            | "for_statement"
-            | "expression_switch_statement"
-            | "type_switch_statement"
-            | "expression_case"
-            | "type_case"
-            | "default_case"
-            | "communication_case"
-            | "select_statement"
-    )
-}
-
 /// A local variable/parameter and its inferred type, visible within a byte
 /// range: `(name, type, scope_lo, scope_hi)`.
 pub type Binding = (String, String, usize, usize);
-
-/// The visibility range of a binding: its nearest enclosing block, or — for a
-/// parameter, which lives outside the body block — the enclosing function.
-pub(crate) fn binding_scope(node: Node) -> Option<(usize, usize)> {
-    let mut current = node.parent();
-    while let Some(parent) = current {
-        match parent.kind() {
-            "block"
-            | "statement_block"
-            | "function_item"
-            | "function_definition"
-            | "function_declaration"
-            | "method_declaration"
-            | "method_definition" => {
-                return Some((parent.start_byte(), parent.end_byte()));
-            }
-            _ => current = parent.parent(),
-        }
-    }
-    None
-}
 
 /// Pair each `@name` capture with its `@type` within a match, scoping the
 /// binding to the name's enclosing block.
@@ -416,6 +329,14 @@ pub fn extract_range(
     while let Some(m) = it.next() {
         for cap in m.captures {
             let capture = names[cap.index as usize];
+            // typescript captures every identifier as a ref; skip the ones
+            // that are declaration names
+            if capture.starts_with("ref")
+                && matches!(lang, Lang::TypeScript | Lang::Tsx)
+                && is_declaration_name(cap.node, rope)
+            {
+                continue;
+            }
             // go: the type after a package qualifier (`http.Client`) belongs to
             // the package, not to this file's scope, so it is never a bare type
             if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(cap.node) {
@@ -486,5 +407,18 @@ pub fn extract_range(
         .map(|s| (s.start_byte, s.end_byte))
         .collect();
     out.retain(|s| s.role == SymbolRole::Def || !def_ranges.contains(&(s.start_byte, s.end_byte)));
+    if matches!(lang, Lang::TypeScript | Lang::Tsx) {
+        dedupe_refs(&mut out);
+    }
+    // a declarator can be both a function/component def and a local binding;
+    // keep the richer def so exports and kinds stay intact
+    let named_defs: HashSet<(usize, usize)> = out
+        .iter()
+        .filter(|s| s.role == SymbolRole::Def && s.kind != SymbolKind::Binding)
+        .map(|s| (s.start_byte, s.end_byte))
+        .collect();
+    out.retain(|s| {
+        s.kind != SymbolKind::Binding || !named_defs.contains(&(s.start_byte, s.end_byte))
+    });
     out
 }

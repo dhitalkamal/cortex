@@ -14,6 +14,17 @@ use crate::parse::reparse;
 use crate::symbols;
 use crate::types::{FileId, Symbol};
 
+/// The directory of a tsconfig.json path ("" at the root), `/` separated.
+fn tsconfig_dir(path: &str) -> Option<String> {
+    let norm = path.replace('\\', "/");
+    let dir = match norm.rsplit_once('/') {
+        Some((dir, "tsconfig.json")) => dir,
+        None if norm == "tsconfig.json" => "",
+        _ => return None,
+    };
+    Some(dir.trim_start_matches("./").to_string())
+}
+
 mod infer;
 mod lint;
 mod mutate;
@@ -173,6 +184,11 @@ impl Engine {
     pub fn load_files(&mut self, files: Vec<(String, String)>) -> usize {
         let mut loaded = 0;
         for (path, text) in files {
+            // tsconfig.json has no language but carries ts path aliases
+            if let Some(dir) = tsconfig_dir(&path) {
+                self.graph.add_tsconfig(&dir, &text);
+                continue;
+            }
             if Lang::from_path(&path).is_none() || self.ids.contains_key(&path) {
                 continue;
             }

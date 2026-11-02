@@ -1,32 +1,6 @@
 use crate::lang::Lang;
 
-/// shared typescript tags query, a macro so it can be used inside concat!.
-macro_rules! ts_tags {
-    () => {
-        "(function_declaration name: (identifier) @def.function)\n\
-                 (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
-                 (class_declaration name: (type_identifier) @def.class)\n\
-                 (interface_declaration name: (type_identifier) @def.interface)\n\
-                 (type_alias_declaration name: (type_identifier) @def.type)\n\
-                 (method_definition name: (property_identifier) @def.method)\n\
-                 (call_expression function: (identifier) @ref)\n\
-                 (member_expression object: (identifier) @ref)\n\
-                 (new_expression constructor: (identifier) @ref)\n\
-                 (type_identifier) @ref.type\n\
-                 (import_specifier name: (identifier) @import)\n\
-                 (import_specifier name: (identifier) @ref)\n\
-                 (import_clause (identifier) @import)\n\
-                 (import_clause (identifier) @ref)"
-    };
-}
-
-/// jsx element usages; only valid for grammars that have jsx nodes (tsx, js).
-macro_rules! jsx_tags {
-    () => {
-        "(jsx_self_closing_element name: (identifier) @ref)\n\
-         (jsx_opening_element name: (identifier) @ref)"
-    };
-}
+// ts_tags!, jsx_tags! and the ts binding queries live in ts_queries.rs
 
 /// a minimal tags query: `@def` captures name-defining sites, `@ref`
 /// captures use sites, `@def.binding` captures local bindings.
@@ -48,7 +22,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
         Lang::Python => {
             // parameters (function and lambda) are @def.binding, scoped to the
             // whole function or lambda node, or to a comprehension for its loop
-            // variables (see symbols::local_binding_scope)
+            // variables (see scope::local_binding_scope)
             // bare names read in value positions (return, argument, assignment rhs,
             // dict value, list/tuple/set element, conditional branch, lambda body, default
             // value, decorator) are refs, so a function used as a
@@ -112,15 +86,25 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (assignment left: (list_pattern (identifier) @def.binding))\n\
              (assignment left: (list_pattern (list_splat_pattern (identifier) @def.binding)))"
         }
-        Lang::TypeScript => ts_tags!(),
+        Lang::TypeScript => concat!(ts_tags!(), "\n", ts_params!(), "\n", ts_patterns!(), "\n", ts_locals!()),
         // the tsx grammar adds jsx nodes: opening and self-closing tags
         // are usages of the component; closing tags are skipped so a
         // paired element is counted once.
-        Lang::Tsx => concat!(ts_tags!(), "\n", jsx_tags!()),
+        Lang::Tsx => concat!(
+            ts_tags!(),
+            "\n",
+            ts_params!(),
+            "\n",
+            ts_patterns!(),
+            "\n",
+            ts_locals!(),
+            "\n",
+            jsx_tags!()
+        ),
         Lang::Go => {
             // params, receivers, named results and locals (:=, var, range, type
             // switch alias) are @def.binding, scoped to their function, block or
-            // statement (see symbols::local_binding_scope)
+            // statement (see scope::local_binding_scope)
             "(function_declaration name: (identifier) @def.function)\n\
              (method_declaration name: (field_identifier) @def.method)\n\
              (type_spec name: (type_identifier) @def.struct)\n\

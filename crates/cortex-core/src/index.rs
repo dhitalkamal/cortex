@@ -153,14 +153,10 @@ impl<'g> Index<'g> {
         {
             return imports.to_vec();
         }
-        let current = g.module_of(reference.file);
-        let current_dir = g.dir_of(reference.file);
         let target_files: HashSet<FileId> = imports
             .iter()
             .filter_map(|imp| imp.module.as_deref())
-            .filter_map(|prefix| {
-                lang.and_then(|l| crate::module::resolve_import(current, current_dir, prefix, l))
-            })
+            .filter_map(|prefix| self.target_module(reference.file, prefix))
             .filter_map(|t| self.modules.get(t.as_slice()))
             .flatten()
             .copied()
@@ -185,24 +181,26 @@ impl<'g> Index<'g> {
         found
     }
 
+    /// The module path an import prefix in `file` points at: a tsconfig path
+    /// alias first (ts/tsx), then the language's own import grammar.
+    fn target_module(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
+        let g = self.graph;
+        let lang = g.lang_of(file)?;
+        if matches!(lang, Lang::TypeScript | Lang::Tsx) {
+            if let Some(t) = g.ts_aliases().resolve(prefix) {
+                return Some(t);
+            }
+        }
+        crate::module::resolve_import(g.module_of(file), g.dir_of(file), prefix, lang)
+    }
+
     /// Whether a qualified import names a module that is one of the loaded
     /// files.
     pub fn import_targets_project(&self, import: &Symbol) -> bool {
-        let g = self.graph;
-        let lang = g.lang_of(import.file);
         import
             .module
             .as_deref()
-            .and_then(|prefix| {
-                lang.and_then(|l| {
-                    crate::module::resolve_import(
-                        g.module_of(import.file),
-                        g.dir_of(import.file),
-                        prefix,
-                        l,
-                    )
-                })
-            })
+            .and_then(|prefix| self.target_module(import.file, prefix))
             .is_some_and(|t| self.modules.contains_key(t.as_slice()))
     }
 
@@ -221,6 +219,12 @@ impl<'g> Index<'g> {
                 res.unresolved.insert(r as *const Symbol);
                 continue;
             }
+            // ts/js capture an import's name as both an import and a ref at the
+            // same node; that ref is the declaration itself, not a use
+            let at_import_site = self
+                .imports
+                .get(&(r.file, r.name.as_str()))
+                .is_some_and(|v| v.iter().any(|i| i.start_byte == r.start_byte));
             let mut seen: HashSet<(FileId, usize)> = HashSet::new();
             for d in resolved {
                 if seen.insert((d.file, d.start_byte)) {
@@ -231,17 +235,19 @@ impl<'g> Index<'g> {
                 }
                 if d.file != r.file {
                     // a cross-file hit marks every import of the name used
-                    for imp in self
-                        .imports
-                        .get(&(r.file, r.name.as_str()))
-                        .into_iter()
-                        .flatten()
-                    {
-                        res.used_imports.insert((imp.file, imp.start_byte));
+                    if !at_import_site {
+                        for imp in self
+                            .imports
+                            .get(&(r.file, r.name.as_str()))
+                            .into_iter()
+                            .flatten()
+                        {
+                            res.used_imports.insert((imp.file, imp.start_byte));
+                        }
                     }
                     res.depends_on.entry(r.file).or_default().insert(d.file);
                     res.depended_by.entry(d.file).or_default().insert(r.file);
-                } else if d.role == SymbolRole::Import {
+                } else if d.role == SymbolRole::Import && !at_import_site {
                     res.used_imports.insert((d.file, d.start_byte));
                 }
             }
