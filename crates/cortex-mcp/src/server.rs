@@ -207,7 +207,7 @@ impl Server {
         let symbol = str_arg(args, "symbol")?;
         let byte = self
             .agent
-            .locate_use(file, &symbol)
+            .locate_use(file, &symbol, opt_num_arg(args, "line"))
             .ok_or_else(|| format!("no definition named {symbol}"))?;
         Ok((file, byte))
     }
@@ -217,6 +217,11 @@ impl Default for Server {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// An optional number argument; absent or not a number is `None`.
+fn opt_num_arg(args: &Value, key: &str) -> Option<usize> {
+    args.get(key).and_then(Value::as_u64).map(|n| n as usize)
 }
 
 fn num_arg(args: &Value, key: &str) -> Result<usize, String> {

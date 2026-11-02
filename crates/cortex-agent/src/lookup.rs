@@ -7,18 +7,25 @@ use cortex_core::FileId;
 use crate::Agent;
 
 impl Agent {
-    /// The byte of `name` in `file`: its definition there, else the first use.
-    pub fn locate_use(&self, file: FileId, name: &str) -> Option<usize> {
-        if let Some(byte) = self.locate(file, name) {
-            return Some(byte);
-        }
+    /// The byte of `name` in `file`. With `line` (1-based), the occurrence of
+    /// the name on that line, definition or use. Without it, the definition in
+    /// the file, else its first use.
+    pub fn locate_use(&self, file: FileId, name: &str, line: Option<usize>) -> Option<usize> {
         let graph = self.engine.graph();
-        graph
-            .references()
+        let mut occurrences: Vec<usize> = graph
+            .definitions()
             .into_iter()
+            .chain(graph.references())
             .chain(graph.imports_named(name))
             .filter(|s| s.file == file && s.name == name)
             .map(|s| s.start_byte)
-            .min()
+            .collect();
+        occurrences.sort_unstable();
+        if let Some(line) = line {
+            return occurrences.into_iter().find(|&b| {
+                self.engine.line_of(file, b).is_some_and(|(l, _, _)| l + 1 == line)
+            });
+        }
+        self.locate(file, name).or_else(|| occurrences.first().copied())
     }
 }
