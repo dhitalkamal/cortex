@@ -5,9 +5,9 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
 
 use crate::lang::Lang;
-use crate::symbol_meta::{container_of, is_attributed, is_exported};
 pub(crate) use crate::scope::binding_scope;
 use crate::scope::{enclosing_scope, local_binding_scope};
+use crate::symbol_meta::{container_of, is_attributed, is_exported};
 use crate::ts_refs::{dedupe_refs, is_declaration_name};
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
