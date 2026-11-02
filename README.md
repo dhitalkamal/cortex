@@ -17,7 +17,8 @@ next.
   import-gated and module-aware cross-file resolution.
 - **Analysis** (live, on every keystroke): unresolved-reference, unused
   definition, unused import — each with a quick-fix (create / remove).
-- **Navigation**: go-to-definition, find-usages, call hierarchy, type hierarchy,
+- **Navigation**: go-to-definition, find-usages (call sites plus the import
+  lines that bring a symbol in), call hierarchy, type hierarchy,
   dependency graph, project overview.
 - **Whole-program loading**: point it at a project root and it indexes every
   source file (skipping build/vendor/vcs dirs), so navigation and resolution see
@@ -59,7 +60,11 @@ only used in `path`, not defined there; an optional `line` picks one use.
 
 ```sh
 cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp
+cargo install --path crates/cortex-mcp --locked   # puts cortex-mcp on PATH
 ```
+
+The bundled `.mcp.json` runs `cortex-mcp` from PATH, so it works on any machine
+after the `cargo install` above.
 
 ## Status
 

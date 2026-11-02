@@ -30,8 +30,10 @@ pub(crate) fn single_line(snippet: &str) -> String {
 }
 
 fn line(root: Option<&str>, loc: &Location) -> String {
+    // a tagged hit (find_usages import lines) shows its kind before the snippet
+    let tag = loc.kind.map(|k| format!("[{k}] ")).unwrap_or_default();
     format!(
-        "{}:{}:{}: {}",
+        "{}:{}:{}: {tag}{}",
         relativize(root, &loc.path),
         loc.line,
         loc.column,
