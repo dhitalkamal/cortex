@@ -36,7 +36,7 @@ fn module_of(rel: &str) -> String {
 
 impl Agent {
     // modules keyed by directory, sorted by the BTreeMap
-    fn modules(&self, root: &str) -> BTreeMap<String, Module> {
+    pub(crate) fn modules(&self, root: &str) -> BTreeMap<String, Module> {
         let mut mods: BTreeMap<String, Module> = BTreeMap::new();
         for f in self.overview().files {
             let Some(rel) = rel_path(root, &f.path) else {
@@ -74,7 +74,7 @@ impl Agent {
     /// When the full list does not fit, deep low-importance modules are rolled
     /// up into their parent directory (see codemap_rollup).
     pub fn codemap(&self, root: &str) -> String {
-        crate::codemap_rollup::fit(self.modules(root))
+        crate::codemap_rollup::fit(self.modules(root), MAX_CHARS)
     }
 }
 

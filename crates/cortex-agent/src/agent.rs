@@ -13,7 +13,7 @@ use crate::types::{
 /// operates on the same graph the human window renders — never on raw text —
 /// so its edits go through the engine's validated mutation path.
 pub struct Agent {
-    engine: Engine,
+    pub(crate) engine: Engine,
 }
 
 impl Agent {
