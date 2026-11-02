@@ -58,7 +58,8 @@ crate, an enum variant) stays silent instead of being reported unresolved.
 Rust names defined outside what cortex indexes are not reported either: a
 `use` of another crate (`use serde_json::Value`) binds the name like Python and
 TS imports do, generic params (`<T: Clone>`) are bindings scoped to their item,
-and `_` / `Self` are builtin. Still reported as unresolved: names brought in by
+`_` / `Self` and the prelude's `Fn` / `FnMut` / `FnOnce` / `drop` are builtin,
+and associated type names (`Iterator<Item = u32>`, `type Out;`) are not type uses. Still reported as unresolved: names brought in by
 glob imports (`use super::*`) and calls of `let`-bound closures, since neither
 is modeled yet.
 

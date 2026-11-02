@@ -74,3 +74,12 @@ pub(crate) fn is_reexport(node: Node) -> bool {
     }
     false
 }
+
+/// Whether a rust type name is the name of an associated type rather than a
+/// use of a type: the `Item` in `Iterator<Item = u32>` or in `type Out;`.
+pub(crate) fn is_assoc_type_name(node: Node) -> bool {
+    node.parent().is_some_and(|p| {
+        matches!(p.kind(), "type_binding" | "associated_type")
+            && p.child_by_field_name("name") == Some(node)
+    })
+}
