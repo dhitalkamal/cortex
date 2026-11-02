@@ -68,3 +68,29 @@ fn bare_module_path_calls_resolve_from_root_child_and_use() {
         assert_eq!(target[0].file, want, "{how}: wrong file");
     }
 }
+
+// the def named `name` in `file`.
+fn def_in(engine: &Engine, file: u32, name: &str) -> cortex_core::Symbol {
+    engine
+        .graph()
+        .definitions()
+        .into_iter()
+        .find(|s| s.file == file && s.name == name)
+        .expect("def not found")
+}
+
+#[test]
+fn find_usages_lists_every_qualified_call_site() {
+    let mut engine = Engine::new();
+    let a = engine.open("src/a.rs", "pub fn helper() -> i32 { 1 }\n");
+    let b = engine.open("src/b.rs", "pub fn helper() -> i32 { 2 }\n"); // decoy
+    let m = engine.open(
+        "src/main.rs",
+        "use crate::a;\nfn run() -> i32 { crate::a::helper() + a::helper() + crate::b::helper() }\n",
+    );
+
+    let usages = engine.graph().usages(&def_in(&engine, a, "helper"));
+    assert_eq!(usages.len(), 2, "crate::a::helper and a::helper, got {usages:?}");
+    assert!(usages.iter().all(|u| u.file == m));
+    assert_eq!(engine.graph().usages(&def_in(&engine, b, "helper")).len(), 1);
+}
