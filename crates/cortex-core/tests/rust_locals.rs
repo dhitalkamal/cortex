@@ -38,3 +38,20 @@ fn params_and_pattern_bindings_resolve_when_called() {
     );
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn locals_do_not_leak_and_guards_do_not_bind() {
+    let msgs = messages(
+        "pub fn a() -> u8 { let t = || 1; t() }\n\
+         pub fn b() -> u8 { t() }\n\
+         pub fn c(o: Option<u8>) -> u8 { match o { Some(v) if ready(v) => v, _ => 0 } }\n",
+    );
+    assert_eq!(
+        msgs,
+        vec![
+            "unresolved reference `t`".to_string(),
+            "unresolved reference `ready`".to_string()
+        ],
+        "b's t and the guard's ready are real errors"
+    );
+}
