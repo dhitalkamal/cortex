@@ -22,3 +22,19 @@ fn let_bound_closure_call_resolves() {
     );
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn params_and_pattern_bindings_resolve_when_called() {
+    let msgs = messages(
+        "pub fn apply(f: fn(u8) -> u8, (g, mut h): (fn() -> u8, fn() -> u8)) -> u8 {\n\
+         \x20   let run = |k: fn() -> u8, (m, _n): (fn() -> u8, u8)| k() + m();\n\
+         \x20   let pick = match Some(g) { Some(p) => p(), None => 0 };\n\
+         \x20   let first = if let Some(q) = Some(h) { q() } else { 0 };\n\
+         \x20   let mut sum = 0;\n\
+         \x20   for (cb, _) in [(g, 1u8)] { sum += cb(); }\n\
+         \x20   h = g;\n\
+         \x20   f(1) + run(g, (h, 0)) + pick + first + sum\n\
+         }\n",
+    );
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}

@@ -17,6 +17,14 @@ pub(crate) fn expand<'t, 'q>(
     rope: &Rope,
 ) -> Vec<(Node<'t>, &'q str)> {
     if lang == Lang::Rust && capture == "def.pattern" {
+        // a match guard (`Some(x) if ready(x)`) is a child of match_pattern
+        // too, but it reads names rather than binding them
+        let is_guard = node.parent().is_some_and(|p| {
+            p.kind() == "match_pattern" && p.child_by_field_name("condition") == Some(node)
+        });
+        if is_guard {
+            return vec![];
+        }
         let mut names = Vec::new();
         collect(node, rope, &mut names);
         names.into_iter().map(|n| (n, "def.binding")).collect()
@@ -38,6 +46,13 @@ fn collect<'t>(node: Node<'t>, rope: &Rope, out: &mut Vec<Node<'t>>) {
             return;
         }
         "scoped_identifier" => return,
+        // a typed closure param: only its pattern binds, not its type
+        "parameter" => {
+            if let Some(pattern) = node.child_by_field_name("pattern") {
+                collect(pattern, rope, out);
+            }
+            return;
+        }
         _ => {}
     }
     let mut cursor = node.walk();
