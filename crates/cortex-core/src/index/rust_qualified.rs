@@ -146,7 +146,12 @@ impl<'g> Index<'g> {
     ) -> Vec<&'g Symbol> {
         let name = reference.name.as_str();
         let mut out = Vec::new();
-        for glob in self.imports.get(&(reference.file, "*")).into_iter().flatten() {
+        for glob in self
+            .imports
+            .get(&(reference.file, "*"))
+            .into_iter()
+            .flatten()
+        {
             let files = glob
                 .module
                 .as_deref()

@@ -16,7 +16,10 @@ fn messages(engine: &Engine) -> Vec<String> {
 #[test]
 fn super_glob_reaches_the_parent_module_items() {
     let mut engine = Engine::new();
-    let foo = engine.open("src/foo.rs", "pub fn helper() -> u8 { 1 }\nfn private() -> u8 { 2 }\n");
+    let foo = engine.open(
+        "src/foo.rs",
+        "pub fn helper() -> u8 { 1 }\nfn private() -> u8 { 2 }\n",
+    );
     engine.open("src/helper.rs", "pub fn helper() -> u8 { 9 }\n"); // decoy
     let tests = engine.open(
         "src/foo/tests.rs",
