@@ -58,3 +58,18 @@ fn private_unused_const_is_still_reported() {
     )]);
     assert_eq!(msgs, vec!["unused constant `DEAD`".to_string()]);
 }
+
+#[test]
+fn format_string_captures_are_uses() {
+    let msgs = messages(&[
+        ("src/limits.rs", "pub const LIMIT: usize = 3;\n"),
+        (
+            "src/lib.rs",
+            "use crate::limits::LIMIT;\n\
+             pub fn scratch(tag: &str, width: usize) -> String {\n\
+             \x20   format!(\"dir-{tag}-{LIMIT}-{width:>4}\")\n\
+             }\n",
+        ),
+    ]);
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}

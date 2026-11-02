@@ -293,6 +293,11 @@ pub fn extract_range(
         }
     }
 
+    // rust: `{name}` captures in format strings are uses the grammar can't see
+    if lang == Lang::Rust {
+        out.extend(crate::rust_format::format_refs(tree, rope, file, lo, hi));
+    }
+
     // A type name at its own definition site is captured both as a def and as a
     // type reference; drop the self-referential duplicate.
     let def_ranges: HashSet<(usize, usize)> = out

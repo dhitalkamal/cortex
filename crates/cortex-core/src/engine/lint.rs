@@ -88,6 +88,13 @@ fn identifier_used(body: Node, name: &str, rope: &Rope) -> bool {
         if node.kind() == "identifier" && rope.byte_slice(node.byte_range()) == name {
             return true;
         }
+        // `format!("{name}")`: a capture inside the string is a use too
+        if node.kind() == "string_literal" {
+            let text = rope.byte_slice(node.byte_range()).to_string();
+            if crate::rust_format::captures(&text).iter().any(|(_, n)| *n == name) {
+                return true;
+            }
+        }
         let mut cursor = node.walk();
         for child in node.children(&mut cursor) {
             stack.push(child);
