@@ -85,13 +85,15 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             // mode (a closed world). Restricted to private, un-attributed free
             // functions and types: exported items are API, attributed/entry-point
             // items may be reached by a harness, and methods may satisfy a
-            // trait/interface and be called dynamically.
+            // trait/interface and be called dynamically; so may any other impl
+            // member, like `type Item = u8` in `impl Iterator for ..`.
             SymbolRole::Def
                 if g.is_whole_program()
                     && s.scope.is_none()
                     && !s.exported
                     && !s.attributed
                     && !is_entry_point(&s.name)
+                    && s.container.is_none()
                     && flaggable_toplevel(s.kind)
                     && res.usage_count(s) == 0 =>
             {

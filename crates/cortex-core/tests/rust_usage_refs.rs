@@ -88,3 +88,16 @@ fn struct_variant_literal_path_head_is_a_use() {
     ]);
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn associated_type_in_a_trait_impl_is_not_unused() {
+    let msgs = messages(&[(
+        "src/lib.rs",
+        "pub struct Chunks;\n\
+         impl Iterator for Chunks {\n\
+         \x20   type Item = u8;\n\
+         \x20   fn next(&mut self) -> Option<u8> { None }\n\
+         }\n",
+    )]);
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}
