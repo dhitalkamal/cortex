@@ -210,3 +210,40 @@ fn external_crate_paths_raise_no_unresolved_diagnostics() {
     let diags = engine.graph().diagnostics();
     assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
 }
+
+#[test]
+fn missing_project_module_path_stays_silent() {
+    let mut engine = Engine::new();
+    let main = engine.open("src/main.rs", "fn run() -> i32 { crate::missing::f() }\n");
+
+    assert!(resolve_ref(&engine, main, "f").is_empty());
+    assert!(engine.graph().diagnostics().is_empty(), "{:?}", engine.graph().diagnostics());
+}
+
+#[test]
+fn rename_rewrites_qualified_and_re_exported_call_sites() {
+    let mut engine = Engine::new();
+    let scope = engine.open("src/scope.rs", "pub fn helper() -> i32 { 1 }\n");
+    let other = engine.open("src/other.rs", "pub fn helper() -> i32 { 9 }\n"); // decoy
+    let symbols = engine.open("src/symbols.rs", "pub(crate) use crate::scope::helper;\n");
+    let user = engine.open(
+        "src/user.rs",
+        "fn run() -> i32 { crate::scope::helper() + crate::symbols::helper() + crate::other::helper() }\n",
+    );
+
+    let def = def_in(&engine, scope, "helper");
+    engine.apply(cortex_core::Intent::Rename {
+        file: scope,
+        byte: def.start_byte,
+        to: "assist".into(),
+    });
+
+    assert!(engine.text(scope).contains("fn assist"));
+    assert!(engine.text(symbols).contains("use crate::scope::assist"));
+    assert!(
+        engine.text(user).contains("crate::scope::assist() + crate::symbols::assist() + crate::other::helper()"),
+        "{}",
+        engine.text(user)
+    );
+    assert!(engine.text(other).contains("fn helper"), "decoy untouched");
+}
