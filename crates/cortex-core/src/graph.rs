@@ -198,7 +198,8 @@ impl Graph {
     /// another file.
     pub fn importers(&self, def: &Symbol) -> Vec<Symbol> {
         let index = crate::index::Index::new(self);
-        self.symbols()
+        let mut out: Vec<Symbol> = self
+            .symbols()
             .filter(|imp| imp.role == SymbolRole::Import && imp.name == def.name)
             .filter(|imp| {
                 // resolve the imported name as a use in the importing file; the
@@ -215,7 +216,10 @@ impl Graph {
                     .any(|d| d.file == def.file && d.start_byte == def.start_byte)
             })
             .cloned()
-            .collect()
+            .collect();
+        // symbols iterate in hash order; fix the order so output is stable
+        out.sort_by_key(|s| (s.file, s.start_byte));
+        out
     }
 
     pub fn symbol_count(&self) -> usize {

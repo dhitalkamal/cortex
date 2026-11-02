@@ -112,6 +112,7 @@ impl Agent {
                         line: line + 1,
                         column: column + 1,
                         snippet,
+                        kind: None,
                     },
                 }
             })
@@ -252,17 +253,19 @@ impl Agent {
             .collect()
     }
 
+    /// Call sites of the def at a position, then the import lines that bring
+    /// it into other files, tagged `kind: "import"`.
     pub fn find_usages(&self, file: FileId, byte: usize) -> Vec<Location> {
-        match self.def_at(file, byte) {
-            Some(d) => self
-                .engine
-                .graph()
-                .usages(&d)
-                .iter()
-                .map(|u| self.location(u))
-                .collect(),
-            None => vec![],
-        }
+        let Some(d) = self.def_at(file, byte) else {
+            return vec![];
+        };
+        let graph = self.engine.graph();
+        let calls = graph.usages(&d).into_iter().map(|u| self.location(&u));
+        let imports = graph.importers(&d).into_iter().map(|i| Location {
+            kind: Some("import"),
+            ..self.location(&i)
+        });
+        calls.chain(imports).collect()
     }
 
     /// Rename through the engine: the agent supplies a position and a new name,
@@ -419,6 +422,7 @@ impl Agent {
             line: line + 1,
             column: column + 1,
             snippet,
+            kind: None,
         }
     }
 
