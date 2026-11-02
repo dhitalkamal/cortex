@@ -46,7 +46,20 @@ directory), and TypeScript relative specifiers (`import {x} from './foo'` /
 open file, and keep the permissive fallback for flat, structure-less sets.
 Resolution never crosses languages even when two files share a module path.
 
+Rust path-qualified references resolve through the same tree, not just `use`
+imports: `crate::a::f()`, `super::f()`, `self::sub::f()`, and a bare `a::f()`
+(tried as a `use`d module, then a child of the current module, then the crate
+root). `pub use` re-exports are followed (cycle-safe), `Type::assoc()` reaches
+the method in `impl Type`, and `crate::m::Type` in type positions counts as a
+usage. find-usages, goto-definition and rename all see these sites. A qualified
+path or path head that matches nothing in the project (`std::fs::read`, another
+crate, an enum variant) stays silent instead of being reported unresolved.
+
 **What still remains.**
+
+- **MCP name lookup from a usage file**: the name-based tools (`goto_definition`,
+  `find_usages`, `rename`, ...) locate `symbol` by a definition in `path`, so
+  asking from a file that only uses the name fails; the engine resolves it.
 
 - **TS `tsconfig` path aliases** and non-relative (bare) resolution: relative
   specifiers work, but `paths`/`baseUrl` mappings and node_modules are not read.
