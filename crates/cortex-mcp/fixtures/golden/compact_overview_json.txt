@@ -14,6 +14,19 @@
       ]
     },
     {
+      "path": "<root>/src/b.rs",
+      "symbols": [
+        {
+          "name": "run_b",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": [
+        "<root>/src/util.rs"
+      ]
+    },
+    {
       "path": "<root>/src/util.rs",
       "symbols": [
         {
@@ -28,19 +41,6 @@
         }
       ],
       "depends_on": []
-    },
-    {
-      "path": "<root>/src/b.rs",
-      "symbols": [
-        {
-          "name": "run_b",
-          "kind": "function",
-          "public": true
-        }
-      ],
-      "depends_on": [
-        "<root>/src/util.rs"
-      ]
     }
   ],
   "problem_count": 0

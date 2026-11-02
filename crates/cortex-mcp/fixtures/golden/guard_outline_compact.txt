@@ -1,5 +1,5 @@
 src/a.rs:3: function run_a (0 uses)
-src/util.rs:1: function helper (5 uses)
-src/bad.rs:1: function broken (0 uses)
 src/b.rs:3: function run_b (0 uses)
+src/bad.rs:1: function broken (0 uses)
 src/c.rs:3: function run_c (0 uses)
+src/util.rs:1: function helper (5 uses)

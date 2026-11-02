@@ -14,28 +14,6 @@
       ]
     },
     {
-      "path": "<root>/src/util.rs",
-      "symbols": [
-        {
-          "name": "helper",
-          "kind": "function",
-          "public": true
-        }
-      ],
-      "depends_on": []
-    },
-    {
-      "path": "<root>/src/bad.rs",
-      "symbols": [
-        {
-          "name": "broken",
-          "kind": "function",
-          "public": true
-        }
-      ],
-      "depends_on": []
-    },
-    {
       "path": "<root>/src/b.rs",
       "symbols": [
         {
@@ -49,6 +27,17 @@
       ]
     },
     {
+      "path": "<root>/src/bad.rs",
+      "symbols": [
+        {
+          "name": "broken",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": []
+    },
+    {
       "path": "<root>/src/c.rs",
       "symbols": [
         {
@@ -60,6 +49,17 @@
       "depends_on": [
         "<root>/src/util.rs"
       ]
+    },
+    {
+      "path": "<root>/src/util.rs",
+      "symbols": [
+        {
+          "name": "helper",
+          "kind": "function",
+          "public": true
+        }
+      ],
+      "depends_on": []
     }
   ],
   "problem_count": 1

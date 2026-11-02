@@ -62,6 +62,10 @@ impl<'g> Index<'g> {
                 SymbolRole::Ref => {}
             }
         }
+        // the graph iterates in hash order, so fix the candidate order here
+        for list in defs.values_mut().chain(imports.values_mut()) {
+            list.sort_by_key(|s| (s.file, s.start_byte));
+        }
         let mut modules: HashMap<&[String], Vec<FileId>> = HashMap::new();
         for (f, mp) in graph.modules() {
             modules.entry(mp.as_slice()).or_default().push(*f);
@@ -107,6 +111,22 @@ impl<'g> Index<'g> {
             .collect();
         if !local.is_empty() {
             return local;
+        }
+
+        // go: every file in one directory is one package, so a top-level def
+        // in a sibling file resolves without an import.
+        if lang == Some(Lang::Go) {
+            let dir = g.raw_dir_of(reference.file);
+            let sibling: Vec<&Symbol> = candidates
+                .iter()
+                .copied()
+                .filter(|d| {
+                    d.scope.is_none() && d.container.is_none() && g.raw_dir_of(d.file) == dir
+                })
+                .collect();
+            if !sibling.is_empty() {
+                return sibling;
+            }
         }
 
         // cross-file only if the referencing file imports the name. a

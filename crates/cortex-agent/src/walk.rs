@@ -16,7 +16,22 @@ struct Owned {
 /// entries are silently skipped - a project should load as much as it can.
 pub fn collect_sources(root: &std::path::Path, out: &mut Vec<(String, String)>) {
     let mut stack = Vec::new();
+    // sort only what this call added, so read_dir order never leaks out
+    let start = out.len();
     walk(root, "", &mut stack, out);
+    sort_sources(root, &mut out[start..]);
+}
+
+/// Sort sources by path relative to `root`, `/` separated, in plain string
+/// order. Makes results independent of read_dir order.
+fn sort_sources(root: &std::path::Path, out: &mut [(String, String)]) {
+    let key = |p: &str| {
+        let rel = std::path::Path::new(p)
+            .strip_prefix(root)
+            .unwrap_or(std::path::Path::new(p));
+        rel.to_string_lossy().replace('\\', "/")
+    };
+    out.sort_by_cached_key(|(p, _)| key(p));
 }
 
 // rel is dir's path relative to the root ("" at the root), `/` separated.
@@ -81,4 +96,46 @@ fn is_ignored(stack: &[Owned], child: &str, is_dir: bool) -> bool {
         };
         sub.is_some_and(|s| o.ignore.matches(s, is_dir))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(path: &str) -> (String, String) {
+        (path.to_string(), format!("# {path}\n"))
+    }
+
+    #[test]
+    fn sort_sources_orders_by_root_relative_path() {
+        let root = std::path::Path::new("/r");
+        let mut out: Vec<(String, String)> = [
+            "/r/util/x.py",
+            "/r/c/x.py",
+            "/r/bad/x.py",
+            "/r/a/x.py",
+            "/r/a.py",
+            "/r/b/x.py",
+        ]
+        .iter()
+        .map(|p| entry(p))
+        .collect();
+
+        sort_sources(root, &mut out);
+
+        // plain string order of the full relative path: "a.py" < "a/x.py"
+        // ('.' is 0x2e, '/' is 0x2f) and "b/x.py" < "bad/x.py" ('/' < 'a')
+        let expected: Vec<(String, String)> = [
+            "/r/a.py",
+            "/r/a/x.py",
+            "/r/b/x.py",
+            "/r/bad/x.py",
+            "/r/c/x.py",
+            "/r/util/x.py",
+        ]
+        .iter()
+        .map(|p| entry(p))
+        .collect();
+        assert_eq!(out, expected);
+    }
 }
