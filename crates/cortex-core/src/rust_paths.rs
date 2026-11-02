@@ -1,0 +1,46 @@
+//! rust path-qualified references: `crate::a::helper()` records `helper` as a
+//! reference qualified by `crate::a`, so resolution can look it up in that
+//! module instead of by bare name.
+
+use ropey::Rope;
+use tree_sitter::Node;
+
+/// The qualifier of a rust reference that is the last segment of a path:
+/// `crate::a` for the `helper` in `crate::a::helper`. `None` for a bare name.
+pub(crate) fn qualifier(node: Node, rope: &Rope) -> Option<String> {
+    let parent = node.parent().filter(|p| p.kind() == "scoped_identifier")?;
+    if parent.child_by_field_name("name") != Some(node) {
+        return None;
+    }
+    let path = parent.child_by_field_name("path")?;
+    Some(rope.byte_slice(path.byte_range()).to_string())
+}
+
+/// Whether a captured rust ref should be dropped: a name inside a `use` item
+/// (already recorded as an import), or an inner path segment like the `a` in
+/// `crate::a::helper`, which names a module rather than a value.
+pub(crate) fn skip_ref(node: Node) -> bool {
+    let Some(parent) = node.parent().filter(|p| p.kind() == "scoped_identifier") else {
+        return false;
+    };
+    if parent.child_by_field_name("name") != Some(node) {
+        return false;
+    }
+    let inner_segment = parent
+        .parent()
+        .filter(|g| g.kind() == "scoped_identifier")
+        .and_then(|g| g.child_by_field_name("path"))
+        == Some(parent);
+    inner_segment || in_use_item(parent)
+}
+
+fn in_use_item(node: Node) -> bool {
+    let mut current = node.parent();
+    while let Some(n) = current {
+        if n.kind() == "use_declaration" {
+            return true;
+        }
+        current = n.parent();
+    }
+    false
+}

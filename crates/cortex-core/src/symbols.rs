@@ -342,6 +342,9 @@ pub fn extract_range(
             if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(cap.node) {
                 continue;
             }
+            if lang == Lang::Rust && capture == "ref" && crate::rust_paths::skip_ref(cap.node) {
+                continue;
+            }
             let mut kind = SymbolKind::from_capture(capture);
             let role = if capture.starts_with("def") {
                 SymbolRole::Def
@@ -369,6 +372,8 @@ pub fn extract_range(
             };
             let module = if role == SymbolRole::Import {
                 import_module(cap.node, rope)
+            } else if lang == Lang::Rust {
+                crate::rust_paths::qualifier(cap.node, rope)
             } else {
                 None
             };

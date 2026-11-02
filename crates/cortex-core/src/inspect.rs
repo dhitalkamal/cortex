@@ -43,7 +43,9 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
 
     for s in g.symbols() {
         match s.role {
-            SymbolRole::Ref if res.is_unresolved(s) && !is_builtin(g, s) => {
+            // a path-qualified ref (`Sev::Error`, `std::fs::read`) that matches
+            // nothing points outside what cortex models, so it stays silent
+            SymbolRole::Ref if res.is_unresolved(s) && !is_builtin(g, s) && s.module.is_none() => {
                 let what = if s.kind == SymbolKind::TypeRef {
                     "type"
                 } else {

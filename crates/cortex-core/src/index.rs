@@ -90,6 +90,13 @@ impl<'g> Index<'g> {
             .map(Vec::as_slice)
             .unwrap_or(&[]);
 
+        // rust `crate::a::helper`: the qualifier names the module to look in
+        if lang == Some(Lang::Rust) {
+            if let Some(prefix) = reference.module.as_deref() {
+                return self.resolve_qualified(reference, prefix, candidates);
+            }
+        }
+
         // a scoped def in the same file whose range covers the reference
         // shadows everything outer; the innermost (smallest) one wins.
         let innermost = candidates
@@ -179,6 +186,27 @@ impl<'g> Index<'g> {
             return imports.to_vec();
         }
         found
+    }
+
+    /// A rust path-qualified reference: the module-level defs named like it in
+    /// the files whose module path the qualifier points at.
+    fn resolve_qualified(
+        &self,
+        reference: &Symbol,
+        prefix: &str,
+        candidates: &[&'g Symbol],
+    ) -> Vec<&'g Symbol> {
+        let Some(files) = self
+            .target_module(reference.file, prefix)
+            .and_then(|t| self.modules.get(t.as_slice()))
+        else {
+            return vec![];
+        };
+        candidates
+            .iter()
+            .copied()
+            .filter(|d| d.scope.is_none() && files.contains(&d.file))
+            .collect()
     }
 
     /// The module path an import prefix in `file` points at: a tsconfig path
