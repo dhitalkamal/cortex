@@ -30,11 +30,18 @@ pub(crate) fn local_binding_scope(node: Node, lang: Lang) -> Option<(usize, usiz
     let mut root = node;
     // set once the walk passes a `var` declaration, which is function scoped
     let mut function_scoped = false;
+    // rust: a `let` name is in scope only after its own statement, so the
+    // `root()` in `let root = root();` still calls the outer fn
+    let mut after_let = None;
     while let Some(parent) = current {
         // rust locals: a `let` lives in its block, a param in its fn or
         // closure, a match / if let / for name in its arm or expression
+        if lang == Lang::Rust && parent.kind() == "let_declaration" {
+            after_let = Some(parent.end_byte());
+        }
         if lang == Lang::Rust && is_rust_local_scope(parent.kind()) {
-            return Some((parent.start_byte(), parent.end_byte()));
+            let lo = after_let.unwrap_or(parent.start_byte());
+            return Some((lo, parent.end_byte()));
         }
         // typescript lexical scopes: const/let live in their block, a loop
         // variable in its loop. `var` skips both and runs on to the function.

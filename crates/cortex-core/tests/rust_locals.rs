@@ -55,3 +55,32 @@ fn locals_do_not_leak_and_guards_do_not_bind() {
         "b's t and the guard's ready are real errors"
     );
 }
+
+#[test]
+fn let_shadowing_its_own_initializer_calls_the_outer_fn() {
+    let mut engine = Engine::new();
+    let file = engine.open(
+        "src/main.rs",
+        "fn root() -> u8 { 1 }\npub fn a() -> u8 {\n    let root = root();\n    root\n}\n",
+    );
+    let call = engine
+        .graph()
+        .references()
+        .into_iter()
+        .find(|r| r.file == file && r.name == "root")
+        .unwrap();
+    let target = engine.graph().resolve(&call);
+    assert_eq!(target.len(), 1, "got {target:?}");
+    assert_eq!(
+        target[0].kind,
+        cortex_core::SymbolKind::Function,
+        "the fn, not the let"
+    );
+    let msgs: Vec<String> = engine
+        .graph()
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}
