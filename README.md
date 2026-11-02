@@ -54,7 +54,9 @@ cargo run --release -p cortex-spike   # demo + latency benchmark
 is included for project scope), then an agent can call `open_file`, `context`,
 `find_usages`, `callers`/`callees`, `subtypes`/`supertypes`, `dependencies`,
 `overview`, `diagnostics`, `rename`, `extract`, `inline`, `apply_quick_fix`, and
-`load_project` (index a whole directory tree at once).
+`load_project` (index a whole directory tree at once). The name-based tools
+(`goto_definition`, `find_usages`, `context`, `rename`) accept a `symbol` that is
+only used in `path`, not defined there; an optional `line` picks one use.
 
 ```sh
 cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp

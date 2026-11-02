@@ -23,6 +23,18 @@ fn symbol_schema() -> Value {
     })
 }
 
+/// The input of a tool that looks `symbol` up by name in `path`: defined or
+/// only used there, with an optional `line` choosing among several uses.
+fn lookup_schema() -> Value {
+    let mut schema = symbol_schema();
+    schema["properties"]["symbol"]["description"] = json!("a name defined or used in the file");
+    schema["properties"]["line"] = json!({
+        "type": "integer",
+        "description": "optional 1-based line picking which occurrence of the name, when it appears more than once"
+    });
+    schema
+}
+
 /// Add the optional `format` property (compact or json) to an input schema.
 /// Never listed in `required`.
 fn with_format(mut schema: Value) -> Value {
@@ -91,12 +103,12 @@ pub fn tool_schemas() -> Vec<Value> {
         tool(
             "context",
             "Compact semantic card for a symbol: signature, definition site, and every resolved usage. Use this instead of reading whole files. Output is compact by default: a short text card (format=\"json\" for full JSON).",
-            with_format(symbol_schema()),
+            with_format(lookup_schema()),
         ),
         tool(
             "find_usages",
             "Every reference that resolves to a symbol (scope- and language-aware), then the import lines that bring it into other files, marked '[import]' (json: kind \"import\"). Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
-            with_format(symbol_schema()),
+            with_format(lookup_schema()),
         ),
         tool(
             "callers",
@@ -126,20 +138,17 @@ pub fn tool_schemas() -> Vec<Value> {
         tool(
             "goto_definition",
             "Definition location(s) a symbol resolves to. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
-            with_format(symbol_schema()),
+            with_format(lookup_schema()),
         ),
         tool(
             "rename",
             "Rename a symbol through the engine. Rewrites only its resolved occurrences; a same-named symbol in another language is left alone.",
-            json!({
-                "type": "object",
-                "properties": {
-                    "path": { "type": "string" },
-                    "symbol": { "type": "string" },
-                    "new_name": { "type": "string" }
-                },
-                "required": ["path", "symbol", "new_name"]
-            }),
+            {
+                let mut schema = lookup_schema();
+                schema["properties"]["new_name"] = json!({ "type": "string" });
+                schema["required"] = json!(["path", "symbol", "new_name"]);
+                schema
+            },
         ),
         tool(
             "dependencies",

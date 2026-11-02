@@ -10,6 +10,7 @@ mod codemap_sections;
 mod graph_html;
 pub mod graph_layout;
 mod graph_script;
+mod lookup;
 pub mod manifest;
 pub mod types;
 mod walk;
