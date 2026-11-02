@@ -29,7 +29,10 @@ fn goto_definition_from_a_file_that_only_uses_the_name() {
             &json!({ "path": "src/user.rs", "symbol": "helper" }),
         )
         .unwrap();
-    assert!(out.starts_with("src/a.rs:1:"), "first use is crate::a::helper: {out}");
+    assert!(
+        out.starts_with("src/a.rs:1:"),
+        "first use is crate::a::helper: {out}"
+    );
 }
 
 #[test]
@@ -55,7 +58,10 @@ fn line_picks_which_use_of_the_name() {
             .unwrap()
     };
     assert!(goto(&mut server, 2).starts_with("src/a.rs:1:"));
-    assert!(goto(&mut server, 3).starts_with("src/b.rs:1:"), "line 3 is crate::b::helper");
+    assert!(
+        goto(&mut server, 3).starts_with("src/b.rs:1:"),
+        "line 3 is crate::b::helper"
+    );
 }
 
 #[test]

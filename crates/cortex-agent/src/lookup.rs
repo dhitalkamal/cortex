@@ -23,9 +23,12 @@ impl Agent {
         occurrences.sort_unstable();
         if let Some(line) = line {
             return occurrences.into_iter().find(|&b| {
-                self.engine.line_of(file, b).is_some_and(|(l, _, _)| l + 1 == line)
+                self.engine
+                    .line_of(file, b)
+                    .is_some_and(|(l, _, _)| l + 1 == line)
             });
         }
-        self.locate(file, name).or_else(|| occurrences.first().copied())
+        self.locate(file, name)
+            .or_else(|| occurrences.first().copied())
     }
 }
