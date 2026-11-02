@@ -17,7 +17,8 @@ next.
   import-gated and module-aware cross-file resolution.
 - **Analysis** (live, on every keystroke): unresolved-reference, unused
   definition, unused import — each with a quick-fix (create / remove).
-- **Navigation**: go-to-definition, find-usages, call hierarchy, type hierarchy,
+- **Navigation**: go-to-definition, find-usages (call sites plus the import
+  lines that bring a symbol in), call hierarchy, type hierarchy,
   dependency graph, project overview.
 - **Whole-program loading**: point it at a project root and it indexes every
   source file (skipping build/vendor/vcs dirs), so navigation and resolution see

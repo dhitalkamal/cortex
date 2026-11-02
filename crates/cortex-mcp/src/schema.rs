@@ -95,7 +95,7 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "find_usages",
-            "Every reference that resolves to a symbol (scope- and language-aware). Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
+            "Every reference that resolves to a symbol (scope- and language-aware), then the import lines that bring it into other files, marked '[import]' (json: kind \"import\"). Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
             with_format(symbol_schema()),
         ),
         tool(
