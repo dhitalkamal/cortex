@@ -90,3 +90,36 @@ pub(crate) fn glob_path(node: Node, rope: &Rope) -> Option<String> {
     let path = node.named_child(0)?;
     Some(rope.byte_slice(path.byte_range()).to_string())
 }
+
+/// Whether a rust identifier captured as a plain use is not one: a macro's
+/// own name, a name in a `use` item or an attribute, a path segment (paths
+/// have their own captures), a label, or the name an enum variant, module,
+/// const, static or macro_rules item declares.
+pub(crate) fn skip_use(node: Node) -> bool {
+    let Some(parent) = node.parent() else {
+        return true;
+    };
+    let declares = matches!(
+        parent.kind(),
+        "enum_variant" | "mod_item" | "const_item" | "static_item" | "macro_definition"
+    ) && parent.child_by_field_name("name") == Some(node);
+    let macro_name = parent.kind() == "macro_invocation"
+        && parent.child_by_field_name("macro") == Some(node);
+    declares
+        || macro_name
+        || is_path(parent)
+        || matches!(parent.kind(), "label" | "extern_crate_declaration")
+        || in_use_item(node)
+        || has_ancestor(node, &["attribute_item", "inner_attribute_item"])
+}
+
+fn has_ancestor(node: Node, kinds: &[&str]) -> bool {
+    let mut current = node.parent();
+    while let Some(n) = current {
+        if kinds.contains(&n.kind()) {
+            return true;
+        }
+        current = n.parent();
+    }
+    false
+}

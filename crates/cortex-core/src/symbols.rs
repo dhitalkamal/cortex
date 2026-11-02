@@ -206,6 +206,9 @@ pub fn extract_range(
                 if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(node) {
                     continue;
                 }
+                if lang == Lang::Rust && capture == "ref.use" && crate::rust_paths::skip_use(node) {
+                    continue;
+                }
                 if lang == Lang::Rust && capture == "ref" && crate::rust_paths::skip_ref(node) {
                     continue;
                 }
@@ -269,9 +272,9 @@ pub fn extract_range(
                     role != SymbolRole::Def || is_exported(node, lang, &name)
                 };
                 let attributed = role == SymbolRole::Def && is_attributed(node, lang);
-                let path_head = lang == Lang::Rust
+                let quiet = lang == Lang::Rust
                     && role == SymbolRole::Ref
-                    && crate::rust_paths::is_path_head(node);
+                    && (capture == "ref.use" || crate::rust_paths::is_path_head(node));
                 out.push(Symbol {
                     name,
                     role,
@@ -284,7 +287,7 @@ pub fn extract_range(
                     container,
                     exported,
                     attributed,
-                    path_head,
+                    quiet,
                 });
             }
         }
@@ -298,6 +301,14 @@ pub fn extract_range(
         .map(|s| (s.start_byte, s.end_byte))
         .collect();
     out.retain(|s| s.role == SymbolRole::Def || !def_ranges.contains(&(s.start_byte, s.end_byte)));
+    // rust: a plain identifier use already covered by a stronger ref (a call)
+    // is the same occurrence, so keep only the stronger one
+    let strong_refs: HashSet<(usize, usize)> = out
+        .iter()
+        .filter(|s| s.role == SymbolRole::Ref && !s.quiet)
+        .map(|s| (s.start_byte, s.end_byte))
+        .collect();
+    out.retain(|s| !s.quiet || !strong_refs.contains(&(s.start_byte, s.end_byte)));
     if matches!(lang, Lang::TypeScript | Lang::Tsx) {
         dedupe_refs(&mut out);
     }
