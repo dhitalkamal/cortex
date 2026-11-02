@@ -34,6 +34,15 @@ pub(crate) fn skip_ref(node: Node) -> bool {
     inner_segment || in_use_item(parent)
 }
 
+/// Whether a node is the leading `path` segment of a rust path: the `std` in
+/// `std::fs::read`, the `Config` in `Config::new`.
+pub(crate) fn is_path_head(node: Node) -> bool {
+    node.parent()
+        .filter(|p| is_path(*p))
+        .and_then(|p| p.child_by_field_name("path"))
+        == Some(node)
+}
+
 // a value path (`a::f`) or a type path (`a::Type`)
 fn is_path(node: Node) -> bool {
     matches!(node.kind(), "scoped_identifier" | "scoped_type_identifier")

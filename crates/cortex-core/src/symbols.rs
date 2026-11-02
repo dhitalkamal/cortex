@@ -393,6 +393,9 @@ pub fn extract_range(
                 role != SymbolRole::Def || is_exported(cap.node, lang, &name)
             };
             let attributed = role == SymbolRole::Def && is_attributed(cap.node, lang);
+            let path_head = lang == Lang::Rust
+                && role == SymbolRole::Ref
+                && crate::rust_paths::is_path_head(cap.node);
             out.push(Symbol {
                 name,
                 role,
@@ -405,6 +408,7 @@ pub fn extract_range(
                 container,
                 exported,
                 attributed,
+                path_head,
             });
         }
     }

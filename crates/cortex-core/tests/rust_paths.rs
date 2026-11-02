@@ -194,3 +194,19 @@ fn qualified_type_path_counts_as_a_usage_of_the_struct() {
     assert_eq!(target[0].file, types);
     assert_eq!(engine.graph().usages(&def_in(&engine, types, "Symbol")).len(), 2);
 }
+
+#[test]
+fn external_crate_paths_raise_no_unresolved_diagnostics() {
+    let mut engine = Engine::new();
+    engine.open(
+        "src/main.rs",
+        "pub fn run() -> usize {\n\
+         \x20   let text = std::fs::read_to_string(\"x\").unwrap_or_default();\n\
+         \x20   let json = serde_json::to_string(&1).unwrap();\n\
+         \x20   let map: std::collections::HashMap<u8, u8> = std::collections::HashMap::new();\n\
+         \x20   text.len() + json.len() + map.len()\n\
+         }\n",
+    );
+    let diags = engine.graph().diagnostics();
+    assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
+}
