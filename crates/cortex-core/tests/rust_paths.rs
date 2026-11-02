@@ -126,3 +126,15 @@ fn imported_name_follows_a_pub_use_re_export() {
     assert_eq!(target[0].file, scope);
     assert!(engine.graph().diagnostics().is_empty(), "{:?}", engine.graph().diagnostics());
 }
+
+#[test]
+fn re_export_cycle_ends_with_no_match() {
+    let mut engine = Engine::new();
+    engine.open("src/a.rs", "pub use crate::b::helper;\n");
+    engine.open("src/b.rs", "pub use crate::a::helper;\n");
+    let q = engine.open("src/main.rs", "fn run() -> i32 { crate::a::helper() }\n");
+    let i = engine.open("src/user.rs", "use crate::b::helper;\nfn run() -> i32 { helper() }\n");
+
+    assert!(resolve_ref(&engine, q, "helper").is_empty());
+    assert!(resolve_ref(&engine, i, "helper").is_empty());
+}
