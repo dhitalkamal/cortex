@@ -7,6 +7,7 @@ use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
 use crate::lang::Lang;
 pub(crate) use crate::scope::binding_scope;
 use crate::scope::{enclosing_scope, local_binding_scope};
+use crate::symbol_meta::{container_of, is_attributed, is_exported};
 use crate::ts_refs::{dedupe_refs, is_declaration_name};
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
@@ -89,146 +90,6 @@ fn is_qualified_type_name(node: Node) -> bool {
 fn go_import_name(literal: &str) -> String {
     let path = literal.trim_matches(|c| c == '"' || c == '`');
     path.rsplit('/').next().unwrap_or(path).to_string()
-}
-
-/// The type a definition is a member of: the enclosing `impl` type (Rust) or
-/// class (Python/TypeScript/JavaScript). `None` for free functions.
-fn container_of(node: Node, rope: &Rope) -> Option<String> {
-    let mut current = node.parent();
-    while let Some(parent) = current {
-        match parent.kind() {
-            "impl_item" => {
-                let ty = parent.child_by_field_name("type")?;
-                let text = rope.byte_slice(ty.byte_range()).to_string();
-                return Some(text.rsplit("::").next().unwrap_or(&text).to_string());
-            }
-            "class_definition" | "class_declaration" | "abstract_class_declaration" => {
-                let name = parent.child_by_field_name("name")?;
-                return Some(rope.byte_slice(name.byte_range()).to_string());
-            }
-            // go: a method_declaration binds its type through a receiver
-            // (`func (c Config) m()` / `func (c *Config) m()`). only go has this
-            // field; java's method_declaration has none, so it keeps walking to
-            // its enclosing class above.
-            "method_declaration" => {
-                if let Some(recv) = parent.child_by_field_name("receiver") {
-                    if let Some(ty) = go_receiver_type(recv, rope) {
-                        return Some(ty);
-                    }
-                }
-                current = parent.parent();
-            }
-            _ => current = parent.parent(),
-        }
-    }
-    None
-}
-
-/// The type name of a Go method receiver, stripping a leading pointer:
-/// `(c Config)` and `(c *Config)` both yield `Config`.
-fn go_receiver_type(receiver: Node, rope: &Rope) -> Option<String> {
-    let param = receiver.named_child(0)?; // parameter_declaration
-    let ty = param.child_by_field_name("type")?;
-    type_name(ty, rope)
-}
-
-/// The bare type name of a type node, unwrapping a Go `pointer_type` (`*Config`).
-fn type_name(node: Node, rope: &Rope) -> Option<String> {
-    match node.kind() {
-        "type_identifier" => Some(rope.byte_slice(node.byte_range()).to_string()),
-        "pointer_type" => node.named_child(0).and_then(|c| type_name(c, rope)),
-        _ => None,
-    }
-}
-
-/// Whether a definition (`node` is its name) is visible outside its module/file.
-/// Conservative: returns true whenever visibility can't be determined, so a
-/// public definition is never mistaken for private.
-fn is_exported(node: Node, lang: Lang, name: &str) -> bool {
-    match lang {
-        // rust: a module-level item is public only with a `pub` visibility_modifier.
-        Lang::Rust => enclosing_has_child(node, "visibility_modifier"),
-        // go: exported iff the name begins with an uppercase letter.
-        Lang::Go => name.chars().next().is_some_and(char::is_uppercase),
-        // ts/js: exported iff the declaration sits under an `export_statement`.
-        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => under_kind(node, "export_statement"),
-        // java: exported unless an explicit `private` modifier (package-private,
-        // protected, and public are all reachable elsewhere, so not flagged).
-        Lang::Java => !java_is_private(node),
-        // python: private only by the single-underscore convention; dunders
-        // (`__init__`) are implicitly-called, so treated as exported.
-        Lang::Python => !(name.starts_with('_') && !name.starts_with("__")),
-        // languages without a visibility notion: treat everything as exported.
-        _ => true,
-    }
-}
-
-/// Whether the def's item (its parent, or grandparent) has a direct child of
-/// the given kind - used for Rust's `visibility_modifier`.
-fn enclosing_has_child(node: Node, kind: &str) -> bool {
-    let mut cur = node.parent();
-    for _ in 0..2 {
-        let Some(p) = cur else { return false };
-        if child_of_kind(p, kind).is_some() {
-            return true;
-        }
-        cur = p.parent();
-    }
-    false
-}
-
-/// Whether any close ancestor of `node` has the given kind - used for a TS/JS
-/// `export_statement` wrapping a declaration.
-fn under_kind(node: Node, kind: &str) -> bool {
-    let mut cur = node.parent();
-    for _ in 0..4 {
-        let Some(p) = cur else { return false };
-        if p.kind() == kind {
-            return true;
-        }
-        cur = p.parent();
-    }
-    false
-}
-
-/// Whether a Java member declaration carries a `private` modifier.
-fn java_is_private(node: Node) -> bool {
-    let mut cur = node.parent();
-    while let Some(p) = cur {
-        if matches!(
-            p.kind(),
-            "method_declaration"
-                | "field_declaration"
-                | "class_declaration"
-                | "interface_declaration"
-                | "constructor_declaration"
-        ) {
-            return child_of_kind(p, "modifiers")
-                .is_some_and(|m| child_of_kind(m, "private").is_some());
-        }
-        cur = p.parent();
-    }
-    false
-}
-
-/// Whether a definition (`node` is its name) carries an attribute. Rust
-/// attributes are `attribute_item` nodes preceding the item as siblings, so we
-/// check the item's previous sibling. Other languages: not modeled (false).
-fn is_attributed(node: Node, lang: Lang) -> bool {
-    if lang != Lang::Rust {
-        return false;
-    }
-    // the item is the name's parent (function_item, struct_item, ...).
-    node.parent()
-        .and_then(|item| item.prev_sibling())
-        .is_some_and(|s| s.kind() == "attribute_item")
-}
-
-/// The first child of `node` (named or anonymous) with the given kind.
-fn child_of_kind<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
-    (0..node.child_count())
-        .filter_map(|i| node.child(i))
-        .find(|c| c.kind() == kind)
 }
 
 /// A local variable/parameter and its inferred type, visible within a byte
@@ -328,94 +189,104 @@ pub fn extract_range(
     let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
     while let Some(m) = it.next() {
         for cap in m.captures {
-            let capture = names[cap.index as usize];
-            // typescript captures every identifier as a ref; skip the ones
-            // that are declaration names
-            if capture.starts_with("ref")
-                && matches!(lang, Lang::TypeScript | Lang::Tsx)
-                && is_declaration_name(cap.node, rope)
-            {
-                continue;
+            // a rust pattern root expands to the local names it binds
+            let expanded =
+                crate::rust_locals::expand(lang, names[cap.index as usize], cap.node, rope);
+            for (node, capture) in expanded {
+                // typescript captures every identifier as a ref; skip the ones
+                // that are declaration names
+                if capture.starts_with("ref")
+                    && matches!(lang, Lang::TypeScript | Lang::Tsx)
+                    && is_declaration_name(node, rope)
+                {
+                    continue;
+                }
+                // go: the type after a package qualifier (`http.Client`) belongs to
+                // the package, not to this file's scope, so it is never a bare type
+                if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(node) {
+                    continue;
+                }
+                if lang == Lang::Rust && capture == "ref" && crate::rust_paths::skip_ref(node) {
+                    continue;
+                }
+                if lang == Lang::Rust
+                    && capture == "ref.type"
+                    && crate::rust_paths::is_assoc_type_name(node)
+                {
+                    continue;
+                }
+                let mut kind = SymbolKind::from_capture(capture);
+                let role = if capture.starts_with("def") {
+                    SymbolRole::Def
+                } else if capture.starts_with("import") {
+                    SymbolRole::Import
+                } else {
+                    SymbolRole::Ref
+                };
+                let container = if role == SymbolRole::Def && kind != SymbolKind::Binding {
+                    container_of(node, rope)
+                } else {
+                    None
+                };
+                // A function defined inside a type/class is a method.
+                if container.is_some() && kind == SymbolKind::Function {
+                    kind = SymbolKind::Method;
+                }
+                let range = node.byte_range();
+                let scope = if kind == SymbolKind::Binding {
+                    local_binding_scope(node, lang)
+                } else if role == SymbolRole::Def {
+                    enclosing_scope(node)
+                } else {
+                    None
+                };
+                let module = if capture == "import.glob" {
+                    crate::rust_paths::glob_path(node, rope)
+                } else if role == SymbolRole::Import {
+                    import_module(node, rope)
+                } else if lang == Lang::Rust {
+                    crate::rust_paths::qualifier(node, rope)
+                } else {
+                    None
+                };
+                let mut name = rope.byte_slice(range.clone()).to_string();
+                // rust `use super::*` is recorded as an import named `*`
+                if capture == "import.glob" {
+                    name = "*".to_string();
+                }
+                // go: an unaliased import binds the last segment of its path string
+                if lang == Lang::Go
+                    && role == SymbolRole::Import
+                    && node.kind() != "package_identifier"
+                {
+                    name = go_import_name(&name);
+                }
+                // visibility and attributes are meaningful only for definitions.
+                // a rust import is exported only as a `pub use` re-export
+                let exported = if role == SymbolRole::Import && lang == Lang::Rust {
+                    crate::rust_paths::is_reexport(node)
+                } else {
+                    role != SymbolRole::Def || is_exported(node, lang, &name)
+                };
+                let attributed = role == SymbolRole::Def && is_attributed(node, lang);
+                let path_head = lang == Lang::Rust
+                    && role == SymbolRole::Ref
+                    && crate::rust_paths::is_path_head(node);
+                out.push(Symbol {
+                    name,
+                    role,
+                    file,
+                    start_byte: range.start,
+                    end_byte: range.end,
+                    scope,
+                    kind,
+                    module,
+                    container,
+                    exported,
+                    attributed,
+                    path_head,
+                });
             }
-            // go: the type after a package qualifier (`http.Client`) belongs to
-            // the package, not to this file's scope, so it is never a bare type
-            if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(cap.node) {
-                continue;
-            }
-            if lang == Lang::Rust && capture == "ref" && crate::rust_paths::skip_ref(cap.node) {
-                continue;
-            }
-            if lang == Lang::Rust
-                && capture == "ref.type"
-                && crate::rust_paths::is_assoc_type_name(cap.node)
-            {
-                continue;
-            }
-            let mut kind = SymbolKind::from_capture(capture);
-            let role = if capture.starts_with("def") {
-                SymbolRole::Def
-            } else if capture == "import" {
-                SymbolRole::Import
-            } else {
-                SymbolRole::Ref
-            };
-            let container = if role == SymbolRole::Def && kind != SymbolKind::Binding {
-                container_of(cap.node, rope)
-            } else {
-                None
-            };
-            // A function defined inside a type/class is a method.
-            if container.is_some() && kind == SymbolKind::Function {
-                kind = SymbolKind::Method;
-            }
-            let range = cap.node.byte_range();
-            let scope = if kind == SymbolKind::Binding {
-                local_binding_scope(cap.node, lang)
-            } else if role == SymbolRole::Def {
-                enclosing_scope(cap.node)
-            } else {
-                None
-            };
-            let module = if role == SymbolRole::Import {
-                import_module(cap.node, rope)
-            } else if lang == Lang::Rust {
-                crate::rust_paths::qualifier(cap.node, rope)
-            } else {
-                None
-            };
-            let mut name = rope.byte_slice(range.clone()).to_string();
-            // go: an unaliased import binds the last segment of its path string
-            if lang == Lang::Go
-                && role == SymbolRole::Import
-                && cap.node.kind() != "package_identifier"
-            {
-                name = go_import_name(&name);
-            }
-            // visibility and attributes are meaningful only for definitions.
-            // a rust import is exported only as a `pub use` re-export
-            let exported = if role == SymbolRole::Import && lang == Lang::Rust {
-                crate::rust_paths::is_reexport(cap.node)
-            } else {
-                role != SymbolRole::Def || is_exported(cap.node, lang, &name)
-            };
-            let attributed = role == SymbolRole::Def && is_attributed(cap.node, lang);
-            let path_head = lang == Lang::Rust
-                && role == SymbolRole::Ref
-                && crate::rust_paths::is_path_head(cap.node);
-            out.push(Symbol {
-                name,
-                role,
-                file,
-                start_byte: range.start,
-                end_byte: range.end,
-                scope,
-                kind,
-                module,
-                container,
-                exported,
-                attributed,
-                path_head,
-            });
         }
     }
 
