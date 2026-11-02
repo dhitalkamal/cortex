@@ -59,9 +59,11 @@ Rust names defined outside what cortex indexes are not reported either: a
 `use` of another crate (`use serde_json::Value`) binds the name like Python and
 TS imports do, generic params (`<T: Clone>`) are bindings scoped to their item,
 `_` / `Self` and the prelude's `Fn` / `FnMut` / `FnOnce` / `drop` are builtin,
-and associated type names (`Iterator<Item = u32>`, `type Out;`) are not type uses. Still reported as unresolved: names brought in by
-glob imports (`use super::*`) and calls of `let`-bound closures, since neither
-is modeled yet.
+and associated type names (`Iterator<Item = u32>`, `type Out;`) are not type uses.
+Rust locals are bindings: `let` names (in scope after their statement), fn and
+closure params, and match / `if let` / `for` patterns. `use path::*` of a
+project module brings in that module's items and imports; a glob of another
+crate stays unresolved by design.
 
 **What still remains.**
 
@@ -69,7 +71,9 @@ is modeled yet.
 - **TS `tsconfig` path aliases** and non-relative (bare) resolution: relative
   specifiers work, but `paths`/`baseUrl` mappings and node_modules are not read.
 - **Explicit `mod` declarations**: the derivation assumes filesystem convention;
-  it doesn't yet read `mod foo;` / `#[path]` overrides.
+  it doesn't yet read `mod foo;` / `#[path]` overrides. Visible on cortex itself:
+  the `#[path = "server_tests_*.rs"]` modules of `server.rs` get `super` wrong, so
+  their `use super::*` misses `Value` and `pretty`.
 
 (The visibility model that decides what a module exposes is done; see Recently
 delivered. Making unused-detection safe for top-level items is separate: it needs
