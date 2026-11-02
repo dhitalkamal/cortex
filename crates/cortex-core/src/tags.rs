@@ -21,6 +21,8 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (let_declaration pattern: (_) @def.pattern)\n\
              (use_wildcard) @import.glob\n\
              (identifier) @ref.use\n\
+             (const_item name: (identifier) @def.const)\n\
+             (static_item name: (identifier) @def.const)\n\
              (parameters (parameter pattern: (_) @def.pattern))\n\
              (closure_parameters (_) @def.pattern)\n\
              (match_pattern (_) @def.pattern)\n\

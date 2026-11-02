@@ -149,6 +149,7 @@ fn flaggable_toplevel(kind: SymbolKind) -> bool {
     matches!(
         kind,
         SymbolKind::Function
+            | SymbolKind::Const
             | SymbolKind::Struct
             | SymbolKind::Enum
             | SymbolKind::Trait

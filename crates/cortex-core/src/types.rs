@@ -27,6 +27,8 @@ pub enum SymbolKind {
     /// `with .. as`, loop targets). Resolves references in its scope but is not
     /// an outline item and is never reported unused.
     Binding,
+    /// A named constant: a Rust `const` or `static` item.
+    Const,
 }
 
 impl SymbolKind {
@@ -42,6 +44,7 @@ impl SymbolKind {
             "def.type" => SymbolKind::TypeAlias,
             "ref.type" => SymbolKind::TypeRef,
             "def.binding" => SymbolKind::Binding,
+            "def.const" => SymbolKind::Const,
             c if c.starts_with("def") => SymbolKind::Function,
             _ => SymbolKind::Reference,
         }
@@ -60,6 +63,7 @@ impl SymbolKind {
             SymbolKind::Reference => "reference",
             SymbolKind::TypeRef => "type reference",
             SymbolKind::Binding => "binding",
+            SymbolKind::Const => "constant",
         }
     }
 
@@ -71,6 +75,7 @@ impl SymbolKind {
             SymbolKind::Trait | SymbolKind::Interface | SymbolKind::TypeAlias => "◇",
             SymbolKind::Reference | SymbolKind::TypeRef => "·",
             SymbolKind::Binding => "-",
+            SymbolKind::Const => "c",
         }
     }
 }

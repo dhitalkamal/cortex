@@ -31,3 +31,30 @@ fn fn_values_and_consts_in_expressions_are_uses() {
     )]);
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn names_inside_macro_arguments_are_uses_and_unknowns_stay_silent() {
+    let msgs = messages(&[
+        ("src/limits.rs", "pub const MAX_CHARS: usize = 80;\n"),
+        (
+            "src/lib.rs",
+            "use crate::limits::MAX_CHARS;\n\
+             fn join_pairs(v: &[u8]) -> String { format!(\"{:?}\", v) }\n\
+             pub fn check(len: usize) -> String {\n\
+             \x20   assert!(len <= MAX_CHARS, \"too long\");\n\
+             \x20   println!(\"{}\", not_defined_anywhere);\n\
+             \x20   format!(\"pairs {}\", join_pairs(&[1, 2]))\n\
+             }\n",
+        ),
+    ]);
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}
+
+#[test]
+fn private_unused_const_is_still_reported() {
+    let msgs = messages(&[(
+        "src/lib.rs",
+        "const USED: u8 = 1;\nconst DEAD: u8 = 2;\npub fn v() -> u8 { USED }\n",
+    )]);
+    assert_eq!(msgs, vec!["unused constant `DEAD`".to_string()]);
+}
