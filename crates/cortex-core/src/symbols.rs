@@ -342,6 +342,9 @@ pub fn extract_range(
             if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(cap.node) {
                 continue;
             }
+            if lang == Lang::Rust && capture == "ref" && crate::rust_paths::skip_ref(cap.node) {
+                continue;
+            }
             let mut kind = SymbolKind::from_capture(capture);
             let role = if capture.starts_with("def") {
                 SymbolRole::Def
@@ -369,6 +372,8 @@ pub fn extract_range(
             };
             let module = if role == SymbolRole::Import {
                 import_module(cap.node, rope)
+            } else if lang == Lang::Rust {
+                crate::rust_paths::qualifier(cap.node, rope)
             } else {
                 None
             };
@@ -381,8 +386,16 @@ pub fn extract_range(
                 name = go_import_name(&name);
             }
             // visibility and attributes are meaningful only for definitions.
-            let exported = role != SymbolRole::Def || is_exported(cap.node, lang, &name);
+            // a rust import is exported only as a `pub use` re-export
+            let exported = if role == SymbolRole::Import && lang == Lang::Rust {
+                crate::rust_paths::is_reexport(cap.node)
+            } else {
+                role != SymbolRole::Def || is_exported(cap.node, lang, &name)
+            };
             let attributed = role == SymbolRole::Def && is_attributed(cap.node, lang);
+            let path_head = lang == Lang::Rust
+                && role == SymbolRole::Ref
+                && crate::rust_paths::is_path_head(cap.node);
             out.push(Symbol {
                 name,
                 role,
@@ -395,6 +408,7 @@ pub fn extract_range(
                 container,
                 exported,
                 attributed,
+                path_head,
             });
         }
     }

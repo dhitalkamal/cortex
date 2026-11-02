@@ -14,6 +14,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_item name: (type_identifier) @def.type)\n\
              (call_expression function: (identifier) @ref)\n\
              (scoped_identifier path: (identifier) @ref)\n\
+             (scoped_identifier name: (identifier) @ref)\n\
              (type_identifier) @ref.type\n\
              (use_declaration argument: (scoped_identifier name: (identifier) @import))\n\
              (use_declaration argument: (identifier) @import)\n\

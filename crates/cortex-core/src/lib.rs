@@ -21,6 +21,7 @@ pub mod module;
 pub mod parse;
 pub mod quickfix;
 pub mod refgraph;
+mod rust_paths;
 mod scope;
 pub mod symbols;
 pub mod tags;

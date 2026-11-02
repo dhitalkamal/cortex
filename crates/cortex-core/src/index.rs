@@ -9,6 +9,8 @@ use crate::graph::Graph;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolRole};
 
+mod rust_qualified;
+
 /// Borrowed lookup tables over one graph. Candidate lists keep the graph's
 /// symbol iteration order, so results match a plain scan exactly.
 pub struct Index<'g> {
@@ -89,6 +91,13 @@ impl<'g> Index<'g> {
             .get(&(family(lang), reference.name.as_str()))
             .map(Vec::as_slice)
             .unwrap_or(&[]);
+
+        // rust `crate::a::helper`: the qualifier names the module to look in
+        if lang == Some(Lang::Rust) {
+            if let Some(prefix) = reference.module.as_deref() {
+                return self.resolve_qualified(reference, prefix, candidates);
+            }
+        }
 
         // a scoped def in the same file whose range covers the reference
         // shadows everything outer; the innermost (smallest) one wins.
@@ -173,6 +182,13 @@ impl<'g> Index<'g> {
                     && (!precise || target_files.contains(&d.file))
             })
             .collect();
+        // rust: the imported module may only re-export the name (`pub use`)
+        if found.is_empty() && precise && lang == Some(Lang::Rust) {
+            let mut files: Vec<FileId> = target_files.into_iter().collect();
+            files.sort();
+            let name = reference.name.as_str();
+            return self.defs_through_reexports(&files, name, candidates, &mut HashSet::new());
+        }
         // an import of an external module still binds its name: with no
         // project definition behind it, the reference resolves to the import.
         if found.is_empty() && lang.is_some_and(|l| l.imports_bind_locally()) {
@@ -183,7 +199,7 @@ impl<'g> Index<'g> {
 
     /// The module path an import prefix in `file` points at: a tsconfig path
     /// alias first (ts/tsx), then the language's own import grammar.
-    fn target_module(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
+    pub(super) fn target_module(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
         let g = self.graph;
         let lang = g.lang_of(file)?;
         if matches!(lang, Lang::TypeScript | Lang::Tsx) {

@@ -104,6 +104,10 @@ pub struct Symbol {
     /// by a test harness or macro the graph doesn't see, so they are never
     /// flagged unused.
     pub attributed: bool,
+    /// Rust: the reference is the first segment of a path (`std` in
+    /// `std::fs::read`). An unresolved path head names a crate or module cortex
+    /// does not model, so it is not reported.
+    pub path_head: bool,
 }
 
 impl Symbol {
