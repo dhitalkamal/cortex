@@ -1,0 +1,137 @@
+//! rust path-qualified resolution: `crate::a::f`, `a::f` through a `use` or
+//! a child module, `pub use` re-exports, and `Type::assoc` calls.
+
+use std::collections::HashSet;
+
+use super::Index;
+use crate::types::{FileId, Symbol};
+
+impl<'g> Index<'g> {
+    /// A rust path-qualified reference: the module-level defs named like it in
+    /// the files whose module path the qualifier points at.
+    pub(super) fn resolve_qualified(
+        &self,
+        reference: &Symbol,
+        prefix: &str,
+        candidates: &[&'g Symbol],
+    ) -> Vec<&'g Symbol> {
+        let found = match self
+            .qualified_target(reference.file, prefix)
+            .and_then(|t| self.modules.get(t.as_slice()))
+        {
+            Some(files) => {
+                self.defs_through_reexports(files, &reference.name, candidates, &mut HashSet::new())
+            }
+            None => vec![],
+        };
+        if !found.is_empty() {
+            return found;
+        }
+        self.resolve_type_qualified(reference.file, prefix, candidates)
+    }
+
+    /// `Config::new` / `crate::cfg::Config::new`: the last qualifier segment is
+    /// a type, so match methods on that container. The type's module (written in
+    /// the path, or from `use ...::Config`) narrows the files when known.
+    fn resolve_type_qualified(
+        &self,
+        file: FileId,
+        prefix: &str,
+        candidates: &[&'g Symbol],
+    ) -> Vec<&'g Symbol> {
+        let (module, ty) = match prefix.rsplit_once("::") {
+            Some((m, t)) => (Some(m.to_string()), t),
+            None => (None, prefix),
+        };
+        let methods: Vec<&Symbol> = candidates
+            .iter()
+            .copied()
+            .filter(|d| d.container.as_deref() == Some(ty))
+            .collect();
+        // `use crate::cfg::Config` records module `crate::cfg`, the type's home
+        let module = module.or_else(|| self.imports.get(&(file, ty))?.first()?.module.clone());
+        let files = module
+            .and_then(|m| self.qualified_target(file, &m))
+            .and_then(|t| self.modules.get(t.as_slice()));
+        if let Some(files) = files {
+            let narrowed: Vec<&Symbol> = methods
+                .iter()
+                .copied()
+                .filter(|d| files.contains(&d.file))
+                .collect();
+            if !narrowed.is_empty() {
+                return narrowed;
+            }
+        }
+        methods
+    }
+
+    /// Module-level defs of `name` in `files`; when a file has none, follow its
+    /// own `use ...::name` (a re-export) to the module that does. `seen` stops
+    /// re-export cycles.
+    pub(super) fn defs_through_reexports(
+        &self,
+        files: &[FileId],
+        name: &str,
+        candidates: &[&'g Symbol],
+        seen: &mut HashSet<FileId>,
+    ) -> Vec<&'g Symbol> {
+        let found: Vec<&Symbol> = candidates
+            .iter()
+            .copied()
+            .filter(|d| d.scope.is_none() && files.contains(&d.file))
+            .collect();
+        if !found.is_empty() {
+            return found;
+        }
+        let mut out = Vec::new();
+        for &f in files {
+            if !seen.insert(f) {
+                continue;
+            }
+            for imp in self.imports.get(&(f, name)).into_iter().flatten() {
+                let next = imp
+                    .module
+                    .as_deref()
+                    .and_then(|base| self.qualified_target(f, base))
+                    .and_then(|t| self.modules.get(t.as_slice()));
+                if let Some(next) = next {
+                    out.extend(self.defs_through_reexports(next, name, candidates, seen));
+                }
+            }
+        }
+        out
+    }
+
+    /// The loaded module a rust path qualifier names. A bare head segment
+    /// (`a::b`) is tried as a module brought in by `use x::a;`, then as a child
+    /// of the current module, then from the crate root.
+    fn qualified_target(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
+        let (head, rest) = match prefix.split_once("::") {
+            Some((h, r)) => (h, Some(r)),
+            None => (prefix, None),
+        };
+        if !matches!(head, "crate" | "self" | "super") {
+            let mut tries = Vec::new();
+            for imp in self.imports.get(&(file, head)).into_iter().flatten() {
+                if let Some(base) = imp.module.as_deref() {
+                    tries.push(match rest {
+                        Some(r) => format!("{base}::{head}::{r}"),
+                        None => format!("{base}::{head}"),
+                    });
+                }
+            }
+            tries.push(format!("self::{prefix}"));
+            for t in tries {
+                let target = self.target_module(file, &t);
+                if target
+                    .as_ref()
+                    .is_some_and(|t| self.modules.contains_key(t.as_slice()))
+                {
+                    return target;
+                }
+            }
+        }
+        self.target_module(file, prefix)
+    }
+}
