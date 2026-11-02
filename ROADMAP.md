@@ -55,6 +55,13 @@ usage. find-usages, goto-definition and rename all see these sites. A qualified
 path or path head that matches nothing in the project (`std::fs::read`, another
 crate, an enum variant) stays silent instead of being reported unresolved.
 
+Rust names defined outside what cortex indexes are not reported either: a
+`use` of another crate (`use serde_json::Value`) binds the name like Python and
+TS imports do, generic params (`<T: Clone>`) are bindings scoped to their item,
+and `_` / `Self` are builtin. Still reported as unresolved: names brought in by
+glob imports (`use super::*`) and calls of `let`-bound closures, since neither
+is modeled yet.
+
 **What still remains.**
 
 - **MCP name lookup from a usage file**: the name-based tools (`goto_definition`,
