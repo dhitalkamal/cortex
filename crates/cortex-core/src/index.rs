@@ -203,13 +203,56 @@ impl<'g> Index<'g> {
         prefix: &str,
         candidates: &[&'g Symbol],
     ) -> Vec<&'g Symbol> {
-        let Some(files) = self
+        let found = match self
             .qualified_target(reference.file, prefix)
             .and_then(|t| self.modules.get(t.as_slice()))
-        else {
-            return vec![];
+        {
+            Some(files) => {
+                self.defs_through_reexports(files, &reference.name, candidates, &mut HashSet::new())
+            }
+            None => vec![],
         };
-        self.defs_through_reexports(files, &reference.name, candidates, &mut HashSet::new())
+        if !found.is_empty() {
+            return found;
+        }
+        self.resolve_type_qualified(reference.file, prefix, candidates)
+    }
+
+    /// `Config::new` / `crate::cfg::Config::new`: the last qualifier segment is
+    /// a type, so match methods on that container. The type's module (written in
+    /// the path, or from `use ...::Config`) narrows the files when known.
+    fn resolve_type_qualified(
+        &self,
+        file: FileId,
+        prefix: &str,
+        candidates: &[&'g Symbol],
+    ) -> Vec<&'g Symbol> {
+        let (module, ty) = match prefix.rsplit_once("::") {
+            Some((m, t)) => (Some(m.to_string()), t),
+            None => (None, prefix),
+        };
+        let methods: Vec<&Symbol> = candidates
+            .iter()
+            .copied()
+            .filter(|d| d.container.as_deref() == Some(ty))
+            .collect();
+        // `use crate::cfg::Config` records module `crate::cfg`, the type's home
+        let module =
+            module.or_else(|| self.imports.get(&(file, ty))?.first()?.module.clone());
+        let files = module
+            .and_then(|m| self.qualified_target(file, &m))
+            .and_then(|t| self.modules.get(t.as_slice()));
+        if let Some(files) = files {
+            let narrowed: Vec<&Symbol> = methods
+                .iter()
+                .copied()
+                .filter(|d| files.contains(&d.file))
+                .collect();
+            if !narrowed.is_empty() {
+                return narrowed;
+            }
+        }
+        methods
     }
 
     /// Module-level defs of `name` in `files`; when a file has none, follow its

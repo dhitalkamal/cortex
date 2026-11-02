@@ -138,3 +138,43 @@ fn re_export_cycle_ends_with_no_match() {
     assert!(resolve_ref(&engine, q, "helper").is_empty());
     assert!(resolve_ref(&engine, i, "helper").is_empty());
 }
+
+#[test]
+fn type_qualified_call_resolves_to_the_impl_method() {
+    let mut engine = Engine::new();
+    let cfg = engine.open(
+        "src/cfg.rs",
+        "pub struct Config;\nimpl Config {\n    pub fn new() -> Self { Config }\n}\n\
+         pub struct Other;\nimpl Other {\n    pub fn new() -> Self { Other }\n}\n",
+    );
+    let main = engine.open(
+        "src/main.rs",
+        "use crate::cfg::Config;\nfn run() { let _ = Config::new(); let _ = crate::cfg::Config::new(); }\n",
+    );
+
+    let refs: Vec<_> = engine
+        .graph()
+        .references()
+        .into_iter()
+        .filter(|r| r.file == main && r.name == "new")
+        .collect();
+    assert_eq!(refs.len(), 2, "both Config::new calls are references");
+    for r in &refs {
+        let target = engine.graph().resolve(r);
+        assert_eq!(target.len(), 1, "got {target:?}");
+        assert_eq!(target[0].file, cfg);
+        assert_eq!(target[0].container.as_deref(), Some("Config"), "not Other::new");
+    }
+}
+
+#[test]
+fn type_qualified_call_picks_the_imported_type_among_same_named_ones() {
+    let mut engine = Engine::new();
+    let a = engine.open("src/a.rs", "pub struct Config;\nimpl Config {\n    pub fn new() -> Self { Config }\n}\n");
+    engine.open("src/b.rs", "pub struct Config;\nimpl Config {\n    pub fn new() -> Self { Config }\n}\n");
+    let main = engine.open("src/main.rs", "use crate::a::Config;\nfn run() { let _ = Config::new(); }\n");
+
+    let target = resolve_ref(&engine, main, "new");
+    assert_eq!(target.len(), 1, "got {target:?}");
+    assert_eq!(target[0].file, a);
+}
