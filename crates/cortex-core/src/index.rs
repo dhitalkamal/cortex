@@ -202,11 +202,44 @@ impl<'g> Index<'g> {
         else {
             return vec![];
         };
-        candidates
+        self.defs_through_reexports(files, &reference.name, candidates, &mut HashSet::new())
+    }
+
+    /// Module-level defs of `name` in `files`; when a file has none, follow its
+    /// own `use ...::name` (a re-export) to the module that does. `seen` stops
+    /// re-export cycles.
+    fn defs_through_reexports(
+        &self,
+        files: &[FileId],
+        name: &str,
+        candidates: &[&'g Symbol],
+        seen: &mut HashSet<FileId>,
+    ) -> Vec<&'g Symbol> {
+        let found: Vec<&Symbol> = candidates
             .iter()
             .copied()
             .filter(|d| d.scope.is_none() && files.contains(&d.file))
-            .collect()
+            .collect();
+        if !found.is_empty() {
+            return found;
+        }
+        let mut out = Vec::new();
+        for &f in files {
+            if !seen.insert(f) {
+                continue;
+            }
+            for imp in self.imports.get(&(f, name)).into_iter().flatten() {
+                let next = imp
+                    .module
+                    .as_deref()
+                    .and_then(|base| self.qualified_target(f, base))
+                    .and_then(|t| self.modules.get(t.as_slice()));
+                if let Some(next) = next {
+                    out.extend(self.defs_through_reexports(next, name, candidates, seen));
+                }
+            }
+        }
+        out
     }
 
     /// The loaded module a rust path qualifier names. A bare head segment

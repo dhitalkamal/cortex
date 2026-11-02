@@ -94,3 +94,18 @@ fn find_usages_lists_every_qualified_call_site() {
     assert!(usages.iter().all(|u| u.file == m));
     assert_eq!(engine.graph().usages(&def_in(&engine, b, "helper")).len(), 1);
 }
+
+#[test]
+fn qualified_call_follows_a_pub_use_re_export() {
+    let mut engine = Engine::new();
+    let scope = engine.open("src/scope.rs", "pub fn helper() -> i32 { 1 }\n");
+    engine.open("src/other.rs", "pub fn helper() -> i32 { 9 }\n"); // decoy
+    // symbols re-exports helper; it has no def of its own
+    engine.open("src/symbols.rs", "pub(crate) use crate::scope::helper;\n");
+    let user = engine.open("src/engine/mutate.rs", "fn run() -> i32 { crate::symbols::helper() }\n");
+
+    let target = resolve_ref(&engine, user, "helper");
+    assert_eq!(target.len(), 1, "got {target:?}");
+    assert_eq!(target[0].file, scope);
+    assert_eq!(engine.graph().usages(&def_in(&engine, scope, "helper")).len(), 1);
+}
