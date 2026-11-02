@@ -24,6 +24,7 @@ pub mod refgraph;
 mod rust_locals;
 mod rust_paths;
 mod scope;
+mod symbol_meta;
 pub mod symbols;
 pub mod tags;
 mod ts_refs;
