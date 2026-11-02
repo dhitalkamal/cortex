@@ -73,3 +73,18 @@ fn format_string_captures_are_uses() {
     ]);
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn struct_variant_literal_path_head_is_a_use() {
+    let msgs = messages(&[
+        (
+            "src/intent.rs",
+            "pub enum Intent { Rename { file: u32 } }\n",
+        ),
+        (
+            "src/lib.rs",
+            "use crate::intent::Intent;\npub fn make() { let _ = Intent::Rename { file: 1 }; }\n",
+        ),
+    ]);
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}
