@@ -112,14 +112,14 @@ fn deleted_codemap_is_regenerated_when_project_unchanged() {
 }
 
 #[test]
-fn cache_dir_holds_only_codemap_and_manifest() {
+fn cache_dir_holds_only_codemap_graph_and_manifest() {
     let (_server, _root, cache, _first) = first_run("two-files");
     let mut names: Vec<String> = std::fs::read_dir(&cache)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names, vec!["CODEMAP.md", "manifest.json"]);
+    assert_eq!(names, vec!["CODEMAP.md", "graph.html", "manifest.json"]);
 }
 
 #[test]

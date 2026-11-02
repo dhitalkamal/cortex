@@ -84,7 +84,7 @@ fn codemap_prints_path_and_writes_both_files() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names, vec!["CODEMAP.md", "manifest.json"]);
+    assert_eq!(names, vec!["CODEMAP.md", "graph.html", "manifest.json"]);
 }
 
 #[test]

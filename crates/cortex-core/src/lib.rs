@@ -16,9 +16,11 @@ mod ts_builtins;
 #[macro_use]
 mod ts_queries;
 pub mod lang;
+pub mod louvain;
 pub mod module;
 pub mod parse;
 pub mod quickfix;
+pub mod refgraph;
 mod scope;
 pub mod symbols;
 pub mod tags;

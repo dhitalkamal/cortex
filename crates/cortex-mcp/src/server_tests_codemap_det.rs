@@ -143,7 +143,13 @@ files: 1\n\
 top defs: z_only (1)\n\
 depends on: none\n\
 ";
-    assert_eq!(first, want);
+    assert!(first.starts_with(want), "modules prefix differs:\n{first}");
+    let rest = &first[want.len()..];
+    assert!(
+        rest.starts_with("clusters\n"),
+        "no clusters section:\n{rest}"
+    );
+    assert!(rest.contains("\nhubs\n"), "no hubs section:\n{rest}");
 }
 
 #[test]

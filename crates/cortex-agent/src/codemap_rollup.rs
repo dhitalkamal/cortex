@@ -1,9 +1,9 @@
-//! Fits a module map into MAX_CHARS by rolling the least important deepest
+//! Fits a module map into a char limit by rolling the least important deepest
 //! modules up into their parent directory, never dropping a top-level area.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::codemap::{contains_line, render_module, Module, MAX_CHARS, TOP_DEFS};
+use crate::codemap::{contains_line, render_module, Module, TOP_DEFS};
 
 fn render_all(mods: &BTreeMap<String, Module>, top_defs: usize) -> String {
     mods.iter()
@@ -72,8 +72,8 @@ fn child_names(mods: &BTreeMap<String, Module>) -> Children {
     kids
 }
 
-fn fits(s: &str) -> bool {
-    s.chars().count() <= MAX_CHARS
+fn fits(s: &str, limit: usize) -> bool {
+    s.chars().count() <= limit
 }
 
 fn depth(name: &str) -> usize {
@@ -149,8 +149,8 @@ fn roll_up(
     }
 }
 
-/// Render `mods` within MAX_CHARS. Output is unchanged when everything fits.
-pub(crate) fn fit(mut mods: BTreeMap<String, Module>) -> String {
+/// Render `mods` within `limit` chars. Output is unchanged when everything fits.
+pub(crate) fn fit(mut mods: BTreeMap<String, Module>, limit: usize) -> String {
     let kids = child_names(&mods);
     // dirs that only exist as ancestors of modules (no files of their own)
     let bare: BTreeSet<String> = kids
@@ -159,7 +159,7 @@ pub(crate) fn fit(mut mods: BTreeMap<String, Module>) -> String {
         .filter(|d| !mods.contains_key(d))
         .collect();
     let full = render_all(&mods, TOP_DEFS);
-    if fits(&full) {
+    if fits(&full, limit) {
         return full;
     }
     while let Some(name) = rollup_candidate(&mods) {
@@ -180,36 +180,36 @@ pub(crate) fn fit(mut mods: BTreeMap<String, Module>) -> String {
             roll_up(&mut mods, &kids, &bare, n);
         }
         let out = render_all(&mods, TOP_DEFS);
-        if fits(&out) {
+        if fits(&out, limit) {
             return out;
         }
     }
     // only top-level areas remain: shrink per-entry detail
     for top in (0..TOP_DEFS).rev() {
         let out = render_all(&mods, top);
-        if fits(&out) {
+        if fits(&out, limit) {
             return out;
         }
     }
     for form in [render_compact, render_dense, render_names, render_areas] {
         let out = form(&mods);
-        if fits(&out) {
+        if fits(&out, limit) {
             return out;
         }
     }
-    degenerate(&mods)
+    degenerate(&mods, limit)
 }
 
 // more areas than chars: keep every contains line (child names are the point)
 // and cut the area list at a line boundary to make room
-fn degenerate(mods: &BTreeMap<String, Module>) -> String {
+fn degenerate(mods: &BTreeMap<String, Module>, limit: usize) -> String {
     let tail: String = mods
         .iter()
         .filter(|(_, m)| !m.contains.is_empty())
         .map(|(n, m)| format!("module {n}\n{}", contains_line(m)))
         .collect();
     let mut cut = String::new();
-    let room = MAX_CHARS.saturating_sub(tail.chars().count());
+    let room = limit.saturating_sub(tail.chars().count());
     for l in render_areas(mods).lines() {
         if cut.chars().count() + l.chars().count() + 1 > room {
             break;
@@ -221,7 +221,7 @@ fn degenerate(mods: &BTreeMap<String, Module>) -> String {
     // contains lines alone can overflow: cut at a line boundary, last resort
     let mut out = String::new();
     for l in cut.lines() {
-        if out.chars().count() + l.chars().count() + 1 > MAX_CHARS {
+        if out.chars().count() + l.chars().count() + 1 > limit {
             break;
         }
         out.push_str(l);
