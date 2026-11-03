@@ -213,6 +213,7 @@ pub fn extract_range(
     };
 
     let mut members = crate::member_refs::Collector::default();
+    let mut fixture_uses = Vec::new();
     let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
     while let Some(m) = it.next() {
         members.on_match(names, m.captures);
@@ -227,6 +228,10 @@ pub fn extract_range(
                 .into_iter()
                 .flat_map(|(n, c)| crate::python_locals::expand(lang, c, n));
             for (node, capture) in expanded {
+                if lang == Lang::Python && capture == "fixture.params" {
+                    fixture_uses.extend(crate::python_refs::fixture_uses(node, rope, file));
+                    continue;
+                }
                 if lang == Lang::Python && capture.starts_with("ref.string") {
                     if capture == "ref.string" || crate::python_refs::in_annotation(node, rope) {
                         out.extend(crate::python_refs::string_refs(node, rope, file));
@@ -297,6 +302,12 @@ pub fn extract_range(
                 };
                 let module = if capture == "def.module" {
                     crate::rust_paths::mod_path_attr(node, rope)
+                } else if lang == Lang::Python
+                    && role == SymbolRole::Def
+                    && kind != SymbolKind::Binding
+                    && crate::python_refs::is_fixture(node, rope)
+                {
+                    Some(crate::python_refs::FIXTURE.to_string())
                 } else if capture == "import.glob" {
                     crate::rust_paths::glob_path(node, rope)
                 } else if role == SymbolRole::Import {
@@ -401,5 +412,8 @@ pub fn extract_range(
     out.retain(|s| {
         s.kind != SymbolKind::Binding || !named_defs.contains(&(s.start_byte, s.end_byte))
     });
+    // pytest fixture requests sit on the parameter's own name, so they join
+    // after the dedupes above that would drop a use at a def's range
+    out.extend(fixture_uses);
     out
 }

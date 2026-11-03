@@ -21,6 +21,23 @@ impl<'g> Index<'g> {
     /// be any same-named method of the language.
     pub(crate) fn member_targets(&self, m: &Symbol) -> MemberTargets<'g> {
         let lang = family(self.graph.lang_of(m.file));
+        // a test parameter requests the fixtures of its name at or above it
+        if m.module.as_deref() == Some(crate::python_refs::FIXTURE) {
+            let dir = self.graph.dir_of(m.file);
+            let precise = self
+                .defs
+                .get(&(lang, m.name.as_str()))
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|d| d.module.as_deref() == Some(crate::python_refs::FIXTURE))
+                .filter(|d| dir.starts_with(self.graph.dir_of(d.file)))
+                .collect();
+            return MemberTargets {
+                precise,
+                possible: vec![],
+            };
+        }
         let all: Vec<&'g Symbol> = self
             .defs
             .get(&(lang, m.name.as_str()))
