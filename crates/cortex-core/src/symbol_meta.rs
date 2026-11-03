@@ -90,6 +90,12 @@ pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
             // rust trait default methods and associated items belong to the trait
             "trait_item" | "class_definition" | "class_declaration" | "abstract_class_declaration" => {
                 let name = parent.child_by_field_name("name")?;
+                // a class is not a member of itself: its container is the
+                // class around it, if any
+                if name.id() == node.id() {
+                    current = parent.parent();
+                    continue;
+                }
                 return Some(rope.byte_slice(name.byte_range()).to_string());
             }
             // python: a def nested in another def is a local function, not a

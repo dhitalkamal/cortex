@@ -8,8 +8,9 @@
       "column": 8,
       "snippet": "pub fn base_fn() -> i32 {"
     },
-    "usage_count": 1,
-    "public": true
+    "usage_count": 2,
+    "public": true,
+    "reached": "exported"
   },
   {
     "name": "mid_fn",
@@ -20,8 +21,9 @@
       "column": 8,
       "snippet": "pub fn mid_fn() -> i32 {"
     },
-    "usage_count": 1,
-    "public": true
+    "usage_count": 2,
+    "public": true,
+    "reached": "exported"
   },
   {
     "name": "top_fn",
@@ -33,6 +35,7 @@
       "snippet": "pub fn top_fn() -> i32 {"
     },
     "usage_count": 0,
-    "public": true
+    "public": true,
+    "reached": "exported"
   }
 ]

@@ -9,7 +9,8 @@
       "snippet": "pub fn broken() -> i32 {"
     },
     "usage_count": 0,
-    "public": true
+    "public": true,
+    "reached": "exported"
   },
   {
     "name": "fine",
@@ -21,6 +22,7 @@
       "snippet": "pub fn fine() -> i32 {"
     },
     "usage_count": 0,
-    "public": true
+    "public": true,
+    "reached": "exported"
   }
 ]

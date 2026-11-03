@@ -75,6 +75,23 @@ impl<'g> Index<'g> {
                             res.used_imports.insert((imp.file, imp.start_byte));
                         }
                     }
+                } else if d.role == SymbolRole::Def
+                    && d.scope.is_none()
+                    && d.inline_mod.is_some()
+                    && self.graph.lang_of(d.file) == Some(Lang::Python)
+                {
+                    // python: a def in an `if`/`try` branch only rebinds the
+                    // name there, so a read may still reach the module-level
+                    // import of that name
+                    for imp in self
+                        .imports
+                        .get(&(r.file, r.name.as_str()))
+                        .into_iter()
+                        .flatten()
+                        .filter(|i| i.inline_mod != d.inline_mod)
+                    {
+                        res.used_imports.insert((imp.file, imp.start_byte));
+                    }
                 } else if d.role == SymbolRole::Import && !at_import_site {
                     res.used_imports.insert((d.file, d.start_byte));
                 } else if r.inline_mod.is_some() && d.inline_mod != r.inline_mod {

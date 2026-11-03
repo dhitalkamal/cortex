@@ -144,7 +144,14 @@ impl Server {
                 let fmt = Format::parse(args)?;
                 let (f, b) = self.at(args)?;
                 let v = self.agent.find_usages(f, b);
-                Ok(fmt.render(&v, || render_locations(self.root.as_deref(), &v)))
+                let why = self.agent.reached_at(f, b);
+                Ok(fmt.render(&v, || {
+                    let text = render_locations(self.root.as_deref(), &v);
+                    match (v.is_empty(), why) {
+                        (true, Some(why)) => format!("{text} (reached implicitly: {why})"),
+                        _ => text,
+                    }
+                }))
             }
             "callers" => {
                 let fmt = Format::parse(args)?;

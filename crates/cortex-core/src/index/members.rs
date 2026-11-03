@@ -3,7 +3,7 @@
 
 use super::{family, Index};
 use crate::lang::Lang;
-use crate::types::Symbol;
+use crate::types::{Symbol, SymbolKind};
 
 /// The methods a member use reaches: `precise` when the receiver's type
 /// pinned them, `possible` when only the method name matched.
@@ -21,13 +21,30 @@ impl<'g> Index<'g> {
     /// be any same-named method of the language.
     pub(crate) fn member_targets(&self, m: &Symbol) -> MemberTargets<'g> {
         let lang = family(self.graph.lang_of(m.file));
+        // a test parameter requests the fixtures of its name at or above it
+        if m.module.as_deref() == Some(crate::python_refs::FIXTURE) {
+            let dir = self.graph.dir_of(m.file);
+            let precise = self
+                .defs
+                .get(&(lang, m.name.as_str()))
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|d| d.module.as_deref() == Some(crate::python_refs::FIXTURE))
+                .filter(|d| dir.starts_with(self.graph.dir_of(d.file)))
+                .collect();
+            return MemberTargets {
+                precise,
+                possible: vec![],
+            };
+        }
         let all: Vec<&'g Symbol> = self
             .defs
             .get(&(lang, m.name.as_str()))
             .map(|v| {
                 v.iter()
                     .copied()
-                    .filter(|d| d.kind == crate::types::SymbolKind::Method)
+                    .filter(|d| is_member(d, lang))
                     .collect()
             })
             .unwrap_or_default();
@@ -83,4 +100,13 @@ impl<'g> Index<'g> {
             .filter(|d| d.container.as_deref() == Some(recv))
             .collect()
     }
+}
+
+/// Whether a definition can be the target of `receiver.name`: a method, or in
+/// python and ts/js a class nested in a class body (`self.Custom()`).
+fn is_member(d: &Symbol, lang: Option<Lang>) -> bool {
+    d.kind == SymbolKind::Method
+        || (d.kind == SymbolKind::Class
+            && d.container.is_some()
+            && matches!(lang, Some(Lang::Python | Lang::TypeScript | Lang::JavaScript)))
 }

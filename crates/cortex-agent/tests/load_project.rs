@@ -35,14 +35,14 @@ fn load_project_indexes_sources_and_skips_noise() {
     // only a.rs and b.rs count; README.md, target/, and .git/ are excluded.
     assert_eq!(loaded, 2, "should index exactly the two real sources");
 
-    // cross-file resolution: helper (defined in a.rs) is used once, from b.rs -
-    // proof the whole program is visible though nothing was opened by hand.
+    // cross-file resolution: helper (defined in a.rs) is used once, from b.rs, plus the
+    // `use` line that imports it - proof the whole program is visible though nothing was opened by hand.
     let helper = agent
         .outline()
         .into_iter()
         .find(|d| d.name == "helper")
         .expect("helper should be indexed");
-    assert_eq!(helper.usage_count, 1);
+    assert_eq!(helper.usage_count, 2);
 
     let _ = fs::remove_dir_all(&root);
 }

@@ -137,6 +137,11 @@ impl Graph {
         self.modules.iter()
     }
 
+    /// The symbols of one file.
+    pub(crate) fn symbols_of(&self, file: FileId) -> impl Iterator<Item = &Symbol> {
+        self.files.get(&file).into_iter().flatten()
+    }
+
     pub(crate) fn symbols(&self) -> impl Iterator<Item = &Symbol> {
         self.files.values().flatten()
     }
@@ -239,6 +244,21 @@ impl Graph {
             .collect();
         out.sort_by_key(|s| (s.file, s.start_byte));
         out
+    }
+
+    /// Why a definition may have no visible uses yet is not dead (an
+    /// attribute, decorator, hook or entry point), if anything does.
+    pub fn reach_note(&self, def: &Symbol) -> Option<&'static str> {
+        crate::inspect::reach_note(self, def)
+    }
+
+    /// Every way a definition is reached from the project: its code uses
+    /// plus one per import line that brings it into another file. Matches
+    /// what find_usages lists (usages, then `[import]` lines), so a name
+    /// re-exported through `from .m import x as x` is not shown as unused,
+    /// and an import beside calls counts once more, not instead of them.
+    pub fn total_uses(&self, def: &Symbol) -> usize {
+        self.use_count(def) + self.importers(def).len()
     }
 
     /// Exact plus possible uses of a definition.

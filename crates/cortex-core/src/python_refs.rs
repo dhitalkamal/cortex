@@ -233,3 +233,75 @@ pub(crate) fn conditional_block(node: Node) -> Option<usize> {
 fn is_body_owner(kind: &str) -> bool {
     matches!(kind, "function_definition" | "class_definition")
 }
+
+/// The `module` marker on a def that is a pytest fixture, and on the member
+/// use a test parameter makes of it.
+pub(crate) const FIXTURE: &str = "fixture";
+
+/// Whether a python def (`node` is its name) is decorated with a pytest
+/// fixture: `@pytest.fixture`, `@fixture(scope=..)`, `@pytest_asyncio.fixture`.
+pub(crate) fn is_fixture(node: Node, rope: &Rope) -> bool {
+    let Some(deco) = node
+        .parent()
+        .and_then(|f| f.parent())
+        .filter(|p| p.kind() == "decorated_definition")
+    else {
+        return false;
+    };
+    let mut c = deco.walk();
+    let found = deco.children(&mut c).any(|d| {
+        d.kind() == "decorator" && {
+            let text = rope.byte_slice(d.byte_range()).to_string();
+            let head = text.trim_start_matches('@').split('(').next().unwrap_or("");
+            head.trim().rsplit('.').next() == Some("fixture")
+        }
+    });
+    found
+}
+
+/// A request for a fixture: each parameter of a test function (`test*`) or of
+/// a fixture is a use of the fixture of that name, resolved by directory in
+/// the index. `params` is the parameter list node.
+pub(crate) fn fixture_uses(params: Node, rope: &Rope, file: FileId) -> Vec<Symbol> {
+    let Some(func) = params.parent() else {
+        return Vec::new();
+    };
+    let Some(name) = func.child_by_field_name("name") else {
+        return Vec::new();
+    };
+    let is_test = rope.byte_slice(name.byte_range()).to_string().starts_with("test");
+    if !is_test && !is_fixture(name, rope) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut c = params.walk();
+    for p in params.named_children(&mut c) {
+        let ident = match p.kind() {
+            "identifier" => Some(p),
+            "default_parameter" | "typed_default_parameter" => p.child_by_field_name("name"),
+            "typed_parameter" => p.named_child(0).filter(|n| n.kind() == "identifier"),
+            _ => None,
+        };
+        let Some(id) = ident else { continue };
+        let text = rope.byte_slice(id.byte_range()).to_string();
+        if text == "self" || text == "cls" {
+            continue;
+        }
+        out.push(Symbol {
+            name: text,
+            role: SymbolRole::MemberRef,
+            file,
+            start_byte: id.start_byte(),
+            end_byte: id.end_byte(),
+            scope: None,
+            kind: SymbolKind::Reference,
+            module: Some(FIXTURE.to_string()),
+            container: None,
+            exported: false,
+            attributed: false,
+            quiet: false,
+            inline_mod: None,
+        });
+    }
+    out
+}

@@ -98,6 +98,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (for_in_clause left: (_) @def.pattern)\n\
              (named_expression name: (identifier) @def.binding)\n\
              (assignment left: (_) @def.pattern)\n\
+             (function_definition parameters: (parameters) @fixture.params)\n\
              (identifier) @ref.use\n\
              (string) @ref.string.maybe\n\
              ((assignment left: (identifier) @_n right: [(list (string) @ref.string) (tuple (string) @ref.string)]) (#eq? @_n \"__all__\"))\n\

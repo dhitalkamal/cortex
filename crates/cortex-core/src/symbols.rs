@@ -68,6 +68,7 @@ pub fn extract_range(
     };
 
     let mut members = crate::member_refs::Collector::default();
+    let mut fixture_uses = Vec::new();
     let namespaces = crate::ts_ns::namespace_imports(lang, tree.root_node(), rope);
     let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
     while let Some(m) = it.next() {
@@ -83,6 +84,10 @@ pub fn extract_range(
                 .into_iter()
                 .flat_map(|(n, c)| crate::python_locals::expand(lang, c, n));
             for (node, capture) in expanded {
+                if lang == Lang::Python && capture == "fixture.params" {
+                    fixture_uses.extend(crate::python_refs::fixture_uses(node, rope, file));
+                    continue;
+                }
                 // `.macro` marks a name found inside a macro call's tokens
                 let (capture, in_macro) = match capture.strip_suffix(".macro") {
                     Some(c) => (c, true),
@@ -178,6 +183,12 @@ pub fn extract_range(
                 let mut use_decl = None;
                 let module = if ns_module.is_some() {
                     ns_module
+                } else if lang == Lang::Python
+                    && role == SymbolRole::Def
+                    && kind != SymbolKind::Binding
+                    && crate::python_refs::is_fixture(node, rope)
+                {
+                    Some(crate::python_refs::FIXTURE.to_string())
                 } else if capture == "def.module" {
                     crate::rust_paths::mod_path_attr(node, rope)
                 } else if capture == "import.glob" {
@@ -314,5 +325,8 @@ pub fn extract_range(
     out.retain(|s| {
         s.kind != SymbolKind::Binding || !named_defs.contains(&(s.start_byte, s.end_byte))
     });
+    // pytest fixture requests sit on the parameter's own name, so they join
+    // after the dedupes above that would drop a use at a def's range
+    out.extend(fixture_uses);
     out
 }
