@@ -103,10 +103,36 @@ impl<'g> Index<'g> {
         out
     }
 
+    /// Whether the files a name is looked up in (or the modules they
+    /// re-export it from) hold an item-level macro call or a glob import, which
+    /// can define the name without us seeing a definition.
+    pub(super) fn chain_is_opaque(
+        &self,
+        files: &[FileId],
+        name: &str,
+        seen: &mut HashSet<FileId>,
+    ) -> bool {
+        files.iter().any(|&f| {
+            if !seen.insert(f) {
+                return false;
+            }
+            if self.imports.contains_key(&(f, "*")) || self.imports.contains_key(&(f, "!")) {
+                return true;
+            }
+            self.imports.get(&(f, name)).into_iter().flatten().any(|imp| {
+                imp.module
+                    .as_deref()
+                    .and_then(|base| self.qualified_target(f, base))
+                    .and_then(|t| self.modules.get(t.as_slice()))
+                    .is_some_and(|next| self.chain_is_opaque(next, name, seen))
+            })
+        })
+    }
+
     /// The loaded module a rust path qualifier names. A bare head segment
     /// (`a::b`) is tried as a module brought in by `use x::a;`, then as a child
     /// of the current module, then from the crate root.
-    fn qualified_target(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
+    pub(super) fn qualified_target(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
         let (head, rest) = match prefix.split_once("::") {
             Some((h, r)) => (h, Some(r)),
             None => (prefix, None),
@@ -146,6 +172,7 @@ impl<'g> Index<'g> {
     ) -> Vec<&'g Symbol> {
         let name = reference.name.as_str();
         let mut out = Vec::new();
+        let mut opaque = Vec::new();
         for glob in self
             .imports
             .get(&(reference.file, "*"))
@@ -158,6 +185,12 @@ impl<'g> Index<'g> {
                 .and_then(|m| self.qualified_target(reference.file, m))
                 .and_then(|t| self.modules.get(t.as_slice()));
             let Some(files) = files else {
+                // `use Token::*` brings an enum's variants, which are not
+                // definitions we index (a lowercase path is a crate or module)
+                let last = glob.module.as_deref().and_then(|m| m.rsplit("::").next());
+                if last.is_some_and(|l| l.starts_with(|c: char| c.is_ascii_uppercase())) {
+                    opaque.push(*glob);
+                }
                 continue;
             };
             let found = self.defs_through_reexports(files, name, candidates, &mut HashSet::new());
@@ -168,6 +201,9 @@ impl<'g> Index<'g> {
             } else {
                 out.extend(found);
             }
+        }
+        if out.is_empty() {
+            return opaque;
         }
         out
     }

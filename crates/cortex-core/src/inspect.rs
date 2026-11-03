@@ -41,8 +41,75 @@ fn is_rust_method_trait(g: &Graph, s: &Symbol) -> bool {
     g.lang_of(s.file) == Some(Lang::Rust)
         && matches!(
             s.name.as_str(),
-            "Read" | "Write" | "BufRead" | "Seek" | "FromStr" | "StreamingIterator" | "Itertools"
+            "Read"
+                | "Write"
+                | "BufRead"
+                | "Seek"
+                | "FromStr"
+                | "StreamingIterator"
+                | "Itertools"
+                | "Future"
+                | "IntoFuture"
+                | "Stream"
+                | "Service"
         )
+        // `std::error::Error` for `.source()`; other `Error`s are types
+        || (s.name == "Error"
+            && s.module.as_deref().is_some_and(|m| m.ends_with("error")))
+}
+
+/// What decides whether an unused rust import could be a trait used only
+/// through method syntax, which needs types to see.
+struct TraitHints<'g> {
+    /// trait definitions in the project
+    traits: HashSet<&'g str>,
+    /// (module, name) of every rust import some reference actually uses
+    named: HashSet<(Option<&'g str>, &'g str)>,
+}
+
+impl<'g> TraitHints<'g> {
+    fn new(g: &'g Graph, res: &crate::index::Resolution) -> Self {
+        let mut hints = TraitHints {
+            traits: HashSet::new(),
+            named: HashSet::new(),
+        };
+        for s in g.symbols().filter(|s| g.lang_of(s.file) == Some(Lang::Rust)) {
+            match s.role {
+                SymbolRole::Def if s.kind == SymbolKind::Trait => {
+                    hints.traits.insert(s.name.as_str());
+                }
+                SymbolRole::Import if res.import_is_used(s) => {
+                    hints.named.insert((s.module.as_deref(), s.name.as_str()));
+                }
+                _ => {}
+            }
+        }
+        hints
+    }
+
+    /// Whether the import may be a method-only trait. `Ext` is the extension
+    /// trait naming convention; a project trait is known by definition; an
+    /// outside CamelCase item that no file in the whole program ever uses by
+    /// name can only be reached through methods (checked only in
+    /// whole-program mode, where "no file uses it" is a closed-world fact).
+    fn may_be_method_trait(&self, g: &Graph, index: &Index, s: &Symbol) -> bool {
+        let name = s.name.as_str();
+        if g.lang_of(s.file) != Some(Lang::Rust) {
+            return false;
+        }
+        if name.len() > 3 && name.ends_with("Ext") || self.traits.contains(name) {
+            return true;
+        }
+        g.is_whole_program()
+            && name.starts_with(|c: char| c.is_ascii_uppercase())
+            && !index.import_targets_project(s)
+            && !self.named.contains(&(s.module.as_deref(), name))
+    }
+}
+
+/// A rust name starting with `_` is intentionally unused: rustc never warns.
+fn is_underscore_item(g: &Graph, s: &Symbol) -> bool {
+    s.name.starts_with('_') && g.lang_of(s.file) == Some(Lang::Rust)
 }
 
 /// Per-symbol checks: unresolved references, unused definitions, and imports
@@ -51,13 +118,20 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
     // keyed by inline mod too: `use super::f` in `mod tests` is not a clash
     let module_defs: HashSet<(FileId, Option<usize>, &str)> = g
         .symbols()
-        .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
+        // a `mod x;` lives in the module namespace, a value import `x` does not clash
+        .filter(|s| {
+            s.role == SymbolRole::Def
+                && s.scope.is_none()
+                && s.container.is_none()
+                && s.kind != SymbolKind::Module
+        })
         .map(|s| (s.file, s.inline_mod, s.name.as_str()))
         .collect();
 
     // resolve every reference once; the checks below read the reverse maps
     let index = Index::new(g);
     let res = index.resolve_all();
+    let hints = TraitHints::new(g, &res);
 
     for s in g.symbols() {
         match s.role {
@@ -81,6 +155,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             // A scoped (nested/local) definition nobody uses.
             SymbolRole::Def
                 if s.scope.is_some()
+                    && !is_underscore_item(g, s)
                     && s.kind != SymbolKind::Binding
                     && !s.attributed
                     && res.use_count(s) == 0 =>
@@ -103,6 +178,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !s.exported
                     && !s.attributed
                     && !is_entry_point(&s.name)
+                    && !is_underscore_item(g, s)
                     && s.container.is_none()
                     && flaggable_toplevel(s.kind)
                     && res.usage_count(s) == 0 =>
@@ -114,7 +190,8 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 ));
             }
             SymbolRole::Import
-                if module_defs.contains(&(s.file, s.inline_mod, s.name.as_str())) =>
+                if s.scope.is_none()
+                    && module_defs.contains(&(s.file, s.inline_mod, s.name.as_str())) =>
             {
                 out.push(diag(
                     s,
@@ -129,7 +206,9 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)
                     && !is_rust_method_trait(g, s)
-                    && s.name != "*" =>
+                    && !hints.may_be_method_trait(g, &index, s)
+                    && s.name != "*"
+                    && s.name != "!" =>
             {
                 out.push(diag(
                     s,
@@ -179,7 +258,8 @@ fn flaggable_toplevel(kind: SymbolKind) -> bool {
 /// redefinition. Rust-only for now: it is an unambiguous compile error there,
 /// whereas Python/JS permit redefinition (later wins).
 fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
-    let mut groups: HashMap<(FileId, Option<&str>, &str), Vec<&Symbol>> = HashMap::new();
+    type Key<'a> = (FileId, Option<usize>, bool, Option<&'a str>, &'a str);
+    let mut groups: HashMap<Key, Vec<&Symbol>> = HashMap::new();
     for s in g
         .symbols()
         .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
@@ -189,12 +269,20 @@ fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
         .filter(|s| !(s.attributed && s.container.is_some()))
     {
         groups
-            .entry((s.file, s.container.as_deref(), s.name.as_str()))
+            .entry((
+                s.file,
+                s.inline_mod,
+                s.kind == SymbolKind::Module,
+                s.container.as_deref(),
+                s.name.as_str(),
+            ))
             .or_default()
             .push(s);
     }
     for group in groups.values_mut() {
-        if group.len() < 2 {
+        // an attribute may be `#[cfg(..)]`: platform twins (`cfg(unix)` /
+        // `cfg(windows)`) share a name and only one exists per build
+        if group.len() < 2 || group.iter().any(|s| s.attributed) {
             continue;
         }
         group.sort_by_key(|s| s.start_byte);

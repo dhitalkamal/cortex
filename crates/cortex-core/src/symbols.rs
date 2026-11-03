@@ -37,26 +37,90 @@ impl<'a> TextProvider<&'a [u8]> for RopeText<'a> {
     }
 }
 
+/// The groups around an import in its `use` item and the item itself: for
+/// `use a::{b::{c}}`, c sits in two scoped_use_lists, giving prefix `a::b`.
+fn use_chain<'t>(
+    node: Node<'t>,
+    text: &dyn Fn(Node) -> String,
+) -> (Option<String>, Option<Node<'t>>) {
+    let mut parts = Vec::new();
+    let mut cur = node;
+    let mut decl = None;
+    while let Some(parent) = cur.parent() {
+        match parent.kind() {
+            "scoped_use_list" => {
+                if let Some(path) = parent.child_by_field_name("path") {
+                    parts.push(text(path));
+                }
+            }
+            "use_list" | "scoped_identifier" | "use_as_clause" | "use_wildcard" => {}
+            "use_declaration" => {
+                decl = Some(parent);
+                break;
+            }
+            _ => break,
+        }
+        cur = parent;
+    }
+    parts.reverse();
+    let prefix = (!parts.is_empty()).then(|| parts.join("::"));
+    (prefix, decl)
+}
+
+/// `head` is a path written inside `node`'s use item; prepend any enclosing
+/// group prefix so `use a::{b::c}` reports module `a::b`.
+fn join_prefix(prefix: Option<String>, head: String) -> String {
+    match prefix {
+        Some(outer) => format!("{outer}::{head}"),
+        None => head,
+    }
+}
+
+/// The scope of a rust `use` written inside a block (a fn body); `None` for
+/// module-level ones. A `use` at column 0 cannot be inside a block, which
+/// skips the costly ancestor walk for most imports.
+fn use_scope(decl: Option<Node>) -> Option<(usize, usize)> {
+    decl.filter(|d| d.start_position().column > 0)
+        .and_then(|d| crate::scope::enclosing_scope(d, Lang::Rust))
+}
+
 /// The module path a Rust import comes through: for `use a::helper`, `a`; for
 /// `use crate::foo::helper`, `crate::foo`. The full prefix (not just the last
 /// segment) so path-aware resolution can place it in the module tree.
-fn import_module(node: Node, rope: &Rope) -> Option<String> {
+fn import_module<'t>(node: Node<'t>, rope: &Rope) -> (Option<String>, Option<Node<'t>>) {
     let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
     // rust: `use a::name;` -> path is the scoped_identifier's `path`;
     // `use a::{name, ...};` -> path is the enclosing scoped_use_list's `path`.
     if let Some(parent) = node.parent() {
-        match parent.kind() {
-            "scoped_identifier" => return parent.child_by_field_name("path").map(text),
-            "use_list" => {
-                return parent
-                    .parent()
-                    .filter(|g| g.kind() == "scoped_use_list")
-                    .and_then(|g| g.child_by_field_name("path"))
-                    .map(text);
-            }
-            _ => {}
+        let own = match parent.kind() {
+            "scoped_identifier" => Some(parent.child_by_field_name("path").map(text)),
+            // `use a::b as c;` and `use a::{b as c}`: the module is b's path
+            "use_as_clause" => parent.child_by_field_name("path").map(|path| {
+                if path.kind() == "scoped_identifier" {
+                    path.child_by_field_name("path").map(text)
+                } else {
+                    None
+                }
+            }),
+            "use_list" => Some(None),
+            "use_declaration" => return (None, Some(parent)),
+            _ => None,
+        };
+        if let Some(own) = own {
+            let (prefix, decl) = use_chain(parent, &text);
+            let module = match own {
+                Some(head) => Some(join_prefix(prefix, head)),
+                None => prefix,
+            };
+            return (module, decl);
         }
     }
+    (import_module_other(node, rope), None)
+}
+
+/// The module a non-rust import comes through (see `import_module`).
+fn import_module_other(node: Node, rope: &Rope) -> Option<String> {
+    let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
     // python / typescript: the module is named by the enclosing import statement.
     // python `from foo.bar import x` / `from .foo import x` -> the `module_name`
     // node's text (dots included); ts `import {x} from './foo'` -> the source
@@ -74,6 +138,26 @@ fn import_module(node: Node, rope: &Rope) -> Option<String> {
         }
     }
     None
+}
+
+/// ruby: whether a call may reach a method outside the project: it has a
+/// receiver (`OS.mac?`, type unknown) or sits in a subclass, where a bare call
+/// can be a DSL method inherited from a framework base (`url "..."`).
+fn ruby_call_is_open(node: Node) -> bool {
+    let Some(call) = node.parent().filter(|p| p.kind() == "call") else {
+        return false;
+    };
+    if call.child_by_field_name("receiver").is_some() {
+        return true;
+    }
+    let mut cur = call.parent();
+    while let Some(p) = cur {
+        if p.kind() == "class" && p.child_by_field_name("superclass").is_some() {
+            return true;
+        }
+        cur = p.parent();
+    }
+    false
 }
 
 /// go: true when `node` is the `name` of a `pkg.Name` qualified type.
@@ -227,6 +311,11 @@ pub fn extract_range(
                 .into_iter()
                 .flat_map(|(n, c)| crate::python_locals::expand(lang, c, n));
             for (node, capture) in expanded {
+                // `.macro` marks a name found inside a macro call's tokens
+                let (capture, in_macro) = match capture.strip_suffix(".macro") {
+                    Some(c) => (c, true),
+                    None => (capture, false),
+                };
                 if lang == Lang::Python && capture.starts_with("ref.string") {
                     if capture == "ref.string" || crate::python_refs::in_annotation(node, rope) {
                         out.extend(crate::python_refs::string_refs(node, rope, file));
@@ -248,6 +337,15 @@ pub fn extract_range(
                 // go: the type after a package qualifier (`http.Client`) belongs to
                 // the package, not to this file's scope, so it is never a bare type
                 if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(node) {
+                    continue;
+                }
+                // only a file-level macro call (column 0) is taken as item
+                // position: it needs no ancestor walk, which is costly per call
+                if capture == "import.marker" && node.start_position().column != 0 {
+                    continue;
+                }
+                // a macro_rules! body is a template, not items
+                if in_macro && crate::rust_paths::in_macro_definition(node) {
                     continue;
                 }
                 // go: the blank identifier is a write-only sink, never a reference
@@ -288,21 +386,38 @@ pub fn extract_range(
                     kind = SymbolKind::Method;
                 }
                 let range = node.byte_range();
+                let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
+                // a rust `use` item (and its groups) is walked once for both
+                // the module path and the block scope
+                let mut use_decl = None;
+                let module = if capture == "def.module" {
+                    crate::rust_paths::mod_path_attr(node, rope)
+                } else if capture == "import.glob" {
+                    let own = crate::rust_paths::glob_path(node, rope);
+                    let (outer, decl) = use_chain(node, &text);
+                    use_decl = decl;
+                    match (outer, own) {
+                        (Some(outer), Some(own)) => Some(format!("{outer}::{own}")),
+                        (outer, own) => outer.or(own),
+                    }
+                } else if capture == "import.marker" {
+                    None
+                } else if role == SymbolRole::Import {
+                    let (module, decl) = import_module(node, rope);
+                    use_decl = decl;
+                    module
+                } else if lang == Lang::Rust {
+                    crate::rust_paths::qualifier(node, rope)
+                } else {
+                    None
+                };
                 let scope = if kind == SymbolKind::Binding {
                     local_binding_scope(node, lang)
                 } else if role == SymbolRole::Def {
                     enclosing_scope(node, lang)
-                } else {
-                    None
-                };
-                let module = if capture == "def.module" {
-                    crate::rust_paths::mod_path_attr(node, rope)
-                } else if capture == "import.glob" {
-                    crate::rust_paths::glob_path(node, rope)
-                } else if role == SymbolRole::Import {
-                    import_module(node, rope)
-                } else if lang == Lang::Rust {
-                    crate::rust_paths::qualifier(node, rope)
+                } else if lang == Lang::Rust && role == SymbolRole::Import {
+                    // a rust `use` inside a block is block-scoped
+                    use_scope(use_decl)
                 } else {
                     None
                 };
@@ -310,6 +425,11 @@ pub fn extract_range(
                 // rust `use super::*` is recorded as an import named `*`
                 if capture == "import.glob" {
                     name = "*".to_string();
+                }
+                // an item-level macro call may define items: a marker import
+                // named `!` lets resolution give up on names it might make
+                if capture == "import.marker" {
+                    name = "!".to_string();
                 }
                 // go: an unaliased import binds the last segment of its path string
                 if lang == Lang::Go
@@ -322,12 +442,16 @@ pub fn extract_range(
                 // a rust import is exported only as a `pub use` re-export
                 let exported = if role == SymbolRole::Import && lang == Lang::Rust {
                     crate::rust_paths::is_reexport(node)
+                } else if in_macro {
+                    // an item a macro call emits: its visibility is unknown
+                    true
                 } else {
                     role != SymbolRole::Def || is_exported(node, lang, &name)
                 };
+                // items a macro call emits are never proven unused or duplicate
                 // a python import with a redundant alias or a noqa is an explicit re-export
                 let attributed = match role {
-                    SymbolRole::Def => is_attributed(node, lang, rope),
+                    SymbolRole::Def => in_macro || is_attributed(node, lang, rope),
                     SymbolRole::Import => {
                         lang == Lang::Python
                             && (crate::python_refs::is_redundant_alias(node, rope)
@@ -339,6 +463,7 @@ pub fn extract_range(
                     && match lang {
                         Lang::Rust => capture == "ref.use" || crate::rust_paths::is_path_head(node),
                         Lang::Python => capture == "ref.use",
+                        Lang::Ruby => ruby_call_is_open(node),
                         _ => false,
                     };
                 out.push(Symbol {

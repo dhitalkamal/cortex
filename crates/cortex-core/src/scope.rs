@@ -48,7 +48,7 @@ pub(crate) fn local_binding_scope(node: Node, lang: Lang) -> Option<(usize, usiz
     while let Some(parent) = current {
         // rust locals: a `let` lives in its block, a param in its fn or
         // closure, a match / if let / for name in its arm or expression
-        if lang == Lang::Rust && parent.kind() == "let_declaration" {
+        if lang == Lang::Rust && matches!(parent.kind(), "let_declaration" | "let_condition") {
             after_let = Some(parent.end_byte());
         }
         if lang == Lang::Rust && is_rust_local_scope(parent.kind()) {

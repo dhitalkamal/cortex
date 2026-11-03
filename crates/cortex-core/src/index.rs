@@ -9,6 +9,8 @@ use crate::graph::Graph;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
+mod rust_local;
+mod rust_module_uses;
 mod members;
 mod rust_mods;
 mod rust_qualified;
@@ -173,16 +175,25 @@ impl<'g> Index<'g> {
                 };
                 (hi - lo, rebind)
             });
-        if let Some((def, _, _)) = innermost {
+        if let Some((def, lo, hi)) = innermost {
+            if def.attributed {
+                return self.cfg_twins(same_file, lo, hi);
+            }
             return vec![def];
         }
 
-        // a module-level def in the reference's own file wins next.
-        let local: Vec<&Symbol> = same_file
-            .iter()
-            .copied()
-            .filter(|d| d.scope.is_none())
-            .collect();
+        if lang == Some(Lang::Rust) {
+            if let Some(imp) = self.block_import(reference) {
+                return vec![imp];
+            }
+        }
+
+        // a module-level def in the reference's own file wins next
+        let local: Vec<&Symbol> = if lang == Some(Lang::Rust) {
+            self.rust_local_defs(reference, same_file)
+        } else {
+            same_file.iter().copied().filter(|d| d.scope.is_none()).collect()
+        };
         if !local.is_empty() {
             return local;
         }
@@ -255,13 +266,7 @@ impl<'g> Index<'g> {
         if found.is_empty() && precise && lang == Some(Lang::Rust) {
             let mut files: Vec<FileId> = target_files.into_iter().collect();
             files.sort();
-            let name = reference.name.as_str();
-            let found = self.defs_through_reexports(&files, name, candidates, &mut HashSet::new());
-            if found.is_empty() {
-                // `use crate::symbols;` names a module, not a definition
-                return self.imports_of_modules(reference.file, imports);
-            }
-            return found;
+            return self.rust_reexported(reference, &files, imports, candidates);
         }
         // an import of an external module still binds its name: with no
         // project definition behind it, the reference resolves to the import.
@@ -333,6 +338,11 @@ impl<'g> Index<'g> {
                         .push(r);
                 }
                 if d.file != r.file {
+                    // reached through a glob, the import itself is in the
+                    // other file (`use super::*` over the parent's imports)
+                    if d.role == SymbolRole::Import {
+                        res.used_imports.insert((d.file, d.start_byte));
+                    }
                     // a cross-file hit marks every import of the name used
                     if !at_import_site {
                         for imp in self
@@ -381,6 +391,8 @@ impl<'g> Index<'g> {
                 }
             }
         }
+        self.add_module_uses(&mut res.usages);
+        self.mark_path_head_imports(&mut res.used_imports);
         for m in self
             .graph
             .symbols()
