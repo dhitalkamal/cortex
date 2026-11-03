@@ -81,7 +81,7 @@ fn join_prefix(prefix: Option<String>, head: String) -> String {
 /// skips the costly ancestor walk for most imports.
 fn use_scope(decl: Option<Node>) -> Option<(usize, usize)> {
     decl.filter(|d| d.start_position().column > 0)
-        .and_then(crate::scope::enclosing_scope)
+        .and_then(|d| crate::scope::enclosing_scope(d, Lang::Rust))
 }
 
 /// The module path a Rust import comes through: for `use a::helper`, `a`; for
@@ -153,7 +153,28 @@ fn is_qualified_type_name(node: Node) -> bool {
 /// the quoted path (`"net/http"` -> `http`).
 fn go_import_name(literal: &str) -> String {
     let path = literal.trim_matches(|c| c == '"' || c == '`');
-    path.rsplit('/').next().unwrap_or(path).to_string()
+    let mut segs = path.rsplit('/');
+    let mut last = segs.next().unwrap_or(path);
+    // a major-version directory (/v2) is not the package name
+    if is_major_version(last) {
+        last = segs.next().unwrap_or(last);
+    }
+    // gopkg.in style suffix: yaml.v3 -> yaml
+    if let Some((base, ver)) = last.rsplit_once('.') {
+        if is_major_version(ver) {
+            last = base;
+        }
+    }
+    // go-foo / foo-go name the package foo by convention
+    let last = last.strip_prefix("go-").unwrap_or(last);
+    let last = last.strip_suffix("-go").unwrap_or(last);
+    last.to_string()
+}
+
+/// `v2`, `v10`: a go module major-version path element.
+fn is_major_version(seg: &str) -> bool {
+    seg.strip_prefix('v')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// A local variable/parameter and its inferred type, visible within a byte
@@ -261,12 +282,25 @@ pub fn extract_range(
             // a rust pattern root expands to the local names it binds
             let expanded =
                 crate::rust_locals::expand(lang, names[cap.index as usize], cap.node, rope);
+            let expanded = expanded
+                .into_iter()
+                .flat_map(|(n, c)| crate::python_locals::expand(lang, c, n));
             for (node, capture) in expanded {
                 // `.macro` marks a name found inside a macro call's tokens
                 let (capture, in_macro) = match capture.strip_suffix(".macro") {
                     Some(c) => (c, true),
                     None => (capture, false),
                 };
+                if lang == Lang::Python && capture.starts_with("ref.string") {
+                    if capture == "ref.string" || crate::python_refs::in_annotation(node, rope) {
+                        out.extend(crate::python_refs::string_refs(node, rope, file));
+                    }
+                    continue;
+                }
+                if lang == Lang::Python && capture == "ref.use" && crate::python_refs::skip_use(node)
+                {
+                    continue;
+                }
                 // typescript captures every identifier as a ref; skip the ones
                 // that are declaration names
                 if capture.starts_with("ref")
@@ -287,6 +321,14 @@ pub fn extract_range(
                 }
                 // a macro_rules! body is a template, not items
                 if in_macro && crate::rust_paths::in_macro_definition(node) {
+                    continue;
+                }
+                // go: the blank identifier is a write-only sink, never a reference
+                if lang == Lang::Go
+                    && capture == "ref"
+                    && node.kind() == "identifier"
+                    && rope.byte_slice(node.byte_range()) == "_"
+                {
                     continue;
                 }
                 if lang == Lang::Rust && capture == "ref.use" && crate::rust_paths::skip_use(node) {
@@ -347,7 +389,7 @@ pub fn extract_range(
                 let scope = if kind == SymbolKind::Binding {
                     local_binding_scope(node, lang)
                 } else if role == SymbolRole::Def {
-                    enclosing_scope(node)
+                    enclosing_scope(node, lang)
                 } else if lang == Lang::Rust && role == SymbolRole::Import {
                     // a rust `use` inside a block is block-scoped
                     use_scope(use_decl)
@@ -382,11 +424,22 @@ pub fn extract_range(
                     role != SymbolRole::Def || is_exported(node, lang, &name)
                 };
                 // items a macro call emits are never proven unused or duplicate
-                let attributed = role == SymbolRole::Def
-                    && (in_macro || is_attributed(node, lang));
-                let quiet = lang == Lang::Rust
-                    && role == SymbolRole::Ref
-                    && (capture == "ref.use" || crate::rust_paths::is_path_head(node));
+                // a python import with a redundant alias or a noqa is an explicit re-export
+                let attributed = match role {
+                    SymbolRole::Def => in_macro || is_attributed(node, lang, rope),
+                    SymbolRole::Import => {
+                        lang == Lang::Python
+                            && (crate::python_refs::is_redundant_alias(node, rope)
+                                || crate::python_refs::has_noqa(node, rope))
+                    }
+                    SymbolRole::Ref => false,
+                };
+                let quiet = role == SymbolRole::Ref
+                    && match lang {
+                        Lang::Rust => capture == "ref.use" || crate::rust_paths::is_path_head(node),
+                        Lang::Python => capture == "ref.use",
+                        _ => false,
+                    };
                 out.push(Symbol {
                     name,
                     role,
@@ -400,7 +453,11 @@ pub fn extract_range(
                     exported,
                     attributed,
                     quiet,
-                    inline_mod: crate::symbol_meta::inline_mod_at(&mod_bodies, range.start),
+                    inline_mod: if lang == Lang::Python && role != SymbolRole::Ref {
+                        crate::python_refs::conditional_block(node)
+                    } else {
+                        crate::symbol_meta::inline_mod_at(&mod_bodies, range.start)
+                    },
                 });
             }
         }
