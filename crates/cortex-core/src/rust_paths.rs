@@ -139,13 +139,3 @@ pub(crate) fn in_macro_definition(node: Node) -> bool {
     }
     false
 }
-
-/// Whether a macro call stands where an item could: at file level or in a
-/// module/impl/trait body, alone or as a statement.
-pub(crate) fn is_item_level_macro(node: Node) -> bool {
-    let mut parent = node.parent();
-    if parent.is_some_and(|p| p.kind() == "expression_statement") {
-        parent = parent.and_then(|p| p.parent());
-    }
-    parent.is_some_and(|p| matches!(p.kind(), "source_file" | "declaration_list"))
-}

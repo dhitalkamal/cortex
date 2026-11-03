@@ -22,12 +22,12 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_parameter name: (type_identifier) @def.binding)\n\
              (let_declaration pattern: (_) @def.pattern)\n\
              (use_wildcard) @import.glob\n\
-             (token_tree \"struct\" . (identifier) @def.struct)\n\
-             (token_tree \"union\" . (identifier) @def.struct)\n\
-             (token_tree \"enum\" . (identifier) @def.enum)\n\
-             (token_tree \"trait\" . (identifier) @def.trait)\n\
-             (token_tree \"type\" . (identifier) @def.type)\n\
-             (macro_invocation) @import.macro\n\
+             (token_tree \"struct\" . (identifier) @def.struct.macro)\n\
+             (token_tree \"union\" . (identifier) @def.struct.macro)\n\
+             (token_tree \"enum\" . (identifier) @def.enum.macro)\n\
+             (token_tree \"trait\" . (identifier) @def.trait.macro)\n\
+             (token_tree \"type\" . (identifier) @def.type.macro)\n\
+             (macro_invocation) @import.marker\n\
              (identifier) @ref.use\n\
              (const_item name: (identifier) @def.const)\n\
              (static_item name: (identifier) @def.const)\n\
