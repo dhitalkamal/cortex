@@ -236,7 +236,7 @@ pub fn extract_range(
                 if lang == Lang::Go
                     && capture == "ref"
                     && node.kind() == "identifier"
-                    && rope.byte_slice(node.byte_range()).to_string() == "_"
+                    && rope.byte_slice(node.byte_range()) == "_"
                 {
                     continue;
                 }
