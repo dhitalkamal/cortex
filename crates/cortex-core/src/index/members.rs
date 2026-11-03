@@ -12,14 +12,19 @@ pub(crate) struct MemberTargets<'g> {
     pub possible: Vec<&'g Symbol>,
 }
 
+/// The possible half of a member use's targets, without building the list
+/// when it is every same-named member (a common name has many members and
+/// many uses, so listing it per use is quadratic).
+pub(crate) enum Possible<'g> {
+    None,
+    /// every member of the language named like the use
+    All,
+    These(Vec<&'g Symbol>),
+}
+
 impl<'g> Index<'g> {
-    /// Where a member use `receiver.name` may point. A receiver whose type
-    /// is known resolves to that type's method; for rust and go (static
-    /// dispatch) that is the whole answer. Python and ts/js can override, so
-    /// the same-named methods elsewhere stay possible. A receiver typed as a
-    /// builtin (`Vec`, `str`) reaches no project method. Anything else could
-    /// be any same-named method of the language.
-    pub(crate) fn member_targets(&self, m: &Symbol) -> MemberTargets<'g> {
+    /// `member_targets` with the possible half in its cheap form.
+    pub(crate) fn member_fanout(&self, m: &Symbol) -> (Vec<&'g Symbol>, Possible<'g>) {
         let lang = family(self.graph.lang_of(m.file));
         // a test parameter requests the fixtures of its name at or above it
         if m.module.as_deref() == Some(crate::python_refs::FIXTURE) {
@@ -33,51 +38,69 @@ impl<'g> Index<'g> {
                 .filter(|d| d.module.as_deref() == Some(crate::python_refs::FIXTURE))
                 .filter(|d| dir.starts_with(self.graph.dir_of(d.file)))
                 .collect();
-            return MemberTargets {
-                precise,
-                possible: vec![],
-            };
+            return (precise, Possible::None);
         }
-        let all: Vec<&'g Symbol> = self
-            .defs
-            .get(&(lang, m.name.as_str()))
-            .map(|v| {
-                v.iter()
-                    .copied()
-                    .filter(|d| is_member(d, lang))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let none = MemberTargets {
-            precise: vec![],
-            possible: vec![],
+        let members = || {
+            self.defs
+                .get(&(lang, m.name.as_str()))
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(move |d| is_member(d, lang))
         };
         let Some(ty) = m.container.as_deref() else {
-            return MemberTargets {
-                precise: self.namespace_members(m, lang),
-                possible: all,
-            };
+            return (self.namespace_members(m, lang), Possible::All);
         };
-        let (exact, rest): (Vec<_>, Vec<_>) = all
-            .iter()
-            .copied()
-            .partition(|d| d.container.as_deref() == Some(ty));
+        let (exact, rest): (Vec<_>, Vec<_>) =
+            members().partition(|d| d.container.as_deref() == Some(ty));
         if !exact.is_empty() {
             let static_dispatch = matches!(lang, Some(Lang::Rust | Lang::Go));
-            return MemberTargets {
-                precise: exact,
-                possible: if static_dispatch { vec![] } else { rest },
+            let possible = if static_dispatch {
+                Possible::None
+            } else {
+                Possible::These(rest)
             };
+            return (exact, possible);
         }
         let own_type = m.module.as_deref() == Some(crate::member_refs::SELF_RECEIVER);
         let project_type = self.defs.contains_key(&(lang, ty));
         if !own_type && !project_type && lang.is_some_and(|l| l.is_builtin(ty)) {
-            return none;
+            return (vec![], Possible::None);
         }
-        MemberTargets {
-            precise: vec![],
-            possible: all,
-        }
+        (vec![], Possible::All)
+    }
+
+    /// Where a member use `receiver.name` may point. A receiver whose type
+    /// is known resolves to that type's method; for rust and go (static
+    /// dispatch) that is the whole answer. Python and ts/js can override, so
+    /// the same-named methods elsewhere stay possible. A receiver typed as a
+    /// builtin (`Vec`, `str`) reaches no project method. Anything else could
+    /// be any same-named method of the language.
+    pub(crate) fn member_targets(&self, m: &Symbol) -> MemberTargets<'g> {
+        let (precise, possible) = self.member_fanout(m);
+        let possible = match possible {
+            Possible::None => vec![],
+            Possible::These(v) => v,
+            Possible::All => {
+                let lang = family(self.graph.lang_of(m.file));
+                self.members_named(lang, &m.name).collect()
+            }
+        };
+        MemberTargets { precise, possible }
+    }
+
+    /// Every member def of `lang` named `name`, in candidate order.
+    pub(crate) fn members_named<'a>(
+        &'a self,
+        lang: Option<Lang>,
+        name: &'a str,
+    ) -> impl Iterator<Item = &'g Symbol> + 'a {
+        self.defs
+            .get(&(lang, name))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(move |d| is_member(d, lang))
     }
 
     /// ts/js: the members of a namespace the receiver names (`Std.Props`,

@@ -67,12 +67,16 @@ pub fn extract_range(
         vec![]
     };
 
+    let walker = crate::walk::Walker::new(tree.root_node());
+    // only a file that says `declare` can hold an ambient declaration
+    let may_declare = matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
+        && rope.to_string().contains("declare");
     let mut members = crate::member_refs::Collector::default();
     let mut fixture_uses = Vec::new();
     let namespaces = crate::ts_ns::namespace_imports(lang, tree.root_node(), rope);
     let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
     while let Some(m) = it.next() {
-        members.on_match(names, m.captures);
+        members.on_match(names, m.captures, &walker);
         for cap in m.captures {
             if crate::member_refs::Collector::owns(names[cap.index as usize]) {
                 continue;
@@ -94,18 +98,18 @@ pub fn extract_range(
                     None => (capture, false),
                 };
                 if lang == Lang::Python && capture.starts_with("ref.string") {
-                    if capture == "ref.string" || crate::python_refs::in_annotation(node, rope) {
+                    if capture == "ref.string" || crate::python_refs::in_annotation(node, rope, &walker) {
                         out.extend(crate::python_refs::string_refs(node, rope, file));
                     }
                     continue;
                 }
-                if lang == Lang::Python && capture == "ref.use" && crate::python_refs::skip_use(node)
+                if lang == Lang::Python && capture == "ref.use" && crate::python_refs::skip_use(node, &walker)
                 {
                     continue;
                 }
                 // js/ts: declaration names, variance words, namespace members
                 let ns_module = match crate::ts_ns::filter_capture(
-                    lang, capture, node, rope, &namespaces,
+                    lang, capture, node, rope, &namespaces, &walker,
                 ) {
                     crate::ts_ns::Capture::Skip => continue,
                     crate::ts_ns::Capture::Keep(module) => module,
@@ -157,7 +161,7 @@ pub fn extract_range(
                     SymbolRole::Ref
                 };
                 let container = if role == SymbolRole::Def && kind != SymbolKind::Binding {
-                    container_of(node, rope)
+                    container_of(node, rope, &walker)
                 } else {
                     None
                 };
@@ -172,7 +176,7 @@ pub fn extract_range(
                         && kind != SymbolKind::Binding
                         && matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) =>
                     {
-                        crate::symbol_meta::namespace_container(node, rope)
+                        crate::symbol_meta::namespace_container(node, rope, &walker)
                     }
                     c => c,
                 };
@@ -211,9 +215,9 @@ pub fn extract_range(
                     None
                 };
                 let scope = if kind == SymbolKind::Binding {
-                    local_binding_scope(node, lang)
+                    local_binding_scope(node, lang, &walker)
                 } else if role == SymbolRole::Def {
-                    enclosing_scope(node, lang)
+                    enclosing_scope(node, lang, &walker)
                 } else if lang == Lang::Rust && role == SymbolRole::Import {
                     // a rust `use` inside a block is block-scoped
                     use_scope(use_decl)
@@ -246,12 +250,12 @@ pub fn extract_range(
                     // an item a macro call emits: its visibility is unknown
                     true
                 } else {
-                    role != SymbolRole::Def || is_exported(node, lang, &name)
+                    role != SymbolRole::Def || is_exported(node, lang, &name, may_declare, &walker)
                 };
                 // items a macro call emits are never proven unused or duplicate
                 // a python import with a redundant alias or a noqa is an explicit re-export
                 let attributed = match role {
-                    SymbolRole::Def => in_macro || is_attributed(node, lang, rope),
+                    SymbolRole::Def => in_macro || is_attributed(node, lang, rope, &walker),
                     SymbolRole::Import => {
                         lang == Lang::Python
                             && (crate::python_refs::is_redundant_alias(node, rope)
@@ -282,7 +286,7 @@ pub fn extract_range(
                     attributed,
                     quiet,
                     inline_mod: if lang == Lang::Python && role != SymbolRole::Ref {
-                        crate::python_refs::conditional_block(node)
+                        crate::python_refs::conditional_block(node, &walker)
                     } else {
                         crate::symbol_meta::inline_mod_at(&mod_bodies, range.start)
                     },
@@ -292,7 +296,7 @@ pub fn extract_range(
     }
 
     // `receiver.name` member uses, resolved later by receiver type
-    out.extend(members.finish(rope, file, lang));
+    out.extend(members.finish(rope, file, lang, &walker));
 
     // rust: `{name}` captures in format strings are uses the grammar can't see
     if lang == Lang::Rust {

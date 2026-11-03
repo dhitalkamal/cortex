@@ -3,18 +3,24 @@
 //! same-named candidates instead of the whole symbol table. `Graph::resolve`
 //! delegates here so there is a single resolution implementation.
 
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
+
+use self::fxmap::{FastMap, FastSet};
 
 use crate::graph::Graph;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
+mod fxmap;
+mod members;
 mod resolve_all;
 mod rust_local;
-mod rust_module_uses;
-mod members;
 mod rust_mods;
+mod rust_module_uses;
 mod rust_qualified;
+mod targets;
 mod ts_modules;
 
 /// Borrowed lookup tables over one graph. Candidate lists keep the graph's
@@ -22,28 +28,48 @@ mod ts_modules;
 pub struct Index<'g> {
     graph: &'g Graph,
     /// definitions by (language of their file, name)
-    defs: HashMap<(Option<Lang>, &'g str), Vec<&'g Symbol>>,
+    defs: FastMap<(Option<Lang>, &'g str), Vec<&'g Symbol>>,
     /// definitions by (file, name): the same-file shadowing checks look here,
     /// so a common local name does not scan every file's bindings
-    file_defs: HashMap<(FileId, &'g str), Vec<&'g Symbol>>,
+    file_defs: FastMap<(FileId, &'g str), Vec<&'g Symbol>>,
     /// imports by (file, bound name)
-    imports: HashMap<(FileId, &'g str), Vec<&'g Symbol>>,
+    imports: FastMap<(FileId, &'g str), Vec<&'g Symbol>>,
     /// files by module path
     modules: HashMap<Vec<String>, Vec<FileId>>,
     /// module paths set by rust `#[path]` mod declarations, over the file path
     module_overrides: HashMap<FileId, Vec<String>>,
+    /// memo tables for lookups every reference in a file repeats (an import
+    /// specifier's target module, the files a barrel forwards)
+    memo: Memo<'g>,
+}
+
+/// A memo keyed by file, then by name or import specifier.
+type PerFile<V> = HashMap<FileId, HashMap<String, V>>;
+
+/// Per-index caches, filled on first use. Results never depend on anything
+/// but the immutable graph, so a hit equals a recompute.
+#[derive(Default)]
+struct Memo<'g> {
+    /// (file, import specifier) -> target module path
+    target_module: RefCell<PerFile<Option<Vec<String>>>>,
+    /// (file, import specifier) -> loaded files the specifier names
+    module_files: RefCell<PerFile<Rc<HashSet<FileId>>>>,
+    /// sorted start files -> files their `export *` edges reach
+    star_reach: RefCell<HashMap<Vec<FileId>, Rc<HashSet<FileId>>>>,
+    /// (file, imported name) -> what the name resolves to through its imports
+    imported: RefCell<PerFile<Vec<&'g Symbol>>>,
 }
 
 /// The result of resolving every reference in the graph once.
 pub struct Resolution<'g> {
     /// definition key (file, start byte) -> references resolving to it, in
     /// graph symbol order
-    usages: HashMap<(FileId, usize), Vec<&'g Symbol>>,
-    /// method definition key -> member uses (`x.name`) that may reach it
-    /// because the receiver's type is unknown
-    possible: HashMap<(FileId, usize), Vec<&'g Symbol>>,
+    usages: FastMap<(FileId, usize), Vec<&'g Symbol>>,
+    /// method definition key -> number of member uses (`x.name`) that may
+    /// reach it because the receiver's type is unknown
+    possible: FastMap<(FileId, usize), usize>,
     /// references that resolved to nothing, by address in the graph
-    unresolved: HashSet<*const Symbol>,
+    unresolved: FastSet<*const Symbol>,
     /// imports (file, start byte) that some reference in their file uses
     used_imports: HashSet<(FileId, usize)>,
     /// file -> files it references definitions in
@@ -71,9 +97,9 @@ fn is_type_def(kind: SymbolKind) -> bool {
 
 impl<'g> Index<'g> {
     pub fn new(graph: &'g Graph) -> Self {
-        let mut defs: HashMap<(Option<Lang>, &str), Vec<&Symbol>> = HashMap::new();
-        let mut file_defs: HashMap<(FileId, &str), Vec<&Symbol>> = HashMap::new();
-        let mut imports: HashMap<(FileId, &str), Vec<&Symbol>> = HashMap::new();
+        let mut defs: FastMap<(Option<Lang>, &str), Vec<&Symbol>> = FastMap::default();
+        let mut file_defs: FastMap<(FileId, &str), Vec<&Symbol>> = FastMap::default();
+        let mut imports: FastMap<(FileId, &str), Vec<&Symbol>> = FastMap::default();
         for s in graph.symbols() {
             match s.role {
                 SymbolRole::Def => {
@@ -113,6 +139,7 @@ impl<'g> Index<'g> {
             imports,
             modules,
             module_overrides,
+            memo: Memo::default(),
         }
     }
 
@@ -178,8 +205,8 @@ impl<'g> Index<'g> {
         // js/ts: a module-level method (a class or object literal member) is
         // reached through its object; a function nested in a method also
         // carries the method kind but has a scope and is found above
-        let by_object = python
-            || matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
+        let by_object =
+            python || matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
         let innermost = same_file
             .iter()
             .copied()
@@ -212,9 +239,12 @@ impl<'g> Index<'g> {
                 // a module-level const is scoped to the whole file while its
                 // `type` twin is not; a type position names the type
                 if reference.kind == SymbolKind::TypeRef {
-                    merged.extend(same_file.iter().copied().filter(|d| {
-                        d.scope.is_none() && is_type_def(d.kind)
-                    }));
+                    merged.extend(
+                        same_file
+                            .iter()
+                            .copied()
+                            .filter(|d| d.scope.is_none() && is_type_def(d.kind)),
+                    );
                 }
                 return merged;
             }
@@ -292,16 +322,49 @@ impl<'g> Index<'g> {
         let js_like = matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
         if js_like
             && imports.iter().all(|imp| {
-                imp.module
-                    .as_deref()
-                    .is_some_and(|m| {
-                        crate::module::is_bare_package_specifier(m)
-                            && !self.graph.packages().is_workspace(m)
-                    })
+                imp.module.as_deref().is_some_and(|m| {
+                    crate::module::is_bare_package_specifier(m)
+                        && !self.graph.packages().is_workspace(m)
+                })
             })
         {
             return imports.to_vec();
         }
+        // everything below depends only on the referencing file and the name,
+        // so the many references to one imported name share one answer
+        // (rust's re-export walk also reads the reference, so it is left out)
+        if lang == Some(Lang::Rust) {
+            return self.resolve_imported(reference, imports, candidates, lang, js_like);
+        }
+        if let Some(hit) = self
+            .memo
+            .imported
+            .borrow()
+            .get(&reference.file)
+            .and_then(|m| m.get(reference.name.as_str()))
+        {
+            return hit.clone();
+        }
+        let found = self.resolve_imported(reference, imports, candidates, lang, js_like);
+        self.memo
+            .imported
+            .borrow_mut()
+            .entry(reference.file)
+            .or_default()
+            .insert(reference.name.clone(), found.clone());
+        found
+    }
+
+    /// The cross-file tail of `resolve_names`: the name is imported, so look
+    /// for its definition in the module the import names.
+    fn resolve_imported(
+        &self,
+        reference: &Symbol,
+        imports: &[&'g Symbol],
+        candidates: &[&'g Symbol],
+        lang: Option<Lang>,
+        js_like: bool,
+    ) -> Vec<&'g Symbol> {
         let target_files: HashSet<FileId> = imports
             .iter()
             .filter_map(|imp| imp.module.as_deref())
@@ -345,77 +408,5 @@ impl<'g> Index<'g> {
             return imports.to_vec();
         }
         found
-    }
-
-    /// A file's module path: a rust `#[path]` declaration's, else its own.
-    fn module_of(&self, file: FileId) -> &[String] {
-        self.module_overrides
-            .get(&file)
-            .map(Vec::as_slice)
-            .unwrap_or_else(|| self.graph.module_of(file))
-    }
-
-    /// The module path an import prefix in `file` points at: a tsconfig path
-    /// alias first (ts/tsx), then the language's own import grammar.
-    pub(super) fn target_module(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
-        let g = self.graph;
-        let lang = g.lang_of(file)?;
-        if matches!(lang, Lang::TypeScript | Lang::Tsx) {
-            if let Some(t) = g.ts_aliases().resolve(prefix) {
-                return Some(t);
-            }
-        }
-        // a workspace package named by a bare specifier: its exports map
-        if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
-            if let Some(cands) = g.packages().resolve(prefix) {
-                return cands
-                    .iter()
-                    .find(|c| self.modules.contains_key(*c))
-                    .or(cands.first())
-                    .cloned();
-            }
-        }
-        crate::module::resolve_import(self.module_of(file), g.dir_of(file), prefix, lang)
-    }
-
-    /// Whether a qualified import names a module that is one of the loaded
-    /// files.
-    pub fn import_targets_project(&self, import: &Symbol) -> bool {
-        import
-            .module
-            .as_deref()
-            .and_then(|prefix| self.target_module(import.file, prefix))
-            .is_some_and(|t| self.modules.contains_key(t.as_slice()))
-    }
-
-    /// Imports that bring each definition into another file, keyed by the
-    /// definition's (file, start byte): one per importing line. Kept apart
-    /// from `Resolution` so diagnostics do not pay for it.
-    pub fn import_counts(&self) -> HashMap<(FileId, usize), usize> {
-        let mut out: HashMap<(FileId, usize), usize> = HashMap::new();
-        for imp in self
-            .graph
-            .symbols()
-            .filter(|s| s.role == SymbolRole::Import)
-        {
-            // resolve the imported name as a use in the importing file; the
-            // resolver already follows the import (and rust re-exports)
-            let as_use = Symbol {
-                role: SymbolRole::Ref,
-                module: None,
-                scope: None,
-                ..imp.clone()
-            };
-            let mut seen: HashSet<(FileId, usize)> = HashSet::new();
-            for d in self.resolve(&as_use) {
-                if d.role == SymbolRole::Def
-                    && d.file != imp.file
-                    && seen.insert((d.file, d.start_byte))
-                {
-                    *out.entry((d.file, d.start_byte)).or_default() += 1;
-                }
-            }
-        }
-        out
     }
 }

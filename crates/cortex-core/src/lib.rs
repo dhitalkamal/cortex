@@ -33,6 +33,7 @@ mod symbol_imports;
 mod symbol_infer;
 mod symbol_lang;
 mod symbol_meta;
+mod walk;
 pub mod symbols;
 pub mod tags;
 mod test_globals;

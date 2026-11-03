@@ -3,6 +3,7 @@
 //! on from a sibling file.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use super::Index;
 use crate::types::{FileId, Symbol, SymbolKind};
@@ -28,13 +29,31 @@ impl<'g> Index<'g> {
     }
 
     /// the loaded files an import specifier points at
-    pub(super) fn module_files(&self, file: FileId, spec: &str) -> HashSet<FileId> {
-        self.target_module(file, spec)
-            .and_then(|t| self.modules.get(t.as_slice()))
-            .into_iter()
-            .flatten()
-            .copied()
-            .collect()
+    pub(super) fn module_files(&self, file: FileId, spec: &str) -> Rc<HashSet<FileId>> {
+        if let Some(hit) = self
+            .memo
+            .module_files
+            .borrow()
+            .get(&file)
+            .and_then(|m| m.get(spec))
+        {
+            return Rc::clone(hit);
+        }
+        let files: Rc<HashSet<FileId>> = Rc::new(
+            self.target_module(file, spec)
+                .and_then(|t| self.modules.get(t.as_slice()))
+                .into_iter()
+                .flatten()
+                .copied()
+                .collect(),
+        );
+        self.memo
+            .module_files
+            .borrow_mut()
+            .entry(file)
+            .or_default()
+            .insert(spec.to_string(), Rc::clone(&files));
+        files
     }
 
     /// Module-level defs that `files` forward without defining: through their
@@ -71,7 +90,21 @@ impl<'g> Index<'g> {
 
     /// The files `export * from` leads to from `files`, transitively and
     /// without the starting files themselves (cycles end at a visited file).
-    fn star_reach(&self, files: &HashSet<FileId>) -> HashSet<FileId> {
+    fn star_reach(&self, files: &HashSet<FileId>) -> Rc<HashSet<FileId>> {
+        let mut key: Vec<FileId> = files.iter().copied().collect();
+        key.sort_unstable();
+        if let Some(hit) = self.memo.star_reach.borrow().get(&key) {
+            return Rc::clone(hit);
+        }
+        let reached = Rc::new(self.star_reach_uncached(files));
+        self.memo
+            .star_reach
+            .borrow_mut()
+            .insert(key, Rc::clone(&reached));
+        reached
+    }
+
+    fn star_reach_uncached(&self, files: &HashSet<FileId>) -> HashSet<FileId> {
         let mut seen: HashSet<FileId> = files.clone();
         let mut reached = HashSet::new();
         let mut todo: Vec<FileId> = files.iter().copied().collect();
@@ -80,7 +113,7 @@ impl<'g> Index<'g> {
                 let Some(spec) = edge.module.as_deref() else {
                     continue;
                 };
-                for t in self.module_files(f, spec) {
+                for &t in self.module_files(f, spec).iter() {
                     if seen.insert(t) {
                         reached.insert(t);
                         todo.push(t);

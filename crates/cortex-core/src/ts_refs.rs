@@ -10,8 +10,11 @@ use crate::types::{Symbol, SymbolKind, SymbolRole};
 /// every declaration reference itself. declaration names the tags queries
 /// already capture as defs or imports are dropped by extract_range's range
 /// filters; this covers the names no query defines.
-pub(crate) fn is_declaration_name(node: Node, rope: &Rope) -> bool {
-    let Some(parent) = node.parent() else {
+///
+/// takes the node's parent from the caller: finding one costs a walk down from
+/// the root, so a caller that checks several things looks it up once.
+pub(crate) fn is_declaration_name(node: Node, parent: Option<Node>, rope: &Rope) -> bool {
+    let Some(parent) = parent else {
         return false;
     };
     let is_field = |field: &str| {

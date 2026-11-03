@@ -16,7 +16,7 @@ pub(crate) fn qualifier(node: Node, rope: &Rope) -> Option<String> {
     let text = rope.byte_slice(path.byte_range()).to_string();
     // `Self::f` in an impl (or a trait) is the type's own `f`
     if text == "Self" {
-        if let Some(ty) = crate::symbol_meta::container_of(node, rope) {
+        if let Some(ty) = crate::symbol_meta::container_of(node, rope, &crate::walk::Plain) {
             return Some(ty);
         }
     }

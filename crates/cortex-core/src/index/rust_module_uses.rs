@@ -7,7 +7,7 @@ use super::Index;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
-type Usages<'g> = HashMap<(FileId, usize), Vec<&'g Symbol>>;
+type Usages<'g> = super::fxmap::FastMap<(FileId, usize), Vec<&'g Symbol>>;
 
 impl<'g> Index<'g> {
     /// Add each rust import or qualified reference as a use of the module
