@@ -171,6 +171,8 @@ impl Engine {
         self.graph.set_file_dir(id, crate::module::dir_path(path));
         self.graph
             .set_file_raw_dir(id, crate::module::raw_dir_key(path));
+        self.graph
+            .set_file_raw_path(id, crate::module::raw_path_key(path));
         self.files.insert(id, FileState { lang, rope, tree });
         id
     }

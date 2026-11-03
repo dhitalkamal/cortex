@@ -45,12 +45,26 @@ pub fn dir_path(path: &str) -> Vec<String> {
 /// a package. Backslashes become `/`, empty and `.` segments are dropped, and the
 /// filename is removed, so `./a/x.go`, `a/x.go` and `a\\x.go` all give `a`.
 pub fn raw_dir_key(path: &str) -> String {
+    let full = raw_path_key(path);
+    full.rsplit_once('/')
+        .map(|(dir, _)| dir.to_string())
+        .unwrap_or_default()
+}
+
+/// A file's path normalized the same way: forward slashes, no empty or `.`
+/// segments, `..` folded into its parent. Keys a file for `#[path]` lookup.
+pub fn raw_path_key(path: &str) -> String {
     let norm = path.replace('\\', "/");
-    let mut segs: Vec<&str> = norm
-        .split('/')
-        .filter(|s| !s.is_empty() && *s != ".")
-        .collect();
-    segs.pop(); // drop the filename component
+    let mut segs: Vec<&str> = Vec::new();
+    for s in norm.split('/') {
+        match s {
+            "" | "." => {}
+            ".." => {
+                segs.pop();
+            }
+            _ => segs.push(s),
+        }
+    }
     segs.join("/")
 }
 

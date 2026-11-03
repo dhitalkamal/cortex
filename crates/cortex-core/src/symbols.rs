@@ -243,7 +243,9 @@ pub fn extract_range(
                 } else {
                     None
                 };
-                let module = if capture == "import.glob" {
+                let module = if capture == "def.module" {
+                    crate::rust_paths::mod_path_attr(node, rope)
+                } else if capture == "import.glob" {
                     crate::rust_paths::glob_path(node, rope)
                 } else if role == SymbolRole::Import {
                     import_module(node, rope)

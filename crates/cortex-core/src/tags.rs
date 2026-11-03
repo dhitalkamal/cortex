@@ -24,6 +24,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (identifier) @ref.use\n\
              (const_item name: (identifier) @def.const)\n\
              (static_item name: (identifier) @def.const)\n\
+             (mod_item name: (identifier) @def.module)\n\
              (parameters (parameter pattern: (_) @def.pattern))\n\
              (closure_parameters (_) @def.pattern)\n\
              (match_pattern (_) @def.pattern)\n\
