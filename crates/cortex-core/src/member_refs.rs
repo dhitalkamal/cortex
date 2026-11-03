@@ -18,6 +18,11 @@ use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 /// type itself (`self`, `this`, `cls`).
 pub(crate) const SELF_RECEIVER: &str = "self";
 
+/// Prefix of the `module` marker on a ts/js member ref whose receiver is a
+/// bare identifier of unknown type: the rest is the identifier, which may
+/// name a namespace (`Std.Props`).
+pub(crate) const RECV_PREFIX: &str = "recv:";
+
 /// Receiver and member name captures. Python and the ts/js family count a
 /// plain attribute read too (properties, getters, bound methods passed as
 /// values); rust and go count calls only, since a field read is not a use of a
@@ -35,7 +40,11 @@ fn member_patterns(lang: Lang) -> &'static str {
         Lang::Go => {
             "(selector_expression operand: (_) @member.recv field: (field_identifier) @member.name)"
         }
-        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
+        Lang::TypeScript | Lang::Tsx => {
+            "(member_expression object: (_) @member.recv property: (property_identifier) @member.name)\n\
+             (nested_type_identifier module: (identifier) @member.recv name: (type_identifier) @member.name)"
+        }
+        Lang::JavaScript => {
             "(member_expression object: (_) @member.recv property: (property_identifier) @member.name)"
         }
         _ => "",
@@ -166,5 +175,7 @@ fn receiver_type(
         .filter(|(n, _, lo, hi)| at >= *lo && at < *hi && rope.byte_slice(n.clone()) == text)
         .min_by_key(|(_, _, lo, hi)| hi - lo);
     let ty = best.map(|(_, t, _, _)| rope.byte_slice(t.clone()).to_string());
-    (ty, None)
+    let ns = (ty.is_none() && matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript))
+        .then(|| format!("{RECV_PREFIX}{text}"));
+    (ty, ns)
 }

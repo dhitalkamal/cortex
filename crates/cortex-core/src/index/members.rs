@@ -37,7 +37,7 @@ impl<'g> Index<'g> {
         };
         let Some(ty) = m.container.as_deref() else {
             return MemberTargets {
-                precise: vec![],
+                precise: self.namespace_members(m, lang),
                 possible: all,
             };
         };
@@ -61,5 +61,39 @@ impl<'g> Index<'g> {
             precise: vec![],
             possible: all,
         }
+    }
+
+    /// ts/js: the members of a namespace the receiver names (`Std.Props`,
+    /// `util.make()`): scoped defs of that name whose scope is the body of a
+    /// namespace declared with the receiver's name. A namespace body starts
+    /// right after its name, which tells it from other blocks.
+    fn namespace_members(&self, m: &Symbol, lang: Option<Lang>) -> Vec<&'g Symbol> {
+        let Some(recv) = m
+            .module
+            .as_deref()
+            .and_then(|x| x.strip_prefix(crate::member_refs::RECV_PREFIX))
+        else {
+            return vec![];
+        };
+        let namespaces = match self.defs.get(&(lang, recv)) {
+            Some(v) => v,
+            None => return vec![],
+        };
+        self.defs
+            .get(&(lang, m.name.as_str()))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|d| d.kind != crate::types::SymbolKind::Method)
+            .filter(|d| {
+                let Some((lo, _)) = d.scope else { return false };
+                namespaces.iter().any(|n| {
+                    n.file == d.file
+                        && n.kind == crate::types::SymbolKind::Class
+                        && n.end_byte <= lo
+                        && lo - n.end_byte <= 6
+                })
+            })
+            .collect()
     }
 }
