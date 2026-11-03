@@ -12,6 +12,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
             "(function_item name: (identifier) @def.function)\n\
              (struct_item name: (type_identifier) @def.struct)\n\
              (enum_item name: (type_identifier) @def.enum)\n\
+             (union_item name: (type_identifier) @def.struct)\n\
              (trait_item name: (type_identifier) @def.trait)\n\
              (type_item name: (type_identifier) @def.type)\n\
              (call_expression function: (identifier) @ref)\n\
@@ -21,6 +22,12 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_parameter name: (type_identifier) @def.binding)\n\
              (let_declaration pattern: (_) @def.pattern)\n\
              (use_wildcard) @import.glob\n\
+             (token_tree \"struct\" . (identifier) @def.struct.macro)\n\
+             (token_tree \"union\" . (identifier) @def.struct.macro)\n\
+             (token_tree \"enum\" . (identifier) @def.enum.macro)\n\
+             (token_tree \"trait\" . (identifier) @def.trait.macro)\n\
+             (token_tree \"type\" . (identifier) @def.type.macro)\n\
+             (macro_invocation) @import.marker\n\
              (identifier) @ref.use\n\
              (const_item name: (identifier) @def.const)\n\
              (static_item name: (identifier) @def.const)\n\
@@ -33,7 +40,9 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_identifier) @ref.type\n\
              (use_declaration argument: (scoped_identifier name: (identifier) @import))\n\
              (use_declaration argument: (identifier) @import)\n\
-             (use_list (identifier) @import)"
+             (use_list (identifier) @import)\n\
+             (use_list (scoped_identifier name: (identifier) @import))\n\
+             (use_as_clause alias: (identifier) @import)"
         }
         Lang::Python => {
             // parameters (function and lambda) are @def.binding, scoped to the
@@ -148,16 +157,17 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (qualified_type package: (package_identifier) @ref)\n\
              (type_identifier) @ref.type"
         }
+        // javascript shares the typescript binding and ref model; its grammar
+        // has no type nodes and bare identifiers in formal_parameters
         Lang::JavaScript => concat!(
-            "(function_declaration name: (identifier) @def.function)\n\
-             (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
-             (class_declaration name: (identifier) @def.class)\n\
-             (method_definition name: (property_identifier) @def.method)\n\
-             (call_expression function: (identifier) @ref)\n\
-             (member_expression object: (identifier) @ref)\n\
-             (new_expression constructor: (identifier) @ref)\n\
-             (import_specifier name: (identifier) @import)\n\
-             (import_specifier name: (identifier) @ref)\n",
+            js_tags!(),
+            "\n",
+            js_params!(),
+            "\n",
+            ts_patterns!(),
+            "\n",
+            ts_locals!(),
+            "\n",
             jsx_tags!()
         ),
         Lang::Java => {

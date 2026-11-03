@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use crate::lang::Lang;
+use crate::test_globals::TestEnvs;
 use crate::tsconfig::PathAliases;
 use crate::types::{Diagnostic, FileId, Symbol, SymbolKind, SymbolRole};
 
@@ -22,6 +23,8 @@ pub struct Graph {
     whole_program: bool,
     /// ts path aliases from tsconfig.json files
     ts_aliases: PathAliases,
+    /// test runners declared by package.json files
+    test_envs: TestEnvs,
 }
 
 impl Graph {
@@ -80,6 +83,14 @@ impl Graph {
         self.raw_paths.insert(file, path);
     }
 
+    /// Whether a file is an `index` module (js/ts barrel).
+    pub(crate) fn is_index_file(&self, file: FileId) -> bool {
+        self.raw_paths.get(&file).is_some_and(|p| {
+            let name = p.rsplit('/').next().unwrap_or(p);
+            name.split('.').next() == Some("index")
+        })
+    }
+
     /// Every file's normalized path.
     pub(crate) fn raw_paths(&self) -> impl Iterator<Item = (&FileId, &String)> {
         self.raw_paths.iter()
@@ -99,6 +110,19 @@ impl Graph {
     /// aliases resolve to project files.
     pub fn add_tsconfig(&mut self, dir: &str, text: &str) {
         self.ts_aliases.add_tsconfig(dir, text);
+    }
+
+    /// Register a package.json (its directory and text) so test-runner
+    /// globals resolve in that package's test files.
+    pub fn add_package_json(&mut self, dir: &str, text: &str) {
+        self.test_envs.add_package_json(dir, text);
+    }
+
+    /// Whether `name` is a test-runner global in `file` (see test_globals).
+    pub(crate) fn is_test_global(&self, file: FileId, name: &str) -> bool {
+        self.raw_paths
+            .get(&file)
+            .is_some_and(|p| self.test_envs.is_test_global(p, name))
     }
 
     pub(crate) fn ts_aliases(&self) -> &PathAliases {

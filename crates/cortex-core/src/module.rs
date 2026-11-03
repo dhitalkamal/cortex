@@ -141,6 +141,13 @@ fn resolve_ts(current_dir: &[String], prefix: &str) -> Option<Vec<String>> {
             }
         }
     }
+    // `./core/index.js` names the same module as `./core`: an index file's
+    // module path is its directory (see module_path)
+    if prefix.rsplit('/').next().is_some_and(|l| l.split('.').next() == Some("index"))
+        && base.last().map(String::as_str) == Some("index")
+    {
+        base.pop();
+    }
     Some(base)
 }
 

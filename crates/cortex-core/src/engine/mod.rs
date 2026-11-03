@@ -25,6 +25,16 @@ fn tsconfig_dir(path: &str) -> Option<String> {
     Some(dir.trim_start_matches("./").to_string())
 }
 
+/// The directory of a package.json path ("" at the root), `/` separated.
+fn package_json_dir(path: &str) -> Option<String> {
+    let norm = path.replace('\\', "/");
+    match norm.rsplit_once('/') {
+        Some((dir, "package.json")) => Some(dir.to_string()),
+        None if norm == "package.json" => Some(String::new()),
+        _ => None,
+    }
+}
+
 mod infer;
 mod lint;
 mod mutate;
@@ -195,6 +205,10 @@ impl Engine {
             // tsconfig.json has no language but carries ts path aliases
             if let Some(dir) = tsconfig_dir(&path) {
                 self.graph.add_tsconfig(&dir, &text);
+                continue;
+            }
+            if let Some(dir) = package_json_dir(&path) {
+                self.graph.add_package_json(&dir, &text);
                 continue;
             }
             if Lang::from_path(&path).is_none() || self.ids.contains_key(&path) {

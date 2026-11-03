@@ -34,3 +34,13 @@ fn associated_type_names_are_not_type_references() {
     );
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn every_2021_prelude_trait_is_in_scope() {
+    let msgs = messages(
+        "pub fn a<T: AsRef<str> + AsMut<str> + Unpin + ToOwned>(_t: T) {}\n\
+         pub fn b<T: TryFrom<u8> + TryInto<u8> + FromIterator<u8> + Extend<u8>>(_t: T) {}\n\
+         pub fn c<I: DoubleEndedIterator + ExactSizeIterator>(_i: I) {}\n",
+    );
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}

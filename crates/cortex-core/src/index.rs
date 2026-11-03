@@ -9,9 +9,13 @@ use crate::graph::Graph;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
+mod resolve_all;
+mod rust_local;
+mod rust_module_uses;
 mod members;
 mod rust_mods;
 mod rust_qualified;
+mod ts_modules;
 
 /// Borrowed lookup tables over one graph. Candidate lists keep the graph's
 /// symbol iteration order, so results match a plain scan exactly.
@@ -55,6 +59,14 @@ fn family(lang: Option<Lang>) -> Option<Lang> {
         Some(Lang::Tsx) => Some(Lang::TypeScript),
         other => other,
     }
+}
+
+// kinds a type position can name
+fn is_type_def(kind: SymbolKind) -> bool {
+    matches!(
+        kind,
+        SymbolKind::TypeAlias | SymbolKind::Interface | SymbolKind::Class | SymbolKind::Enum
+    )
 }
 
 impl<'g> Index<'g> {
@@ -148,6 +160,13 @@ impl<'g> Index<'g> {
             }
         }
 
+        // `ns.member` of a namespace import: look in the imported module
+        if reference.module.is_some()
+            && matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript))
+        {
+            return self.resolve_ns_member(reference, candidates);
+        }
+
         // a scoped def in the same file whose range covers the reference
         // shadows everything outer; the innermost (smallest) one wins.
         let same_file: &[&Symbol] = self
@@ -156,6 +175,11 @@ impl<'g> Index<'g> {
             .map(Vec::as_slice)
             .unwrap_or(&[]);
         let python = lang == Some(Lang::Python);
+        // js/ts: a module-level method (a class or object literal member) is
+        // reached through its object; a function nested in a method also
+        // carries the method kind but has a scope and is found above
+        let by_object = python
+            || matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
         let innermost = same_file
             .iter()
             .copied()
@@ -173,16 +197,46 @@ impl<'g> Index<'g> {
                 };
                 (hi - lo, rebind)
             });
-        if let Some((def, _, _)) = innermost {
+        if let Some((def, lo, hi)) = innermost {
+            if def.attributed {
+                return self.cfg_twins(same_file, lo, hi);
+            }
+            // typescript declaration merging: a value and a type (or overload
+            // signatures) with one name in one scope are one declaration
+            if family(lang) == Some(Lang::TypeScript) {
+                let mut merged: Vec<&Symbol> = same_file
+                    .iter()
+                    .copied()
+                    .filter(|d| d.scope == Some((lo, hi)))
+                    .collect();
+                // a module-level const is scoped to the whole file while its
+                // `type` twin is not; a type position names the type
+                if reference.kind == SymbolKind::TypeRef {
+                    merged.extend(same_file.iter().copied().filter(|d| {
+                        d.scope.is_none() && is_type_def(d.kind)
+                    }));
+                }
+                return merged;
+            }
             return vec![def];
         }
 
-        // a module-level def in the reference's own file wins next.
-        let local: Vec<&Symbol> = same_file
-            .iter()
-            .copied()
-            .filter(|d| d.scope.is_none())
-            .collect();
+        if lang == Some(Lang::Rust) {
+            if let Some(imp) = self.block_import(reference) {
+                return vec![imp];
+            }
+        }
+
+        // a module-level def in the reference's own file wins next
+        let local: Vec<&Symbol> = if lang == Some(Lang::Rust) {
+            self.rust_local_defs(reference, same_file)
+        } else {
+            same_file
+                .iter()
+                .copied()
+                .filter(|d| d.scope.is_none() && !(by_object && d.kind == SymbolKind::Method))
+                .collect()
+        };
         if !local.is_empty() {
             // go: a package cannot declare a name twice, so a same-named
             // top-level def in a sibling file is its build-tag twin
@@ -269,13 +323,18 @@ impl<'g> Index<'g> {
         if found.is_empty() && precise && lang == Some(Lang::Rust) {
             let mut files: Vec<FileId> = target_files.into_iter().collect();
             files.sort();
-            let name = reference.name.as_str();
-            let found = self.defs_through_reexports(&files, name, candidates, &mut HashSet::new());
-            if found.is_empty() {
-                // `use crate::symbols;` names a module, not a definition
-                return self.imports_of_modules(reference.file, imports);
+            return self.rust_reexported(reference, &files, imports, candidates);
+        }
+        // js/ts: the imported module may be a barrel that re-exports the name
+        if found.is_empty() && precise && js_like {
+            let through: Vec<&Symbol> = self
+                .barrel_defs(&target_files, candidates)
+                .into_iter()
+                .filter(|d| d.file != reference.file)
+                .collect();
+            if !through.is_empty() {
+                return through;
             }
-            return found;
         }
         // an import of an external module still binds its name: with no
         // project definition behind it, the reference resolves to the import.
@@ -336,186 +395,14 @@ impl<'g> Index<'g> {
             };
             let mut seen: HashSet<(FileId, usize)> = HashSet::new();
             for d in self.resolve(&as_use) {
-                if d.role == SymbolRole::Def && d.file != imp.file && seen.insert((d.file, d.start_byte)) {
+                if d.role == SymbolRole::Def
+                    && d.file != imp.file
+                    && seen.insert((d.file, d.start_byte))
+                {
                     *out.entry((d.file, d.start_byte)).or_default() += 1;
                 }
             }
         }
         out
-    }
-
-    /// Resolve every reference once and fold the results into reverse maps.
-    pub fn resolve_all(&self) -> Resolution<'g> {
-        let mut res = Resolution {
-            usages: HashMap::new(),
-            possible: HashMap::new(),
-            unresolved: HashSet::new(),
-            used_imports: HashSet::new(),
-            depends_on: HashMap::new(),
-            depended_by: HashMap::new(),
-        };
-        for r in self.graph.symbols().filter(|s| s.role == SymbolRole::Ref) {
-            let resolved = self.resolve(r);
-            if resolved.is_empty() {
-                res.unresolved.insert(r as *const Symbol);
-                continue;
-            }
-            // ts/js capture an import's name as both an import and a ref at the
-            // same node; that ref is the declaration itself, not a use
-            let at_import_site = self
-                .imports
-                .get(&(r.file, r.name.as_str()))
-                .is_some_and(|v| v.iter().any(|i| i.start_byte == r.start_byte));
-            let mut seen: HashSet<(FileId, usize)> = HashSet::new();
-            for d in resolved {
-                if seen.insert((d.file, d.start_byte)) {
-                    res.usages
-                        .entry((d.file, d.start_byte))
-                        .or_default()
-                        .push(r);
-                }
-                if d.file != r.file {
-                    // a cross-file hit marks every import of the name used
-                    if !at_import_site {
-                        for imp in self
-                            .imports
-                            .get(&(r.file, r.name.as_str()))
-                            .into_iter()
-                            .flatten()
-                        {
-                            res.used_imports.insert((imp.file, imp.start_byte));
-                        }
-                    }
-                    res.depends_on.entry(r.file).or_default().insert(d.file);
-                    res.depended_by.entry(d.file).or_default().insert(r.file);
-                } else if d.role == SymbolRole::Def
-                    && d.kind == SymbolKind::Binding
-                    && self.graph.lang_of(d.file) == Some(Lang::Python)
-                {
-                    // python: `from m import x as cls` inside the function that
-                    // also assigns `cls` rebinds that local, so reading it uses
-                    // the import
-                    if let Some((lo, hi)) = d.scope {
-                        for imp in self
-                            .imports
-                            .get(&(r.file, r.name.as_str()))
-                            .into_iter()
-                            .flatten()
-                            .filter(|i| i.start_byte >= lo && i.start_byte < hi)
-                        {
-                            res.used_imports.insert((imp.file, imp.start_byte));
-                        }
-                    }
-                } else if d.role == SymbolRole::Def
-                    && d.scope.is_none()
-                    && d.inline_mod.is_some()
-                    && self.graph.lang_of(d.file) == Some(Lang::Python)
-                {
-                    // python: a def in an `if`/`try` branch only rebinds the
-                    // name there, so a read may still reach the module-level
-                    // import of that name
-                    for imp in self
-                        .imports
-                        .get(&(r.file, r.name.as_str()))
-                        .into_iter()
-                        .flatten()
-                        .filter(|i| i.inline_mod != d.inline_mod)
-                    {
-                        res.used_imports.insert((imp.file, imp.start_byte));
-                    }
-                } else if d.role == SymbolRole::Import && !at_import_site {
-                    res.used_imports.insert((d.file, d.start_byte));
-                } else if r.inline_mod.is_some() && d.inline_mod != r.inline_mod {
-                    // rust: an outer item is only visible inside an inline `mod`
-                    // through that mod's own `use super::f`, so that use is used
-                    for imp in self
-                        .imports
-                        .get(&(r.file, r.name.as_str()))
-                        .into_iter()
-                        .flatten()
-                        .filter(|imp| imp.inline_mod == r.inline_mod)
-                    {
-                        res.used_imports.insert((imp.file, imp.start_byte));
-                    }
-                }
-            }
-        }
-        for m in self
-            .graph
-            .symbols()
-            .filter(|s| s.role == SymbolRole::MemberRef)
-        {
-            let t = self.member_targets(m);
-            for d in t.precise {
-                res.usages
-                    .entry((d.file, d.start_byte))
-                    .or_default()
-                    .push(m);
-            }
-            for d in t.possible {
-                res.possible
-                    .entry((d.file, d.start_byte))
-                    .or_default()
-                    .push(m);
-            }
-        }
-        res
-    }
-}
-
-impl Resolution<'_> {
-    /// References that resolve to a definition, in graph symbol order.
-    pub fn usages_of(&self, def: &Symbol) -> &[&Symbol] {
-        self.usages
-            .get(&(def.file, def.start_byte))
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
-    }
-
-    /// Number of references resolving to a definition.
-    pub fn usage_count(&self, def: &Symbol) -> usize {
-        self.usages_of(def).len()
-    }
-
-    /// Member uses (`x.name`) that may reach a method because the receiver's
-    /// type is unknown. Not part of `usages_of`, which stays exact.
-    pub fn possible_usages_of(&self, def: &Symbol) -> &[&Symbol] {
-        self.possible
-            .get(&(def.file, def.start_byte))
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
-    }
-
-    /// Exact plus possible uses: what an outline count and unused-method
-    /// detection should look at.
-    pub fn use_count(&self, def: &Symbol) -> usize {
-        self.usage_count(def) + self.possible_usages_of(def).len()
-    }
-
-    /// Whether a reference resolved to nothing.
-    pub fn is_unresolved(&self, reference: &Symbol) -> bool {
-        self.unresolved.contains(&(reference as *const Symbol))
-    }
-
-    /// Whether some reference in the import's file resolves through it.
-    pub fn import_is_used(&self, import: &Symbol) -> bool {
-        self.used_imports
-            .contains(&(import.file, import.start_byte))
-    }
-
-    /// Files `file` depends on, sorted.
-    pub fn dependencies_of(&self, file: FileId) -> Vec<FileId> {
-        self.depends_on
-            .get(&file)
-            .map(|s| s.iter().copied().collect())
-            .unwrap_or_default()
-    }
-
-    /// Files that depend on `file`, sorted.
-    pub fn dependents_of(&self, file: FileId) -> Vec<FileId> {
-        self.depended_by
-            .get(&file)
-            .map(|s| s.iter().copied().collect())
-            .unwrap_or_default()
     }
 }

@@ -46,3 +46,29 @@ fn load_project_indexes_sources_and_skips_noise() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn load_project_applies_tsconfig_path_aliases() {
+    let root = temp_root("tsconfig");
+    write(
+        &root,
+        "tsconfig.json",
+        r#"{ "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } } }"#,
+    );
+    let button = "export function Button() { return 1; }\n";
+    write(&root, "decoy/button.ts", button);
+    write(&root, "src/ui/button.ts", button);
+    write(
+        &root,
+        "src/app.ts",
+        "import { Button } from '@/ui/button';\nexport const x = Button();\n",
+    );
+    let mut agent = Agent::new();
+    agent.load_project(root.to_str().unwrap());
+    let real = agent.id_of(root.join("src/ui/button.ts").to_str().unwrap()).unwrap();
+    let decoy = agent.id_of(root.join("decoy/button.ts").to_str().unwrap()).unwrap();
+    let uses = |f| agent.find_usages(f, agent.locate(f, "Button").unwrap()).len();
+    assert!(uses(real) > 0, "alias should reach src/ui/button.ts");
+    assert_eq!(uses(decoy), 0, "decoy must not be matched");
+    let _ = fs::remove_dir_all(&root);
+}
