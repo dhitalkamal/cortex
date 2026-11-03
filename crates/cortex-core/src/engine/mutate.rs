@@ -314,6 +314,8 @@ impl Engine {
         self.graph.set_file(file, next);
 
         f.tree = new_tree;
+        self.graph
+            .set_file_ifaces(file, super::go_iface_methods(f.lang, &f.tree, &f.rope));
         IntentResult {
             files_touched: 1,
             occurrences: 1,
@@ -347,6 +349,7 @@ impl Engine {
         let syms = symbols::extract(&self.langs[&f.lang].query, &f.tree, &f.rope, file, f.lang);
         let extract = t1.elapsed();
         self.graph.set_file(file, syms);
+        self.graph.set_file_ifaces(file, super::go_iface_methods(f.lang, &f.tree, &f.rope));
 
         IntentResult {
             files_touched: 1,

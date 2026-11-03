@@ -16,6 +16,8 @@ pub struct Graph {
     modules: HashMap<FileId, Vec<String>>,
     dirs: HashMap<FileId, Vec<String>>,
     raw_dirs: HashMap<FileId, String>,
+    /// go: method names declared by each file's interface types
+    go_ifaces: HashMap<FileId, Vec<String>>,
     /// normalized file paths, for resolving rust `#[path = ".."]` targets
     raw_paths: HashMap<FileId, String>,
     /// True once a whole project has been loaded (not just hand-opened files).
@@ -40,6 +42,20 @@ impl Graph {
     /// Remove and return one file's symbols, for in-place incremental rebuild.
     pub fn take_file(&mut self, file: FileId) -> Vec<Symbol> {
         self.files.remove(&file).unwrap_or_default()
+    }
+
+    /// Record the method names a go file's interface types declare.
+    pub fn set_file_ifaces(&mut self, file: FileId, names: Vec<String>) {
+        if names.is_empty() {
+            self.go_ifaces.remove(&file);
+        } else {
+            self.go_ifaces.insert(file, names);
+        }
+    }
+
+    /// Whether any loaded go interface declares a method of this name.
+    pub(crate) fn declares_iface_method(&self, name: &str) -> bool {
+        self.go_ifaces.values().any(|v| v.iter().any(|n| n == name))
     }
 
     /// Record a file's language, so resolution never crosses language

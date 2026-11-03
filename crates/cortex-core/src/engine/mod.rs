@@ -182,6 +182,7 @@ impl Engine {
         let syms = symbols::extract(&self.langs[&lang].query, &tree, &rope, id, lang);
         self.graph.set_file(id, syms);
         self.graph.set_file_lang(id, lang);
+        self.graph.set_file_ifaces(id, go_iface_methods(lang, &tree, &rope));
         self.graph
             .set_file_module(id, crate::module::module_path(path));
         self.graph.set_file_dir(id, crate::module::dir_path(path));
@@ -312,4 +313,32 @@ impl Default for Engine {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// go: the method names declared by a file's top-level interface types.
+/// Walks only `type` declarations, not whole function bodies.
+pub(crate) fn go_iface_methods(lang: Lang, tree: &tree_sitter::Tree, rope: &Rope) -> Vec<String> {
+    let mut out = Vec::new();
+    if lang != Lang::Go {
+        return out;
+    }
+    let root = tree.root_node();
+    let mut c = root.walk();
+    for decl in root.named_children(&mut c) {
+        if decl.kind() != "type_declaration" {
+            continue;
+        }
+        let mut stack = vec![decl];
+        while let Some(n) = stack.pop() {
+            if n.kind() == "method_elem" {
+                if let Some(name) = n.child_by_field_name("name") {
+                    out.push(rope.byte_slice(name.byte_range()).to_string());
+                }
+                continue;
+            }
+            let mut k = n.walk();
+            stack.extend(n.named_children(&mut k));
+        }
+    }
+    out
 }

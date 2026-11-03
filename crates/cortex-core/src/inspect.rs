@@ -292,6 +292,19 @@ pub(crate) fn reach_note(g: &Graph, s: &Symbol) -> Option<&'static str> {
     if lang == Lang::Python && top && s.name.starts_with("test_") {
         return Some("test");
     }
+    // go: only an exported method name can satisfy an interface declared in
+    // another package, whatever the receiver type's visibility
+    if lang == Lang::Go
+        && g.is_whole_program()
+        && s.kind == SymbolKind::Method
+        && s.name.starts_with(char::is_uppercase)
+    {
+        return Some(if g.declares_iface_method(&s.name) {
+            "interface"
+        } else {
+            "exported"
+        });
+    }
     if !s.attributed {
         // public API of a whole program: callers may live outside the project
         let api = g.is_whole_program()
