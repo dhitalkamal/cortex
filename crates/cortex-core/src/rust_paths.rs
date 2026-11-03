@@ -13,7 +13,14 @@ pub(crate) fn qualifier(node: Node, rope: &Rope) -> Option<String> {
         return None;
     }
     let path = parent.child_by_field_name("path")?;
-    Some(rope.byte_slice(path.byte_range()).to_string())
+    let text = rope.byte_slice(path.byte_range()).to_string();
+    // `Self::f` in an impl (or a trait) is the type's own `f`
+    if text == "Self" {
+        if let Some(ty) = crate::symbol_meta::container_of(node, rope) {
+            return Some(ty);
+        }
+    }
+    Some(text)
 }
 
 /// Whether a captured rust ref should be dropped: a name inside a `use` item
@@ -104,7 +111,11 @@ pub(crate) fn skip_use(node: Node) -> bool {
         parent.kind(),
         "enum_variant" | "mod_item" | "const_item" | "static_item" | "macro_definition"
     ) && parent.child_by_field_name("name") == Some(node);
+    // a macro's name is captured by its own pattern (`ref.mname`)
+    let macro_name = parent.kind() == "macro_invocation"
+        && parent.child_by_field_name("macro") == Some(node);
     declares
+        || macro_name
         || is_path(parent)
         || matches!(parent.kind(), "label" | "extern_crate_declaration")
         || in_use_item(node)
