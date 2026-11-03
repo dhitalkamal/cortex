@@ -57,7 +57,9 @@ pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
             "impl_item" => {
                 let ty = parent.child_by_field_name("type")?;
                 let text = rope.byte_slice(ty.byte_range()).to_string();
-                return Some(text.rsplit("::").next().unwrap_or(&text).to_string());
+                // `W<T>` is the type `W`: drop generic arguments before the path
+                let bare = text.split('<').next().unwrap_or(&text);
+                return Some(bare.rsplit("::").next().unwrap_or(bare).to_string());
             }
             // rust trait default methods and associated items belong to the trait
             "trait_item" | "class_definition" | "class_declaration" | "abstract_class_declaration" => {
@@ -187,9 +189,20 @@ fn java_is_private(node: Node) -> bool {
 pub(crate) fn is_attributed(node: Node, lang: Lang, rope: &Rope) -> bool {
     let item = node.parent();
     match lang {
-        Lang::Rust => item
-            .and_then(|item| item.prev_sibling())
-            .is_some_and(|s| s.kind() == "attribute_item"),
+        // a rust member of `impl Trait for X` is reached through its trait
+        Lang::Rust => {
+            in_trait_impl(node)
+                || item
+                    .and_then(|item| item.prev_sibling())
+                    .is_some_and(|s| s.kind() == "attribute_item")
+        }
+        // a method of an object literal is a property any consumer reads
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
+            item.is_some_and(|i| i.kind() == "method_definition")
+                && item
+                    .and_then(|i| i.parent())
+                    .is_some_and(|p| p.kind() == "object")
+        }
         Lang::Python => {
             item.and_then(|item| item.parent())
                 .is_some_and(|p| p.kind() == "decorated_definition")
@@ -197,6 +210,21 @@ pub(crate) fn is_attributed(node: Node, lang: Lang, rope: &Rope) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether the item is a member of `impl Trait for Type`: the trait, not a
+/// call site in the program, is what reaches it.
+fn in_trait_impl(node: Node) -> bool {
+    let mut cur = node.parent();
+    while let Some(p) = cur {
+        match p.kind() {
+            "impl_item" => return p.child_by_field_name("trait").is_some(),
+            // a nested fn body is a different item
+            "function_item" if p.child_by_field_name("name") != Some(node) => return false,
+            _ => cur = p.parent(),
+        }
+    }
+    false
 }
 
 /// The first child of `node` (named or anonymous) with the given kind.

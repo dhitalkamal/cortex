@@ -153,14 +153,12 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 ));
             }
             // A scoped (nested/local) definition nobody uses.
-            // (impl members inside a fn body may satisfy a trait)
             SymbolRole::Def
                 if s.scope.is_some()
-                    && !(s.container.is_some() && g.lang_of(s.file) == Some(Lang::Rust))
                     && !is_underscore_item(g, s)
                     && s.kind != SymbolKind::Binding
                     && !s.attributed
-                    && res.usage_count(s) == 0 =>
+                    && res.use_count(s) == 0 =>
             {
                 out.push(diag(
                     s,
@@ -260,16 +258,23 @@ fn flaggable_toplevel(kind: SymbolKind) -> bool {
 /// redefinition. Rust-only for now: it is an unambiguous compile error there,
 /// whereas Python/JS permit redefinition (later wins).
 fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
-    let mut groups: HashMap<(FileId, Option<usize>, bool, &str), Vec<&Symbol>> = HashMap::new();
+    let mut groups: HashMap<(FileId, Option<usize>, bool, Option<&str>, &str), Vec<&Symbol>> = HashMap::new();
     for s in g
         .symbols()
         .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
         .filter(|s| g.lang_of(s.file) == Some(Lang::Rust))
-        // members of separate impl blocks repeat names (`fn from`, `type Output`)
-        .filter(|s| s.container.is_none())
+        // members of `impl Trait for X` repeat names across traits and
+        // generic arguments (`impl From<A> for X`, `impl From<B> for X`)
+        .filter(|s| !(s.attributed && s.container.is_some()))
     {
         groups
-            .entry((s.file, s.inline_mod, s.kind == SymbolKind::Module, s.name.as_str()))
+            .entry((
+                s.file,
+                s.inline_mod,
+                s.kind == SymbolKind::Module,
+                s.container.as_deref(),
+                s.name.as_str(),
+            ))
             .or_default()
             .push(s);
     }

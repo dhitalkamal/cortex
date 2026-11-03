@@ -101,7 +101,13 @@ impl Engine {
             return;
         }
         let language = lang.ts_language();
-        let query = Query::new(&language, lang.tags_query()).expect("valid tags query");
+        // member uses ride along in the same pass as the tags
+        let tags = format!(
+            "{}{}",
+            lang.tags_query(),
+            crate::member_refs::extra_patterns(lang)
+        );
+        let query = Query::new(&language, &tags).expect("valid tags query");
         let bindings = Query::new(&language, lang.bindings_query()).expect("valid bindings query");
         let returns = Query::new(&language, lang.returns_query()).expect("valid returns query");
         let value_bindings =

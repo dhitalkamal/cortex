@@ -9,7 +9,9 @@ use crate::graph::Graph;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
+mod rust_local;
 mod rust_module_uses;
+mod members;
 mod rust_mods;
 mod rust_qualified;
 
@@ -35,6 +37,9 @@ pub struct Resolution<'g> {
     /// definition key (file, start byte) -> references resolving to it, in
     /// graph symbol order
     usages: HashMap<(FileId, usize), Vec<&'g Symbol>>,
+    /// method definition key -> member uses (`x.name`) that may reach it
+    /// because the receiver's type is unknown
+    possible: HashMap<(FileId, usize), Vec<&'g Symbol>>,
     /// references that resolved to nothing, by address in the graph
     unresolved: HashSet<*const Symbol>,
     /// imports (file, start byte) that some reference in their file uses
@@ -74,7 +79,7 @@ impl<'g> Index<'g> {
                     .entry((s.file, s.name.as_str()))
                     .or_default()
                     .push(s),
-                SymbolRole::Ref => {}
+                SymbolRole::Ref | SymbolRole::MemberRef => {}
             }
         }
         // the graph iterates in hash order, so fix the candidate order here
@@ -105,6 +110,10 @@ impl<'g> Index<'g> {
     /// rules: innermost covering scoped def, then same-file module-level defs,
     /// then imported cross-file defs.
     pub fn resolve(&self, reference: &Symbol) -> Vec<&'g Symbol> {
+        // member uses resolve through `member_targets`, never by bare name
+        if reference.role == SymbolRole::MemberRef {
+            return vec![];
+        }
         let found = self.resolve_names(reference);
         if !found.is_empty() || self.graph.lang_of(reference.file) != Some(Lang::Python) {
             return found;
@@ -167,50 +176,24 @@ impl<'g> Index<'g> {
                 (hi - lo, rebind)
             });
         if let Some((def, lo, hi)) = innermost {
-            // `#[cfg]` twins declared in one block are alternatives: all of
-            // them are what the reference means
             if def.attributed {
-                return same_file
-                    .iter()
-                    .copied()
-                    .filter(|d| d.attributed && d.scope == Some((lo, hi)))
-                    .collect();
+                return self.cfg_twins(same_file, lo, hi);
             }
             return vec![def];
         }
 
-        // a rust `use` inside a block wins over module-level items there
         if lang == Some(Lang::Rust) {
-            let block_import = self
-                .imports
-                .get(&(reference.file, reference.name.as_str()))
-                .into_iter()
-                .flatten()
-                .copied()
-                .filter_map(|i| i.scope.map(|(lo, hi)| (i, lo, hi)))
-                .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
-                .min_by_key(|(_, lo, hi)| hi - lo);
-            if let Some((imp, _, _)) = block_import {
+            if let Some(imp) = self.block_import(reference) {
                 return vec![imp];
             }
         }
 
-        // a module-level def in the reference's own file wins next.
-        // (a rust impl member is not a module-level name, so it never hides an
-        // import of the same name: `use std::fmt;` next to `fn fmt`; a `mod x;`
-        // is in the module namespace, so a value use of `x` means the import)
-        let imported_here = self.imports.contains_key(&(reference.file, reference.name.as_str()));
-        let skip_members = lang == Some(Lang::Rust) && imported_here;
-        let local: Vec<&Symbol> = same_file
-            .iter()
-            .copied()
-            .filter(|d| {
-                d.scope.is_none()
-                    && !(skip_members
-                        && (d.container.is_some()
-                            || (d.kind == crate::types::SymbolKind::Module && !reference.quiet)))
-            })
-            .collect();
+        // a module-level def in the reference's own file wins next
+        let local: Vec<&Symbol> = if lang == Some(Lang::Rust) {
+            self.rust_local_defs(reference, same_file)
+        } else {
+            same_file.iter().copied().filter(|d| d.scope.is_none()).collect()
+        };
         if !local.is_empty() {
             return local;
         }
@@ -283,31 +266,7 @@ impl<'g> Index<'g> {
         if found.is_empty() && precise && lang == Some(Lang::Rust) {
             let mut files: Vec<FileId> = target_files.into_iter().collect();
             files.sort();
-            let name = reference.name.as_str();
-            let found = self.defs_through_reexports(&files, name, candidates, &mut HashSet::new());
-            if found.is_empty() {
-                // `use super::swap;` names an outside import of the parent module
-                let theirs: Vec<&Symbol> = files
-                    .iter()
-                    .flat_map(|f| self.imports.get(&(*f, name)).into_iter().flatten())
-                    .copied()
-                    .filter(|imp| !self.import_targets_project(imp))
-                    .collect();
-                if !theirs.is_empty() {
-                    return theirs;
-                }
-                // `use crate::symbols;` names a module, not a definition
-                let modules = self.imports_of_modules(reference.file, imports);
-                if !modules.is_empty() {
-                    return modules;
-                }
-                // an item-level macro or glob in the chain may define the name
-                if self.chain_is_opaque(&files, name, &mut HashSet::new()) {
-                    return imports.to_vec();
-                }
-                return vec![];
-            }
-            return found;
+            return self.rust_reexported(reference, &files, imports, candidates);
         }
         // an import of an external module still binds its name: with no
         // project definition behind it, the reference resolves to the import.
@@ -352,6 +311,7 @@ impl<'g> Index<'g> {
     pub fn resolve_all(&self) -> Resolution<'g> {
         let mut res = Resolution {
             usages: HashMap::new(),
+            possible: HashMap::new(),
             unresolved: HashSet::new(),
             used_imports: HashSet::new(),
             depends_on: HashMap::new(),
@@ -433,6 +393,25 @@ impl<'g> Index<'g> {
         }
         self.add_module_uses(&mut res.usages);
         self.mark_path_head_imports(&mut res.used_imports);
+        for m in self
+            .graph
+            .symbols()
+            .filter(|s| s.role == SymbolRole::MemberRef)
+        {
+            let t = self.member_targets(m);
+            for d in t.precise {
+                res.usages
+                    .entry((d.file, d.start_byte))
+                    .or_default()
+                    .push(m);
+            }
+            for d in t.possible {
+                res.possible
+                    .entry((d.file, d.start_byte))
+                    .or_default()
+                    .push(m);
+            }
+        }
         res
     }
 }
@@ -449,6 +428,21 @@ impl Resolution<'_> {
     /// Number of references resolving to a definition.
     pub fn usage_count(&self, def: &Symbol) -> usize {
         self.usages_of(def).len()
+    }
+
+    /// Member uses (`x.name`) that may reach a method because the receiver's
+    /// type is unknown. Not part of `usages_of`, which stays exact.
+    pub fn possible_usages_of(&self, def: &Symbol) -> &[&Symbol] {
+        self.possible
+            .get(&(def.file, def.start_byte))
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Exact plus possible uses: what an outline count and unused-method
+    /// detection should look at.
+    pub fn use_count(&self, def: &Symbol) -> usize {
+        self.usage_count(def) + self.possible_usages_of(def).len()
     }
 
     /// Whether a reference resolved to nothing.

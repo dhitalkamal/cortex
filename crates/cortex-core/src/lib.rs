@@ -17,6 +17,7 @@ mod ts_builtins;
 mod ts_queries;
 pub mod lang;
 pub mod louvain;
+mod member_refs;
 pub mod module;
 pub mod parse;
 pub mod quickfix;
