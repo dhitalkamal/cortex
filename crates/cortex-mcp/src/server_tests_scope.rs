@@ -351,3 +351,94 @@ fn schemas_document_path_and_limit_as_optional() {
         );
     }
 }
+
+// small project plus a sibling src/apple so "src/app" and "src/app/" differ
+fn with_sibling(tag: &str) -> (Server, String) {
+    let files: Vec<(String, String)> = [
+        ("src/app/x.rs", "x"),
+        ("src/apple/y.rs", "y"),
+        ("lib/l.rs", "l"),
+    ]
+    .iter()
+    .map(|(p, n)| (p.to_string(), body(n)))
+    .collect();
+    load(tag, &files)
+}
+
+#[test]
+fn dot_and_dotdot_segments_in_path_are_folded() {
+    let (mut server, _) = small("fold");
+    for tool in TOOLS {
+        let plain = run(&mut server, tool, json!({ "path": "src/app" })).unwrap();
+        assert!(!plain.is_empty(), "{tool}: plain filter must match");
+        for p in ["./src/app", "src/./app", "src/../src/app", "./src/./app"] {
+            let got = run(&mut server, tool, json!({ "path": p })).unwrap();
+            assert_eq!(got, plain, "{tool} {p}");
+        }
+        let slash = run(&mut server, tool, json!({ "path": "src/app/" })).unwrap();
+        assert!(!slash.is_empty(), "{tool}: slash filter must match");
+        for p in ["./src/app/", "src/./app/", "src/../src/app/"] {
+            let got = run(&mut server, tool, json!({ "path": p })).unwrap();
+            assert_eq!(got, slash, "{tool} {p}");
+        }
+    }
+}
+
+#[test]
+fn trailing_slash_stays_a_prefix_distinction_after_folding() {
+    let (mut server, _) = with_sibling("slash");
+    for tool in TOOLS {
+        let bare = run(&mut server, tool, json!({ "path": "src/app" })).unwrap();
+        let slash = run(&mut server, tool, json!({ "path": "src/app/" })).unwrap();
+        assert!(bare.contains("src/apple/y.rs"), "{tool}: {bare}");
+        assert!(bare.contains("src/app/x.rs"), "{tool}: {bare}");
+        assert!(slash.contains("src/app/x.rs"), "{tool}: {slash}");
+        assert!(!slash.contains("src/apple"), "{tool}: {slash}");
+        let dotted = run(&mut server, tool, json!({ "path": "./src/app/" })).unwrap();
+        assert_eq!(dotted, slash, "{tool}");
+        let dotted = run(&mut server, tool, json!({ "path": "./src/app" })).unwrap();
+        assert_eq!(dotted, bare, "{tool}");
+    }
+}
+
+#[test]
+fn dot_means_the_whole_project() {
+    let (mut server, _) = small("dot");
+    for tool in TOOLS {
+        let all = run(&mut server, tool, json!({})).unwrap();
+        assert!(!all.is_empty(), "{tool}");
+        for p in [".", "./", "././", "src/.."] {
+            let got = run(&mut server, tool, json!({ "path": p })).unwrap();
+            assert_eq!(got, all, "{tool} {p}");
+        }
+        let empty = run(&mut server, tool, json!({ "path": "" })).unwrap();
+        assert_eq!(empty, all, "{tool}");
+    }
+}
+
+#[test]
+fn path_escaping_the_root_is_an_empty_scope() {
+    let (mut server, _) = small("escape");
+    for tool in TOOLS {
+        let all = run(&mut server, tool, json!({})).unwrap();
+        assert!(!all.is_empty(), "{tool}");
+        for p in ["../x", "src/../../x", "../src/app", ".."] {
+            let out = run(&mut server, tool, json!({ "path": p })).unwrap();
+            assert_eq!(out, "", "{tool} {p}");
+        }
+    }
+}
+
+#[test]
+fn path_escaping_the_root_is_empty_in_json_like_a_miss() {
+    let (mut server, _) = small("escjson");
+    for tool in TOOLS {
+        let args = json!({ "format": "json", "path": "nope/" });
+        let miss = run(&mut server, tool, args).unwrap();
+        for p in ["../x", "src/../../x", "../src/app"] {
+            let args = json!({ "format": "json", "path": p });
+            let out = run(&mut server, tool, args).unwrap();
+            assert_eq!(out, miss, "{tool} {p}");
+        }
+    }
+}
