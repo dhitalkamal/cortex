@@ -34,6 +34,17 @@ fn is_rust_reexport(g: &Graph, s: &Symbol) -> bool {
     s.exported && g.lang_of(s.file) == Some(crate::lang::Lang::Rust)
 }
 
+/// A rust trait import that only brings methods into scope (`use
+/// std::io::Write;` for `out.write_all(..)`). Telling those uses apart needs
+/// types, so the common method traits are never reported unused.
+fn is_rust_method_trait(g: &Graph, s: &Symbol) -> bool {
+    g.lang_of(s.file) == Some(Lang::Rust)
+        && matches!(
+            s.name.as_str(),
+            "Read" | "Write" | "BufRead" | "Seek" | "FromStr" | "StreamingIterator" | "Itertools"
+        )
+}
+
 /// Per-symbol checks: unresolved references, unused definitions, and imports
 /// that are either shadowed by a local definition or unused.
 fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
@@ -112,6 +123,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !is_builtin(g, s)
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)
+                    && !is_rust_method_trait(g, s)
                     && s.name != "*" =>
             {
                 out.push(diag(

@@ -105,3 +105,25 @@ fn associated_type_in_a_trait_impl_is_not_unused() {
     )]);
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn derives_macros_modules_and_method_traits_count_as_used() {
+    let msgs = messages(&[
+        ("src/symbols.rs", "pub fn extract() -> u8 { 1 }\n"),
+        (
+            "src/lib.rs",
+            "use crate::symbols;\n\
+             use serde::Serialize;\n\
+             use serde_json::json;\n\
+             use std::io::Write;\n\
+             #[derive(Serialize)]\n\
+             pub struct Report { n: u8 }\n\
+             pub fn run(out: &mut Vec<u8>) -> u8 {\n\
+             \x20   let _ = json!({ \"n\": 1 });\n\
+             \x20   out.write_all(b\"x\").unwrap();\n\
+             \x20   symbols::extract()\n\
+             }\n",
+        ),
+    ]);
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}

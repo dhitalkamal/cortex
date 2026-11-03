@@ -17,6 +17,9 @@ pub struct Index<'g> {
     graph: &'g Graph,
     /// definitions by (language of their file, name)
     defs: HashMap<(Option<Lang>, &'g str), Vec<&'g Symbol>>,
+    /// definitions by (file, name): the same-file shadowing checks look here,
+    /// so a common local name does not scan every file's bindings
+    file_defs: HashMap<(FileId, &'g str), Vec<&'g Symbol>>,
     /// imports by (file, bound name)
     imports: HashMap<(FileId, &'g str), Vec<&'g Symbol>>,
     /// files by module path
@@ -50,13 +53,19 @@ fn family(lang: Option<Lang>) -> Option<Lang> {
 impl<'g> Index<'g> {
     pub fn new(graph: &'g Graph) -> Self {
         let mut defs: HashMap<(Option<Lang>, &str), Vec<&Symbol>> = HashMap::new();
+        let mut file_defs: HashMap<(FileId, &str), Vec<&Symbol>> = HashMap::new();
         let mut imports: HashMap<(FileId, &str), Vec<&Symbol>> = HashMap::new();
         for s in graph.symbols() {
             match s.role {
-                SymbolRole::Def => defs
-                    .entry((family(graph.lang_of(s.file)), s.name.as_str()))
-                    .or_default()
-                    .push(s),
+                SymbolRole::Def => {
+                    defs.entry((family(graph.lang_of(s.file)), s.name.as_str()))
+                        .or_default()
+                        .push(s);
+                    file_defs
+                        .entry((s.file, s.name.as_str()))
+                        .or_default()
+                        .push(s);
+                }
                 SymbolRole::Import => imports
                     .entry((s.file, s.name.as_str()))
                     .or_default()
@@ -65,7 +74,11 @@ impl<'g> Index<'g> {
             }
         }
         // the graph iterates in hash order, so fix the candidate order here
-        for list in defs.values_mut().chain(imports.values_mut()) {
+        for list in defs
+            .values_mut()
+            .chain(file_defs.values_mut())
+            .chain(imports.values_mut())
+        {
             list.sort_by_key(|s| (s.file, s.start_byte));
         }
         let mut modules: HashMap<&[String], Vec<FileId>> = HashMap::new();
@@ -75,6 +88,7 @@ impl<'g> Index<'g> {
         Self {
             graph,
             defs,
+            file_defs,
             imports,
             modules,
         }
@@ -101,10 +115,14 @@ impl<'g> Index<'g> {
 
         // a scoped def in the same file whose range covers the reference
         // shadows everything outer; the innermost (smallest) one wins.
-        let innermost = candidates
+        let same_file: &[&Symbol] = self
+            .file_defs
+            .get(&(reference.file, reference.name.as_str()))
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let innermost = same_file
             .iter()
             .copied()
-            .filter(|d| d.file == reference.file)
             .filter_map(|d| d.scope.map(|(lo, hi)| (d, lo, hi)))
             .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
             .min_by_key(|(_, lo, hi)| hi - lo);
@@ -113,10 +131,10 @@ impl<'g> Index<'g> {
         }
 
         // a module-level def in the reference's own file wins next.
-        let local: Vec<&Symbol> = candidates
+        let local: Vec<&Symbol> = same_file
             .iter()
             .copied()
-            .filter(|d| d.scope.is_none() && d.file == reference.file)
+            .filter(|d| d.scope.is_none())
             .collect();
         if !local.is_empty() {
             return local;
@@ -191,7 +209,12 @@ impl<'g> Index<'g> {
             let mut files: Vec<FileId> = target_files.into_iter().collect();
             files.sort();
             let name = reference.name.as_str();
-            return self.defs_through_reexports(&files, name, candidates, &mut HashSet::new());
+            let found = self.defs_through_reexports(&files, name, candidates, &mut HashSet::new());
+            if found.is_empty() {
+                // `use crate::symbols;` names a module, not a definition
+                return self.imports_of_modules(reference.file, imports);
+            }
+            return found;
         }
         // an import of an external module still binds its name: with no
         // project definition behind it, the reference resolves to the import.
