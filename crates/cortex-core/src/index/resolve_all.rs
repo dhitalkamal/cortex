@@ -3,6 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::fxmap::{FastMap, FastSet};
+use super::members::Possible;
 use super::{Index, Resolution};
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
@@ -11,9 +13,9 @@ impl<'g> Index<'g> {
     /// Resolve every reference once and fold the results into reverse maps.
     pub fn resolve_all(&self) -> Resolution<'g> {
         let mut res = Resolution {
-            usages: HashMap::new(),
-            possible: HashMap::new(),
-            unresolved: HashSet::new(),
+            usages: FastMap::default(),
+            possible: FastMap::default(),
+            unresolved: FastSet::default(),
             used_imports: HashSet::new(),
             depends_on: HashMap::new(),
             depended_by: HashMap::new(),
@@ -30,9 +32,12 @@ impl<'g> Index<'g> {
                 .imports
                 .get(&(r.file, r.name.as_str()))
                 .is_some_and(|v| v.iter().any(|i| i.start_byte == r.start_byte));
-            let mut seen: HashSet<(FileId, usize)> = HashSet::new();
+            // a reference resolves to a handful of defs: a list beats a set
+            let mut seen: Vec<(FileId, usize)> = Vec::new();
             for d in resolved {
-                if seen.insert((d.file, d.start_byte)) {
+                let key = (d.file, d.start_byte);
+                if !seen.contains(&key) {
+                    seen.push(key);
                     res.usages
                         .entry((d.file, d.start_byte))
                         .or_default()
@@ -111,23 +116,38 @@ impl<'g> Index<'g> {
         }
         self.add_module_uses(&mut res.usages);
         self.mark_path_head_imports(&mut res.used_imports);
+        // a use whose receiver says nothing may reach every same-named
+        // member: count those per name and spread the count over the members
+        // once, instead of listing each use under each member
+        let mut by_name: HashMap<(Option<Lang>, &str), usize> = HashMap::new();
         for m in self
             .graph
             .symbols()
             .filter(|s| s.role == SymbolRole::MemberRef)
         {
-            let t = self.member_targets(m);
-            for d in t.precise {
+            let (precise, possible) = self.member_fanout(m);
+            for d in precise {
                 res.usages
                     .entry((d.file, d.start_byte))
                     .or_default()
                     .push(m);
             }
-            for d in t.possible {
-                res.possible
-                    .entry((d.file, d.start_byte))
-                    .or_default()
-                    .push(m);
+            match possible {
+                Possible::None => {}
+                Possible::All => {
+                    let lang = super::family(self.graph.lang_of(m.file));
+                    *by_name.entry((lang, m.name.as_str())).or_default() += 1;
+                }
+                Possible::These(list) => {
+                    for d in list {
+                        *res.possible.entry((d.file, d.start_byte)).or_default() += 1;
+                    }
+                }
+            }
+        }
+        for ((lang, name), n) in by_name {
+            for d in self.members_named(lang, name) {
+                *res.possible.entry((d.file, d.start_byte)).or_default() += n;
             }
         }
         res
@@ -148,19 +168,19 @@ impl Resolution<'_> {
         self.usages_of(def).len()
     }
 
-    /// Member uses (`x.name`) that may reach a method because the receiver's
-    /// type is unknown. Not part of `usages_of`, which stays exact.
-    pub fn possible_usages_of(&self, def: &Symbol) -> &[&Symbol] {
+    /// How many member uses (`x.name`) may reach a method because the
+    /// receiver's type is unknown. Not part of `usages_of`, which stays exact.
+    pub fn possible_count(&self, def: &Symbol) -> usize {
         self.possible
             .get(&(def.file, def.start_byte))
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+            .copied()
+            .unwrap_or(0)
     }
 
     /// Exact plus possible uses: what an outline count and unused-method
     /// detection should look at.
     pub fn use_count(&self, def: &Symbol) -> usize {
-        self.usage_count(def) + self.possible_usages_of(def).len()
+        self.usage_count(def) + self.possible_count(def)
     }
 
     /// Whether a reference resolved to nothing.

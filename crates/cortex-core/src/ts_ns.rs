@@ -10,6 +10,7 @@ use tree_sitter::Node;
 
 use crate::lang::Lang;
 use crate::ts_refs::is_declaration_name;
+use crate::walk::Up;
 
 /// name -> import specifier for every `import * as name from "spec"` of a
 /// file, read from the top-level import statements. Empty for other languages.
@@ -50,11 +51,11 @@ pub(crate) fn namespace_imports(lang: Lang, root: Node, rope: &Rope) -> HashMap<
 /// `ns.helper`, `T` in the type `ns.T`), when the qualifier is a namespace
 /// import of this file.
 pub(crate) fn member_module(
-    node: Node,
+    parent: Option<Node>,
     rope: &Rope,
     namespaces: &HashMap<String, String>,
 ) -> Option<String> {
-    let parent = node.parent()?;
+    let parent = parent?;
     let qualifier = match parent.kind() {
         "member_expression" => parent.child_by_field_name("object")?,
         "nested_type_identifier" => parent.child_by_field_name("module")?,
@@ -71,8 +72,8 @@ pub(crate) fn member_module(
 /// the source module of `export { name } from "spec"` when `node` is the
 /// exported name: unlike a local export list it names a definition elsewhere,
 /// so it is a use of that definition.
-pub(crate) fn reexport_source(node: Node, rope: &Rope) -> Option<String> {
-    let spec = node.parent().filter(|p| p.kind() == "export_specifier")?;
+pub(crate) fn reexport_source(node: Node, parent: Option<Node>, rope: &Rope) -> Option<String> {
+    let spec = parent.filter(|p| p.kind() == "export_specifier")?;
     if spec.child_by_field_name("name")?.id() != node.id() {
         return None;
     }
@@ -95,46 +96,49 @@ pub(crate) enum Capture {
 /// The js/ts-only filters of symbol extraction: declaration names are not
 /// uses, variance words and stray error-node identifiers are not names, and
 /// `ns.member` captures survive only when the qualifier is a namespace import.
-pub(crate) fn filter_capture(
+pub(crate) fn filter_capture<'t>(
     lang: Lang,
     capture: &str,
-    node: Node,
+    node: Node<'t>,
     rope: &Rope,
     namespaces: &HashMap<String, String>,
+    up: &impl Up<'t>,
 ) -> Capture {
     let js_like = matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript);
     if !js_like {
         return Capture::Keep(None);
     }
     let ns_capture = matches!(capture, "ref.nsmember" | "ref.nstype");
+    // every check below reads the parent: look it up once
+    let parent = up.up(node);
     // `export { a } from "m"` uses `a` of module m
     let mut module = if capture == "ref" {
-        reexport_source(node, rope)
+        reexport_source(node, parent, rope)
     } else {
         None
     };
     if capture.starts_with("ref")
         && !ns_capture
         && module.is_none()
-        && is_declaration_name(node, rope)
+        && is_declaration_name(node, parent, rope)
     {
         return Capture::Skip;
     }
     // `ns.member` of a namespace import: kept only when the qualifier really
     // is one, and tagged with its module
     if ns_capture {
-        module = member_module(node, rope, namespaces);
+        module = member_module(parent, rope, namespaces);
         if module.is_none() {
             return Capture::Skip;
         }
     }
     if lang != Lang::JavaScript {
-        let in_params_error = in_type_params_error(node);
+        let in_params_error = in_type_params_error(parent);
         if node.kind() == "identifier" && in_params_error && is_variance_word(node, rope) {
             return Capture::Skip;
         }
         if capture == "def.binding"
-            && node.parent().is_some_and(|p| p.is_error())
+            && parent.is_some_and(|p| p.is_error())
             && !in_params_error
         {
             return Capture::Skip;
@@ -144,8 +148,8 @@ pub(crate) fn filter_capture(
 }
 
 /// an identifier inside an error node that sits in a type parameter list
-fn in_type_params_error(node: Node) -> bool {
-    node.parent().is_some_and(|p| {
+fn in_type_params_error(parent: Option<Node>) -> bool {
+    parent.is_some_and(|p| {
         p.is_error()
             && p.parent()
                 .is_some_and(|g| matches!(g.kind(), "type_parameters" | "type_parameter"))

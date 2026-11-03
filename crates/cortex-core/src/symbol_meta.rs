@@ -6,6 +6,7 @@ use ropey::Rope;
 use tree_sitter::Node;
 
 use crate::lang::Lang;
+use crate::walk::Up;
 
 /// The byte ranges of the inline rust `mod x { .. }` bodies overlapping
 /// lo..hi. Inline mods only nest as items, so this walks items, jumping to
@@ -54,12 +55,12 @@ pub(crate) fn inline_mod_at(bodies: &[(usize, usize)], byte: usize) -> Option<us
 /// T = 1 }` gives `N`; the innermost one for nested namespaces, and the last
 /// segment of `namespace A.B`). `None` for anything in a function or class
 /// body, and for `module "x"` augmentations.
-pub(crate) fn namespace_container(node: Node, rope: &Rope) -> Option<String> {
-    let mut cur = node.parent();
+pub(crate) fn namespace_container<'t>(node: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> Option<String> {
+    let mut cur = up.up(node);
     while let Some(p) = cur {
         match p.kind() {
             "statement_block" => {
-                let owner = p.parent().filter(|o| o.kind() == "internal_module")?;
+                let owner = up.up(p).filter(|o| o.kind() == "internal_module")?;
                 let name = owner.child_by_field_name("name")?;
                 let last = if name.kind() == "nested_identifier" {
                     name.named_child(name.named_child_count().checked_sub(1)?)?
@@ -70,14 +71,14 @@ pub(crate) fn namespace_container(node: Node, rope: &Rope) -> Option<String> {
             }
             // a class or function body is its own container
             "class_body" | "program" => return None,
-            _ => cur = p.parent(),
+            _ => cur = up.up(p),
         }
     }
     None
 }
 
-pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
-    let mut current = node.parent();
+pub(crate) fn container_of<'t>(node: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> Option<String> {
+    let mut current = up.up(node);
     while let Some(parent) = current {
         match parent.kind() {
             "impl_item" => {
@@ -93,7 +94,7 @@ pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
                 // a class is not a member of itself: its container is the
                 // class around it, if any
                 if name.id() == node.id() {
-                    current = parent.parent();
+                    current = up.up(parent);
                     continue;
                 }
                 return Some(rope.byte_slice(name.byte_range()).to_string());
@@ -117,9 +118,9 @@ pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
                         return Some(ty);
                     }
                 }
-                current = parent.parent();
+                current = up.up(parent);
             }
-            _ => current = parent.parent(),
+            _ => current = up.up(parent),
         }
     }
     None
@@ -145,17 +146,23 @@ fn type_name(node: Node, rope: &Rope) -> Option<String> {
 /// Whether a definition (`node` is its name) is visible outside its module/file.
 /// Conservative: returns true whenever visibility can't be determined, so a
 /// public definition is never mistaken for private.
-pub(crate) fn is_exported(node: Node, lang: Lang, name: &str) -> bool {
+pub(crate) fn is_exported<'t>(
+    node: Node<'t>,
+    lang: Lang,
+    name: &str,
+    may_declare: bool,
+    up: &impl Up<'t>,
+) -> bool {
     match lang {
         // rust: a module-level item is public only with a `pub` visibility_modifier.
-        Lang::Rust => enclosing_has_child(node, "visibility_modifier"),
+        Lang::Rust => enclosing_has_child(node, "visibility_modifier", up),
         // go: exported iff the name begins with an uppercase letter.
         Lang::Go => name.chars().next().is_some_and(char::is_uppercase),
         // ts/js: exported iff the declaration sits under an `export_statement`.
-        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => ts_is_exported(node),
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => ts_is_exported(node, may_declare, up),
         // java: exported unless an explicit `private` modifier (package-private,
         // protected, and public are all reachable elsewhere, so not flagged).
-        Lang::Java => !java_is_private(node),
+        Lang::Java => !java_is_private(node, up),
         // python: private only by the single-underscore convention; dunders
         // (`__init__`) are implicitly-called, so treated as exported.
         Lang::Python => !(name.starts_with('_') && !name.starts_with("__")),
@@ -167,31 +174,33 @@ pub(crate) fn is_exported(node: Node, lang: Lang, name: &str) -> bool {
 /// ts/js: the declaration the name belongs to sits directly under an
 /// `export_statement`, or is a member of an exported class. A local inside an
 /// exported function is not exported.
-fn ts_is_exported(node: Node) -> bool {
+fn ts_is_exported<'t>(node: Node<'t>, may_declare: bool, up: &impl Up<'t>) -> bool {
     // anything under `declare` (including `declare module "x" { .. }`
     // augmentations) describes something outside this file's own scope
-    let mut anc = node.parent();
+    // (every ambient declaration starts with the `declare` keyword, so a file
+    // without that word needs no walk to the root)
+    let mut anc = if may_declare { up.up(node) } else { None };
     while let Some(a) = anc {
         if a.kind() == "ambient_declaration" {
             return true;
         }
-        anc = a.parent();
+        anc = up.up(a);
     }
     // `export declare namespace N {}` wraps the declaration in an ambient node
-    let under_export = |decl: Node| {
-        let mut p = decl.parent();
+    let under_export = |decl: Node<'t>| {
+        let mut p = up.up(decl);
         if p.is_some_and(|p| p.kind() == "ambient_declaration") {
-            p = p.and_then(|p| p.parent());
+            p = p.and_then(|p| up.up(p));
         }
         p.is_some_and(|p| p.kind() == "export_statement")
     };
-    let mut decl = node.parent();
+    let mut decl = up.up(node);
     while let Some(d) = decl {
         match d.kind() {
             "method_definition" => {
-                return d.parent().and_then(|body| body.parent()).is_some_and(under_export);
+                return up.up(d).and_then(|body| up.up(body)).is_some_and(under_export);
             }
-            "nested_identifier" | "variable_declarator" => decl = d.parent(),
+            "nested_identifier" | "variable_declarator" => decl = up.up(d),
             _ => return under_export(d),
         }
     }
@@ -200,21 +209,21 @@ fn ts_is_exported(node: Node) -> bool {
 
 /// Whether the def's item (its parent, or grandparent) has a direct child of
 /// the given kind - used for Rust's `visibility_modifier`.
-fn enclosing_has_child(node: Node, kind: &str) -> bool {
-    let mut cur = node.parent();
+fn enclosing_has_child<'t>(node: Node<'t>, kind: &str, up: &impl Up<'t>) -> bool {
+    let mut cur = up.up(node);
     for _ in 0..2 {
         let Some(p) = cur else { return false };
         if child_of_kind(p, kind).is_some() {
             return true;
         }
-        cur = p.parent();
+        cur = up.up(p);
     }
     false
 }
 
 /// Whether a Java member declaration carries a `private` modifier.
-fn java_is_private(node: Node) -> bool {
-    let mut cur = node.parent();
+fn java_is_private<'t>(node: Node<'t>, up: &impl Up<'t>) -> bool {
+    let mut cur = up.up(node);
     while let Some(p) = cur {
         if matches!(
             p.kind(),
@@ -227,7 +236,7 @@ fn java_is_private(node: Node) -> bool {
             return child_of_kind(p, "modifiers")
                 .is_some_and(|m| child_of_kind(m, "private").is_some());
         }
-        cur = p.parent();
+        cur = up.up(p);
     }
     false
 }
@@ -238,12 +247,12 @@ fn java_is_private(node: Node) -> bool {
 /// `decorated_definition`; it registers the def with something cortex cannot
 /// see (a router, a fixture registry), so the def counts the same way, and so
 /// does a python protocol or test hook (see `python_refs::is_hook`).
-pub(crate) fn is_attributed(node: Node, lang: Lang, rope: &Rope) -> bool {
-    let item = node.parent();
+pub(crate) fn is_attributed<'t>(node: Node<'t>, lang: Lang, rope: &Rope, up: &impl Up<'t>) -> bool {
+    let item = up.up(node);
     match lang {
         // a rust member of `impl Trait for X` is reached through its trait
         Lang::Rust => {
-            in_trait_impl(node)
+            in_trait_impl(node, up)
                 || item
                     .and_then(|item| item.prev_sibling())
                     .is_some_and(|s| s.kind() == "attribute_item")
@@ -252,13 +261,13 @@ pub(crate) fn is_attributed(node: Node, lang: Lang, rope: &Rope) -> bool {
         Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
             item.is_some_and(|i| i.kind() == "method_definition")
                 && item
-                    .and_then(|i| i.parent())
+                    .and_then(|i| up.up(i))
                     .is_some_and(|p| p.kind() == "object")
         }
         Lang::Python => {
-            item.and_then(|item| item.parent())
+            item.and_then(|item| up.up(item))
                 .is_some_and(|p| p.kind() == "decorated_definition")
-                || crate::python_refs::is_hook(node, rope)
+                || crate::python_refs::is_hook(node, rope, up)
         }
         _ => false,
     }
@@ -266,14 +275,14 @@ pub(crate) fn is_attributed(node: Node, lang: Lang, rope: &Rope) -> bool {
 
 /// Whether the item is a member of `impl Trait for Type`: the trait, not a
 /// call site in the program, is what reaches it.
-fn in_trait_impl(node: Node) -> bool {
-    let mut cur = node.parent();
+fn in_trait_impl<'t>(node: Node<'t>, up: &impl Up<'t>) -> bool {
+    let mut cur = up.up(node);
     while let Some(p) = cur {
         match p.kind() {
             "impl_item" => return p.child_by_field_name("trait").is_some(),
             // a nested fn body is a different item
             "function_item" if p.child_by_field_name("name") != Some(node) => return false,
-            _ => cur = p.parent(),
+            _ => cur = up.up(p),
         }
     }
     false

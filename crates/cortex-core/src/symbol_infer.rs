@@ -70,7 +70,7 @@ pub fn extract_typed_returns(query: &Query, tree: &Tree, rope: &Rope) -> Vec<Typ
         }
         if let (Some(fnn), Some(rn)) = (fname, ret) {
             out.push((
-                container_of(fnn, rope),
+                container_of(fnn, rope, &crate::walk::Plain),
                 rope.byte_slice(fnn.byte_range()).to_string(),
                 rope.byte_slice(rn.byte_range()).to_string(),
             ));

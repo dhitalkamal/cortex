@@ -5,14 +5,16 @@
 use ropey::Rope;
 use tree_sitter::Node;
 
+use crate::walk::Up;
+
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 /// Whether a bare `identifier` is a name being declared or selected rather
 /// than read, so the general `(identifier) @ref.use` capture must skip it.
 /// Declaration names the query already captures as defs or imports are
 /// dropped later by their byte range; this covers the rest.
-pub(crate) fn skip_use(node: Node) -> bool {
-    let Some(parent) = node.parent() else {
+pub(crate) fn skip_use<'t>(node: Node<'t>, up: &impl Up<'t>) -> bool {
+    let Some(parent) = up.up(node) else {
         return true;
     };
     let is_field = |field: &str| {
@@ -42,8 +44,8 @@ pub(crate) fn skip_use(node: Node) -> bool {
 /// a subscript (`Optional["Foo"]`) or a union (`"Foo" | None`). A subscript of
 /// a capitalized name (`Callable[["Foo"], Any]`) counts even outside an
 /// annotation: it is a type alias, while `config["key"]` is a lookup.
-pub(crate) fn in_annotation(node: Node, rope: &Rope) -> bool {
-    let mut cur = node.parent();
+pub(crate) fn in_annotation<'t>(node: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> bool {
+    let mut cur = up.up(node);
     while let Some(p) = cur {
         match p.kind() {
             "type" => return true,
@@ -56,10 +58,10 @@ pub(crate) fn in_annotation(node: Node, rope: &Rope) -> bool {
                 if generic {
                     return true;
                 }
-                cur = p.parent();
+                cur = up.up(p);
             }
             "generic_type" | "type_parameter" | "binary_operator" | "tuple" | "list"
-            | "attribute" => cur = p.parent(),
+            | "attribute" => cur = up.up(p),
             _ => return false,
         }
     }
@@ -137,8 +139,8 @@ pub(crate) fn is_redundant_alias(node: Node, rope: &Rope) -> bool {
 /// call: a dunder protocol hook, a method of a class with a base the graph may
 /// not see (an override, or a hook the base's callers reach), or a pytest /
 /// unittest hook in a `Test*` class.
-pub(crate) fn is_hook(node: Node, rope: &Rope) -> bool {
-    let Some(class) = enclosing_class(node) else {
+pub(crate) fn is_hook<'t>(node: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> bool {
+    let Some(class) = enclosing_class(node, up) else {
         return false;
     };
     let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
@@ -165,16 +167,16 @@ pub(crate) fn is_hook(node: Node, rope: &Rope) -> bool {
 }
 
 // the class whose body directly holds the def named by `node`
-fn enclosing_class(node: Node) -> Option<Node> {
-    let mut cur = node.parent()?; // function_definition
-    cur = cur.parent()?;
+fn enclosing_class<'t>(node: Node<'t>, up: &impl Up<'t>) -> Option<Node<'t>> {
+    let mut cur = up.up(node)?; // function_definition
+    cur = up.up(cur)?;
     if cur.kind() == "decorated_definition" {
-        cur = cur.parent()?;
+        cur = up.up(cur)?;
     }
     if cur.kind() != "block" {
         return None;
     }
-    cur.parent().filter(|p| p.kind() == "class_definition")
+    up.up(cur).filter(|p| p.kind() == "class_definition")
 }
 
 /// Whether an import carries a `# noqa` (bare, or naming F401) on its own
@@ -210,8 +212,8 @@ pub(crate) fn has_noqa(node: Node, rope: &Rope) -> bool {
 /// inside a def or class. Branches bind alternatives (`try: import x` /
 /// `except: def x`), so each block is its own namespace for the shadowing
 /// check.
-pub(crate) fn conditional_block(node: Node) -> Option<usize> {
-    let mut cur = node.parent();
+pub(crate) fn conditional_block<'t>(node: Node<'t>, up: &impl Up<'t>) -> Option<usize> {
+    let mut cur = up.up(node);
     while let Some(p) = cur {
         match p.kind() {
             // the def's own node is the first parent; any other def or class
@@ -221,10 +223,10 @@ pub(crate) fn conditional_block(node: Node) -> Option<usize> {
             {
                 return None;
             }
-            "block" if p.parent().is_some_and(|q| !is_body_owner(q.kind())) => {
+            "block" if up.up(p).is_some_and(|q| !is_body_owner(q.kind())) => {
                 return Some(p.start_byte());
             }
-            _ => cur = p.parent(),
+            _ => cur = up.up(p),
         }
     }
     None

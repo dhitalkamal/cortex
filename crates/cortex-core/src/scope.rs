@@ -4,32 +4,32 @@
 use tree_sitter::Node;
 
 use crate::lang::Lang;
+use crate::walk::{Plain, Up};
 
 /// The nearest enclosing block a node sits inside - a definition's lexical
 /// scope. `None` at module level. Works across languages because Rust/Python
 /// use `block` and TypeScript uses `statement_block` for function bodies.
-pub(crate) fn enclosing_scope(node: Node, lang: Lang) -> Option<(usize, usize)> {
-    let mut current = node.parent();
+pub(crate) fn enclosing_scope<'t>(node: Node<'t>, lang: Lang, up: &impl Up<'t>) -> Option<(usize, usize)> {
+    let mut current = up.up(node);
     while let Some(parent) = current {
         match parent.kind() {
             // python: only def and class bodies are scopes; the block of an
             // `if`/`try`/`with`/loop leaves its names in the enclosing scope
-            "block" if lang == Lang::Python && !is_python_body(parent) => {
-                current = parent.parent();
+            "block" if lang == Lang::Python && !is_python_body(parent, up) => {
+                current = up.up(parent);
             }
             "block" | "statement_block" => {
                 return Some((parent.start_byte(), parent.end_byte()));
             }
-            _ => current = parent.parent(),
+            _ => current = up.up(parent),
         }
     }
     None
 }
 
 /// Whether a python `block` is the body of a def or class.
-fn is_python_body(block: Node) -> bool {
-    block
-        .parent()
+fn is_python_body<'t>(block: Node<'t>, up: &impl Up<'t>) -> bool {
+    up.up(block)
         .is_some_and(|p| matches!(p.kind(), "function_definition" | "class_definition"))
 }
 
@@ -37,8 +37,8 @@ fn is_python_body(block: Node) -> bool {
 /// function or comprehension node (python and typescript), narrowed to the
 /// block or loop for typescript const/let. Parameters live outside a function's body block and
 /// a lambda has no block, so `enclosing_scope` would miss both.
-pub(crate) fn local_binding_scope(node: Node, lang: Lang) -> Option<(usize, usize)> {
-    let mut current = node.parent();
+pub(crate) fn local_binding_scope<'t>(node: Node<'t>, lang: Lang, up: &impl Up<'t>) -> Option<(usize, usize)> {
+    let mut current = up.up(node);
     let mut root = node;
     // set once the walk passes a `var` declaration, which is function scoped
     let mut function_scoped = false;
@@ -114,7 +114,7 @@ pub(crate) fn local_binding_scope(node: Node, lang: Lang) -> Option<(usize, usiz
             return Some((parent.start_byte(), parent.end_byte()));
         }
         root = parent;
-        current = parent.parent();
+        current = up.up(parent);
     }
     // go package level (var/const outside any function): no scope, so the name
     // is visible to every file of the package
@@ -161,7 +161,12 @@ fn is_go_local_scope(kind: &str) -> bool {
 /// The visibility range of a binding: its nearest enclosing block, or, for a
 /// parameter, which lives outside the body block, the enclosing function.
 pub(crate) fn binding_scope(node: Node) -> Option<(usize, usize)> {
-    let mut current = node.parent();
+    binding_scope_in(node, &Plain)
+}
+
+/// `binding_scope` with a faster parent lookup (see `walk::Walker`).
+pub(crate) fn binding_scope_in<'t>(node: Node<'t>, up: &impl Up<'t>) -> Option<(usize, usize)> {
+    let mut current = up.up(node);
     while let Some(parent) = current {
         match parent.kind() {
             "block"
@@ -173,7 +178,7 @@ pub(crate) fn binding_scope(node: Node) -> Option<(usize, usize)> {
             | "method_definition" => {
                 return Some((parent.start_byte(), parent.end_byte()));
             }
-            _ => current = parent.parent(),
+            _ => current = up.up(parent),
         }
     }
     None

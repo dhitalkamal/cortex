@@ -50,7 +50,7 @@ pub(crate) fn join_prefix(prefix: Option<String>, head: String) -> String {
 /// skips the costly ancestor walk for most imports.
 pub(crate) fn use_scope(decl: Option<Node>) -> Option<(usize, usize)> {
     decl.filter(|d| d.start_position().column > 0)
-        .and_then(|d| crate::scope::enclosing_scope(d, Lang::Rust))
+        .and_then(|d| crate::scope::enclosing_scope(d, Lang::Rust, &crate::walk::Plain))
 }
 
 /// The module path a Rust import comes through: for `use a::helper`, `a`; for

@@ -4,6 +4,7 @@
 //! resolution decides later whether each one is a precise use of one type's
 //! method or only a possible use of every method with that name.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use ropey::Rope;
@@ -11,7 +12,8 @@ use tree_sitter::Node;
 
 use crate::lang::Lang;
 use crate::symbol_meta::container_of;
-use crate::symbols::binding_scope;
+use crate::scope::binding_scope_in;
+use crate::walk::Up;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 /// The `module` marker on a member ref whose receiver is the enclosing
@@ -83,7 +85,12 @@ impl<'t> Collector<'t> {
     }
 
     /// Take the member/binding captures out of one query match.
-    pub(crate) fn on_match(&mut self, names: &[&str], captures: &[tree_sitter::QueryCapture<'t>]) {
+    pub(crate) fn on_match(
+        &mut self,
+        names: &[&str],
+        captures: &[tree_sitter::QueryCapture<'t>],
+        up: &impl Up<'t>,
+    ) {
         let (mut recv, mut name, mut bname, mut btype) = (None, None, None, None);
         for cap in captures {
             match names[cap.index as usize] {
@@ -98,14 +105,20 @@ impl<'t> Collector<'t> {
             self.members.push((r, n));
         }
         if let (Some(n), Some(t)) = (bname, btype) {
-            if let Some((lo, hi)) = binding_scope(n) {
+            if let Some((lo, hi)) = binding_scope_in(n, up) {
                 self.typed.push((n.byte_range(), t.byte_range(), lo, hi));
             }
         }
     }
 
     /// The member refs, each typed from `self`-like receivers and typed locals.
-    pub(crate) fn finish(self, rope: &Rope, file: FileId, lang: Lang) -> Vec<Symbol> {
+    pub(crate) fn finish(
+        self,
+        rope: &Rope,
+        file: FileId,
+        lang: Lang,
+        up: &impl Up<'t>,
+    ) -> Vec<Symbol> {
         // `var` and `auto` are inference placeholders, not types
         let typed: Vec<TypedLocal> = self
             .typed
@@ -115,10 +128,18 @@ impl<'t> Collector<'t> {
                 text != "var" && text != "auto"
             })
             .collect();
+        // typed locals by name, so a receiver only looks at its namesakes
+        let mut by_name: HashMap<String, Vec<TypedLocal>> = HashMap::new();
+        for t in typed {
+            by_name
+                .entry(rope.byte_slice(t.0.clone()).to_string())
+                .or_default()
+                .push(t);
+        }
         self.members
             .into_iter()
             .map(|(recv, name)| {
-                let (container, module) = receiver_type(recv, rope, lang, &typed);
+                let (container, module) = receiver_type(recv, rope, lang, &by_name, up);
                 let range = name.byte_range();
                 Symbol {
                     name: rope.byte_slice(range.clone()).to_string(),
@@ -147,11 +168,12 @@ type TypedLocal = (Range<usize>, Range<usize>, usize, usize);
 
 /// (type, marker) for a receiver: the enclosing type for `self`-like
 /// receivers, a declared type for a typed local, else nothing.
-fn receiver_type(
-    recv: Node,
+fn receiver_type<'t>(
+    recv: Node<'t>,
     rope: &Rope,
     lang: Lang,
-    typed: &[TypedLocal],
+    typed: &HashMap<String, Vec<TypedLocal>>,
+    up: &impl Up<'t>,
 ) -> (Option<String>, Option<String>) {
     let text = rope.byte_slice(recv.byte_range());
     let selfish = match lang {
@@ -161,7 +183,7 @@ fn receiver_type(
         _ => false,
     };
     if selfish {
-        return match container_of(recv, rope) {
+        return match container_of(recv, rope, up) {
             Some(c) => (Some(c), Some(SELF_RECEIVER.to_string())),
             None => (None, None),
         };
@@ -171,8 +193,10 @@ fn receiver_type(
     }
     let at = recv.start_byte();
     let best = typed
-        .iter()
-        .filter(|(n, _, lo, hi)| at >= *lo && at < *hi && rope.byte_slice(n.clone()) == text)
+        .get(text.to_string().as_str())
+        .into_iter()
+        .flatten()
+        .filter(|(_, _, lo, hi)| at >= *lo && at < *hi)
         .min_by_key(|(_, _, lo, hi)| hi - lo);
     let ty = best.map(|(_, t, _, _)| rope.byte_slice(t.clone()).to_string());
     let ns = (ty.is_none() && matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript))
