@@ -46,7 +46,9 @@ pub fn dir_path(path: &str) -> Vec<String> {
 /// filename is removed, so `./a/x.go`, `a/x.go` and `a\\x.go` all give `a`.
 pub fn raw_dir_key(path: &str) -> String {
     let full = raw_path_key(path);
-    full.rsplit_once('/').map(|(dir, _)| dir.to_string()).unwrap_or_default()
+    full.rsplit_once('/')
+        .map(|(dir, _)| dir.to_string())
+        .unwrap_or_default()
 }
 
 /// A file's path normalized the same way: forward slashes, no empty or `.`

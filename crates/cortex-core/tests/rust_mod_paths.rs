@@ -12,7 +12,11 @@ fn messages(files: &[(&str, &str)]) -> Vec<String> {
             .map(|(p, t)| (p.to_string(), t.to_string()))
             .collect(),
     );
-    engine.diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 #[test]
@@ -56,6 +60,19 @@ fn path_attribute_into_a_subdirectory_resolves_super() {
         .find(|r| r.name == "base")
         .expect("base call");
     let target = engine.graph().resolve(&call);
-    assert_eq!(target.len(), 1, "super of lib.rs::thing is the crate root: {target:?}");
-    assert_eq!(engine.graph().definitions().into_iter().find(|d| d.name == "base").unwrap().file, target[0].file);
+    assert_eq!(
+        target.len(),
+        1,
+        "super of lib.rs::thing is the crate root: {target:?}"
+    );
+    assert_eq!(
+        engine
+            .graph()
+            .definitions()
+            .into_iter()
+            .find(|d| d.name == "base")
+            .unwrap()
+            .file,
+        target[0].file
+    );
 }

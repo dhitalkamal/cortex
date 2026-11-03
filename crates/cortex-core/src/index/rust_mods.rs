@@ -22,10 +22,7 @@ pub(super) fn path_overrides(graph: &Graph) -> HashMap<FileId, Vec<String>> {
     if decls.is_empty() {
         return out;
     }
-    let by_path: HashMap<&str, FileId> = graph
-        .raw_paths()
-        .map(|(f, p)| (p.as_str(), *f))
-        .collect();
+    let by_path: HashMap<&str, FileId> = graph.raw_paths().map(|(f, p)| (p.as_str(), *f)).collect();
     for decl in decls {
         let attr = decl.module.as_deref().unwrap_or_default();
         let dir = graph.raw_dir_of(decl.file);
