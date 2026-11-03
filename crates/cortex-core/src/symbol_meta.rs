@@ -59,7 +59,8 @@ pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
                 let text = rope.byte_slice(ty.byte_range()).to_string();
                 return Some(text.rsplit("::").next().unwrap_or(&text).to_string());
             }
-            "class_definition" | "class_declaration" | "abstract_class_declaration" => {
+            // rust trait default methods and associated items belong to the trait
+            "trait_item" | "class_definition" | "class_declaration" | "abstract_class_declaration" => {
                 let name = parent.child_by_field_name("name")?;
                 return Some(rope.byte_slice(name.byte_range()).to_string());
             }

@@ -45,29 +45,28 @@ fn is_rust_method_trait(g: &Graph, s: &Symbol) -> bool {
         )
 }
 
-/// Names that decide whether an unused rust import could be a trait used only
+/// What decides whether an unused rust import could be a trait used only
 /// through method syntax, which needs types to see.
 struct TraitHints<'g> {
     /// trait definitions in the project
     traits: HashSet<&'g str>,
-    /// every name some rust reference mentions
-    referenced: HashSet<&'g str>,
+    /// (module, name) of every rust import some reference actually uses
+    named: HashSet<(Option<&'g str>, &'g str)>,
 }
 
 impl<'g> TraitHints<'g> {
-    fn new(g: &'g Graph) -> Self {
-        let rust = |s: &Symbol| g.lang_of(s.file) == Some(Lang::Rust);
+    fn new(g: &'g Graph, res: &crate::index::Resolution) -> Self {
         let mut hints = TraitHints {
             traits: HashSet::new(),
-            referenced: HashSet::new(),
+            named: HashSet::new(),
         };
-        for s in g.symbols().filter(|s| rust(s)) {
+        for s in g.symbols().filter(|s| g.lang_of(s.file) == Some(Lang::Rust)) {
             match s.role {
                 SymbolRole::Def if s.kind == SymbolKind::Trait => {
                     hints.traits.insert(s.name.as_str());
                 }
-                SymbolRole::Ref => {
-                    hints.referenced.insert(s.name.as_str());
+                SymbolRole::Import if res.import_is_used(s) => {
+                    hints.named.insert((s.module.as_deref(), s.name.as_str()));
                 }
                 _ => {}
             }
@@ -77,9 +76,9 @@ impl<'g> TraitHints<'g> {
 
     /// Whether the import may be a method-only trait. `Ext` is the extension
     /// trait naming convention; a project trait is known by definition; an
-    /// outside CamelCase name that nothing in the whole program mentions can
-    /// only be reached through methods (checked only in whole-program mode,
-    /// where "nothing mentions it" is a closed-world fact).
+    /// outside CamelCase item that no file in the whole program ever uses by
+    /// name can only be reached through methods (checked only in
+    /// whole-program mode, where "no file uses it" is a closed-world fact).
     fn may_be_method_trait(&self, g: &Graph, index: &Index, s: &Symbol) -> bool {
         let name = s.name.as_str();
         if g.lang_of(s.file) != Some(Lang::Rust) {
@@ -91,7 +90,7 @@ impl<'g> TraitHints<'g> {
         g.is_whole_program()
             && name.starts_with(|c: char| c.is_ascii_uppercase())
             && !index.import_targets_project(s)
-            && !self.referenced.contains(name)
+            && !self.named.contains(&(s.module.as_deref(), name))
     }
 }
 
@@ -101,14 +100,20 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
     // keyed by inline mod too: `use super::f` in `mod tests` is not a clash
     let module_defs: HashSet<(FileId, Option<usize>, &str)> = g
         .symbols()
-        .filter(|s| s.role == SymbolRole::Def && s.scope.is_none() && s.container.is_none())
+        // a `mod x;` lives in the module namespace, a value import `x` does not clash
+        .filter(|s| {
+            s.role == SymbolRole::Def
+                && s.scope.is_none()
+                && s.container.is_none()
+                && s.kind != SymbolKind::Module
+        })
         .map(|s| (s.file, s.inline_mod, s.name.as_str()))
         .collect();
 
     // resolve every reference once; the checks below read the reverse maps
     let index = Index::new(g);
     let res = index.resolve_all();
-    let hints = TraitHints::new(g);
+    let hints = TraitHints::new(g, &res);
 
     for s in g.symbols() {
         match s.role {
@@ -232,7 +237,7 @@ fn flaggable_toplevel(kind: SymbolKind) -> bool {
 /// redefinition. Rust-only for now: it is an unambiguous compile error there,
 /// whereas Python/JS permit redefinition (later wins).
 fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
-    let mut groups: HashMap<(FileId, Option<&str>, &str), Vec<&Symbol>> = HashMap::new();
+    let mut groups: HashMap<(FileId, Option<usize>, Option<&str>, &str), Vec<&Symbol>> = HashMap::new();
     for s in g
         .symbols()
         .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
@@ -241,7 +246,7 @@ fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
         .filter(|s| s.container.is_none())
     {
         groups
-            .entry((s.file, s.container.as_deref(), s.name.as_str()))
+            .entry((s.file, s.inline_mod, s.container.as_deref(), s.name.as_str()))
             .or_default()
             .push(s);
     }

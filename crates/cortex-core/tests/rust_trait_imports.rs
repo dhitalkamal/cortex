@@ -49,3 +49,13 @@ fn unused_function_import_is_reported() {
     let msgs = messages(&[("src/main.rs", "use std::mem::swap;\nfn main() {}\n")]);
     assert_eq!(msgs, vec!["unused import `swap`".to_string()]);
 }
+
+#[test]
+fn same_name_from_another_module_does_not_make_it_a_type() {
+    let msgs = messages(&[
+        ("src/main.rs", "mod a;\nmod b;\nfn main() { a::f(todo!()); b::g(); }\n"),
+        ("src/a.rs", "use std::task::Context;\npub fn f(_c: &mut Context) {}\n"),
+        ("src/b.rs", "use anyhow::Context;\npub fn g() { let _ = 1; }\n"),
+    ]);
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}

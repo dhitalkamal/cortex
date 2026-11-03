@@ -319,6 +319,11 @@ pub fn extract_range(
                 // a rust import is exported only as a `pub use` re-export
                 let exported = if role == SymbolRole::Import && lang == Lang::Rust {
                     crate::rust_paths::is_reexport(node)
+                } else if lang == Lang::Rust
+                    && node.parent().is_some_and(|p| p.kind() == "token_tree")
+                {
+                    // an item a macro call emits: its visibility is unknown
+                    true
                 } else {
                     role != SymbolRole::Def || is_exported(node, lang, &name)
                 };

@@ -172,6 +172,7 @@ impl<'g> Index<'g> {
     ) -> Vec<&'g Symbol> {
         let name = reference.name.as_str();
         let mut out = Vec::new();
+        let mut opaque = Vec::new();
         for glob in self
             .imports
             .get(&(reference.file, "*"))
@@ -184,6 +185,12 @@ impl<'g> Index<'g> {
                 .and_then(|m| self.qualified_target(reference.file, m))
                 .and_then(|t| self.modules.get(t.as_slice()));
             let Some(files) = files else {
+                // `use Token::*` brings an enum's variants, which are not
+                // definitions we index (a lowercase path is a crate or module)
+                let last = glob.module.as_deref().and_then(|m| m.rsplit("::").next());
+                if last.is_some_and(|l| l.starts_with(|c: char| c.is_ascii_uppercase())) {
+                    opaque.push(*glob);
+                }
                 continue;
             };
             let found = self.defs_through_reexports(files, name, candidates, &mut HashSet::new());
@@ -194,6 +201,9 @@ impl<'g> Index<'g> {
             } else {
                 out.extend(found);
             }
+        }
+        if out.is_empty() {
+            return opaque;
         }
         out
     }
