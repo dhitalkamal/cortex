@@ -50,6 +50,32 @@ pub(crate) fn inline_mod_at(bodies: &[(usize, usize)], byte: usize) -> Option<us
 
 /// The type a definition is a member of: the enclosing `impl` type (Rust) or
 /// class (Python/TypeScript/JavaScript). `None` for free functions.
+/// ts/js: the namespace a definition sits directly inside (`namespace N { type
+/// T = 1 }` gives `N`; the innermost one for nested namespaces, and the last
+/// segment of `namespace A.B`). `None` for anything in a function or class
+/// body, and for `module "x"` augmentations.
+pub(crate) fn namespace_container(node: Node, rope: &Rope) -> Option<String> {
+    let mut cur = node.parent();
+    while let Some(p) = cur {
+        match p.kind() {
+            "statement_block" => {
+                let owner = p.parent().filter(|o| o.kind() == "internal_module")?;
+                let name = owner.child_by_field_name("name")?;
+                let last = if name.kind() == "nested_identifier" {
+                    name.named_child(name.named_child_count().checked_sub(1)?)?
+                } else {
+                    name
+                };
+                return Some(rope.byte_slice(last.byte_range()).to_string());
+            }
+            // a class or function body is its own container
+            "class_body" | "program" => return None,
+            _ => cur = p.parent(),
+        }
+    }
+    None
+}
+
 pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
     let mut current = node.parent();
     while let Some(parent) = current {

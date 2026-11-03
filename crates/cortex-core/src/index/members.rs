@@ -64,9 +64,8 @@ impl<'g> Index<'g> {
     }
 
     /// ts/js: the members of a namespace the receiver names (`Std.Props`,
-    /// `util.make()`): scoped defs of that name whose scope is the body of a
-    /// namespace declared with the receiver's name. A namespace body starts
-    /// right after its name, which tells it from other blocks.
+    /// `util.make()`): non-method defs of that name whose container is the
+    /// receiver. Same-named namespaces in other files merge.
     fn namespace_members(&self, m: &Symbol, lang: Option<Lang>) -> Vec<&'g Symbol> {
         let Some(recv) = m
             .module
@@ -75,25 +74,13 @@ impl<'g> Index<'g> {
         else {
             return vec![];
         };
-        let namespaces = match self.defs.get(&(lang, recv)) {
-            Some(v) => v,
-            None => return vec![],
-        };
         self.defs
             .get(&(lang, m.name.as_str()))
             .into_iter()
             .flatten()
             .copied()
             .filter(|d| d.kind != crate::types::SymbolKind::Method)
-            .filter(|d| {
-                let Some((lo, _)) = d.scope else { return false };
-                namespaces.iter().any(|n| {
-                    n.file == d.file
-                        && n.kind == crate::types::SymbolKind::Class
-                        && n.end_byte <= lo
-                        && lo - n.end_byte <= 6
-                })
-            })
+            .filter(|d| d.container.as_deref() == Some(recv))
             .collect()
     }
 }

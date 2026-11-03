@@ -89,3 +89,38 @@ fn javascript_member_access_still_loads() {
     let e = load(&[("a.js", "const o = { f() {} };\no.f();\n")]);
     assert_eq!(messages(&e), Vec::<String>::new());
 }
+
+#[test]
+fn formatting_and_comments_do_not_matter() {
+    let src = "export namespace /* the api */ Api\n\n\n{\n  // members\n  export type T = string;\n}\nexport const v: Api.T = '';\n";
+    let e = load(&[("a.ts", src)]);
+    assert!(uses(&e, "a.ts", "T") > 0);
+}
+
+#[test]
+fn nested_namespace_member_belongs_to_the_innermost() {
+    let src = "namespace Outer {\n  export namespace Inner {\n    export type T = string;\n  }\n  export type U = number;\n}\nexport const a: Outer.Inner.T = '';\nexport const b: Outer.U = 1;\n";
+    let e = load(&[("a.ts", src)]);
+    assert!(uses(&e, "a.ts", "U") > 0);
+}
+
+#[test]
+fn dotted_namespace_name_uses_the_last_segment() {
+    let e = load(&[("a.ts", "namespace A.B {\n  export type T = string;\n}\nexport const v: B.T = '';\n")]);
+    assert!(uses(&e, "a.ts", "T") > 0);
+}
+
+#[test]
+fn definition_inside_a_function_in_a_namespace_is_not_a_member() {
+    let src = "namespace N {\n  export function f() {\n    type T = string;\n    return 1;\n  }\n}\nexport const v: N.T = '';\n";
+    let e = load(&[("a.ts", src)]);
+    assert_eq!(uses(&e, "a.ts", "T"), 0);
+}
+
+#[test]
+fn namespace_members_are_not_methods() {
+    let e = load(&[("a.ts", "namespace N {\n  export function make() { return 1; }\n}\nexport const v = N.make();\n")]);
+    let id = e.id_of("a.ts").unwrap();
+    let d = e.graph().definitions().into_iter().find(|d| d.file == id && d.name == "make").unwrap();
+    assert_ne!(d.kind, cortex_core::SymbolKind::Method);
+}
