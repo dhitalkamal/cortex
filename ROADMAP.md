@@ -78,7 +78,11 @@ unused, since telling their uses apart needs types.
   specifiers work, but `paths`/`baseUrl` mappings and node_modules are not read.
 - **Explicit `mod` declarations**: `#[path = ".."] mod name;` is read (the file
   becomes `declaring::name`, so `super` and `use super::*` work); a plain
-  `mod foo;` still relies on the filesystem convention, which matches it.
+  `mod foo;` still relies on the filesystem convention, which matches it
+  (`src/index.rs` is module `index`; only lib/main/mod stand for their
+  directory in rust). Inline `mod x { .. }` bodies are their own namespace
+  for imports: `use super::f` in `mod tests` neither shadows `f` nor goes
+  unused.
 
 (The visibility model that decides what a module exposes is done; see Recently
 delivered. Making unused-detection safe for top-level items is separate: it needs

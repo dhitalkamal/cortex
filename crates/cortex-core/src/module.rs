@@ -14,15 +14,19 @@ pub fn module_path(path: &str) -> Vec<String> {
     let rel = path.rsplit_once("src/").map(|(_, r)| r).unwrap_or(path);
     let rel = rel.trim_start_matches("./");
     let mut segs: Vec<String> = rel.split('/').map(str::to_string).collect();
+    let rust = path.ends_with(".rs");
     if let Some(last) = segs.last_mut() {
         if let Some((stem, _)) = last.rsplit_once('.') {
             *last = stem.to_string();
         }
     }
-    if segs
-        .last()
-        .is_some_and(|l| matches!(l.as_str(), "lib" | "main" | "mod" | "index" | "__init__"))
-    {
+    // rust has no index/__init__ entry files: src/index.rs is module `index`
+    let entry = |l: &String| match l.as_str() {
+        "lib" | "main" | "mod" => true,
+        "index" | "__init__" => !rust,
+        _ => false,
+    };
+    if segs.last().is_some_and(entry) {
         segs.pop();
     }
     segs
@@ -201,6 +205,10 @@ mod tests {
         assert!(mp("src/lib.rs").is_empty());
         assert!(mp("crates/x/src/main.rs").is_empty());
         assert_eq!(mp("pkg/__init__.py"), ["pkg"]);
+        // only lib/main/mod are entry files in rust; index.rs is module `index`
+        assert_eq!(mp("src/index.rs"), ["index"]);
+        assert_eq!(mp("src/index/rust_mods.rs"), ["index", "rust_mods"]);
+        assert!(mp("src/web/index.ts").eq(&["web"]));
     }
 
     #[test]

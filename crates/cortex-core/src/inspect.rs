@@ -48,10 +48,11 @@ fn is_rust_method_trait(g: &Graph, s: &Symbol) -> bool {
 /// Per-symbol checks: unresolved references, unused definitions, and imports
 /// that are either shadowed by a local definition or unused.
 fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
-    let module_defs: HashSet<(FileId, &str)> = g
+    // keyed by inline mod too: `use super::f` in `mod tests` is not a clash
+    let module_defs: HashSet<(FileId, Option<usize>, &str)> = g
         .symbols()
         .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
-        .map(|s| (s.file, s.name.as_str()))
+        .map(|s| (s.file, s.inline_mod, s.name.as_str()))
         .collect();
 
     // resolve every reference once; the checks below read the reverse maps
@@ -111,7 +112,9 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     format!("unused {} `{}`", s.kind.label(), s.name),
                 ));
             }
-            SymbolRole::Import if module_defs.contains(&(s.file, s.name.as_str())) => {
+            SymbolRole::Import
+                if module_defs.contains(&(s.file, s.inline_mod, s.name.as_str())) =>
+            {
                 out.push(diag(
                     s,
                     Severity::Warning,

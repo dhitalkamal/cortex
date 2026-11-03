@@ -119,6 +119,10 @@ pub struct Symbol {
     /// module cortex does not model) or a plain identifier use (a fn passed as
     /// a value, a name inside macro arguments, a `{name}` format capture).
     pub quiet: bool,
+    /// Rust: the start byte of the innermost inline `mod x { .. }` body the
+    /// symbol sits in, `None` at file level. An inline mod is its own
+    /// namespace, so `use super::f` inside `mod tests` does not clash with `f`.
+    pub inline_mod: Option<usize>,
 }
 
 impl Symbol {

@@ -7,6 +7,47 @@ use tree_sitter::Node;
 
 use crate::lang::Lang;
 
+/// The byte ranges of the inline rust `mod x { .. }` bodies overlapping
+/// lo..hi. Inline mods only nest as items, so this walks items, jumping to
+/// the first one at lo: a keystroke re-extract stays off the rest of the file.
+pub(crate) fn inline_mod_bodies(root: Node, lo: usize, hi: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        let mut c = n.walk();
+        if c.goto_first_child_for_byte(lo).is_none() {
+            continue;
+        }
+        loop {
+            let item = c.node();
+            if item.start_byte() >= hi {
+                break;
+            }
+            if let Some(body) = (item.kind() == "mod_item")
+                .then(|| item.child_by_field_name("body"))
+                .flatten()
+            {
+                out.push((body.start_byte(), body.end_byte()));
+                stack.push(body);
+            }
+            if !c.goto_next_sibling() {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// The start of the innermost inline mod body (from `inline_mod_bodies`)
+/// around a byte, `None` at file level.
+pub(crate) fn inline_mod_at(bodies: &[(usize, usize)], byte: usize) -> Option<usize> {
+    bodies
+        .iter()
+        .filter(|(lo, hi)| byte >= *lo && byte < *hi)
+        .map(|(lo, _)| *lo)
+        .max()
+}
+
 /// The type a definition is a member of: the enclosing `impl` type (Rust) or
 /// class (Python/TypeScript/JavaScript). `None` for free functions.
 pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
