@@ -63,6 +63,15 @@ pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
                 let name = parent.child_by_field_name("name")?;
                 return Some(rope.byte_slice(name.byte_range()).to_string());
             }
+            // python: a def nested in another def is a local function, not a
+            // member of the class around the outer one
+            "function_definition"
+                if parent
+                    .child_by_field_name("name")
+                    .is_some_and(|n| n.id() != node.id()) =>
+            {
+                return None;
+            }
             // go: a method_declaration binds its type through a receiver
             // (`func (c Config) m()` / `func (c *Config) m()`). only go has this
             // field; java's method_declaration has none, so it keeps walking to

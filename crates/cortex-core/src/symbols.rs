@@ -320,7 +320,11 @@ pub fn extract_range(
                     exported,
                     attributed,
                     quiet,
-                    inline_mod: crate::symbol_meta::inline_mod_at(&mod_bodies, range.start),
+                    inline_mod: if lang == Lang::Python && role != SymbolRole::Ref {
+                        crate::python_refs::conditional_block(node)
+                    } else {
+                        crate::symbol_meta::inline_mod_at(&mod_bodies, range.start)
+                    },
                 });
             }
         }

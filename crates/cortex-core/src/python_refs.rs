@@ -204,3 +204,32 @@ pub(crate) fn has_noqa(node: Node, rope: &Rope) -> bool {
         }
     })
 }
+
+/// The start of the innermost conditional block (`if`, `try`, `with`, loop)
+/// a module-level python name is bound in, `None` for straight-line code or
+/// inside a def or class. Branches bind alternatives (`try: import x` /
+/// `except: def x`), so each block is its own namespace for the shadowing
+/// check.
+pub(crate) fn conditional_block(node: Node) -> Option<usize> {
+    let mut cur = node.parent();
+    while let Some(p) = cur {
+        match p.kind() {
+            // the def's own node is the first parent; any other def or class
+            // above means the name is local to it
+            "function_definition" | "class_definition"
+                if p.child_by_field_name("name").is_some_and(|n| n.id() != node.id()) =>
+            {
+                return None;
+            }
+            "block" if p.parent().is_some_and(|q| !is_body_owner(q.kind())) => {
+                return Some(p.start_byte());
+            }
+            _ => cur = p.parent(),
+        }
+    }
+    None
+}
+
+fn is_body_owner(kind: &str) -> bool {
+    matches!(kind, "function_definition" | "class_definition")
+}

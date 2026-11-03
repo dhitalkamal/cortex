@@ -104,6 +104,27 @@ impl<'g> Index<'g> {
     /// rules: innermost covering scoped def, then same-file module-level defs,
     /// then imported cross-file defs.
     pub fn resolve(&self, reference: &Symbol) -> Vec<&'g Symbol> {
+        let found = self.resolve_names(reference);
+        if !found.is_empty() || self.graph.lang_of(reference.file) != Some(Lang::Python) {
+            return found;
+        }
+        // python: a bare name no scope or import binds may still be a class
+        // attribute read in the class body (`tag = to_json`), so fall back to
+        // the methods around it
+        self.file_defs
+            .get(&(reference.file, reference.name.as_str()))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|d| d.kind == SymbolKind::Method)
+            .filter(|d| {
+                d.scope
+                    .is_some_and(|(lo, hi)| reference.start_byte >= lo && reference.start_byte < hi)
+            })
+            .collect()
+    }
+
+    fn resolve_names(&self, reference: &Symbol) -> Vec<&'g Symbol> {
         let g = self.graph;
         let lang = g.lang_of(reference.file);
         let candidates: &[&Symbol] = self

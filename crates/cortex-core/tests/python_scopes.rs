@@ -76,3 +76,76 @@ fn bare_name_does_not_resolve_to_a_method() {
     let msgs = load(&[("a.py", a), ("helpers.py", b)]);
     assert!(!msgs.iter().any(|m| m.contains("import `dumps`")), "{msgs:?}");
 }
+
+#[test]
+fn function_nested_in_a_method_is_a_local_not_a_method() {
+    let src = "\
+class Group:
+    def command(self, wrap):
+        def decorator(f):
+            return f
+        return decorator
+";
+    // `command` itself is unused; `decorator` resolves to its return
+    assert_eq!(load(&[("m.py", src)]), vec!["unused method `command`".to_string()]);
+}
+
+#[test]
+fn class_body_alias_of_a_method_uses_it() {
+    let src = "\
+class Tag:
+    def to_json(self, v):
+        return v
+
+    tag = to_json
+";
+    assert_eq!(load(&[("m.py", src)]), Vec::<String>::new());
+}
+
+#[test]
+fn import_with_fallback_def_in_the_except_branch_is_not_shadowed() {
+    let src = "\
+try:
+    from fast import impl
+except ImportError:
+    def impl():
+        return 1
+
+def run():
+    return impl()
+";
+    assert_eq!(load(&[("m.py", src)]), Vec::<String>::new());
+}
+
+#[test]
+fn straight_line_redefinition_of_an_import_is_still_shadowing() {
+    let src = "\
+from fast import impl
+
+def impl():
+    return 1
+
+def run():
+    return impl()
+";
+    assert_eq!(
+        load(&[("m.py", src)]),
+        vec!["import `impl` is shadowed by a local definition".to_string()]
+    );
+}
+
+#[test]
+fn def_in_a_branch_does_not_shadow_a_toplevel_import_of_the_same_name() {
+    let src = "\
+import sys
+from compat import bypass
+
+if sys.platform == 'win32':
+    def bypass(host):
+        return True
+
+def run(h):
+    return bypass(h)
+";
+    assert_eq!(load(&[("m.py", src)]), Vec::<String>::new());
+}
