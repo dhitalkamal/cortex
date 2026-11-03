@@ -218,7 +218,20 @@ pub fn extract_range(
             // a rust pattern root expands to the local names it binds
             let expanded =
                 crate::rust_locals::expand(lang, names[cap.index as usize], cap.node, rope);
+            let expanded = expanded
+                .into_iter()
+                .flat_map(|(n, c)| crate::python_locals::expand(lang, c, n));
             for (node, capture) in expanded {
+                if lang == Lang::Python && capture.starts_with("ref.string") {
+                    if capture == "ref.string" || crate::python_refs::in_annotation(node, rope) {
+                        out.extend(crate::python_refs::string_refs(node, rope, file));
+                    }
+                    continue;
+                }
+                if lang == Lang::Python && capture == "ref.use" && crate::python_refs::skip_use(node)
+                {
+                    continue;
+                }
                 // typescript captures every identifier as a ref; skip the ones
                 // that are declaration names
                 if capture.starts_with("ref")
@@ -273,7 +286,7 @@ pub fn extract_range(
                 let scope = if kind == SymbolKind::Binding {
                     local_binding_scope(node, lang)
                 } else if role == SymbolRole::Def {
-                    enclosing_scope(node)
+                    enclosing_scope(node, lang)
                 } else {
                     None
                 };
@@ -307,10 +320,22 @@ pub fn extract_range(
                 } else {
                     role != SymbolRole::Def || is_exported(node, lang, &name)
                 };
-                let attributed = role == SymbolRole::Def && is_attributed(node, lang);
-                let quiet = lang == Lang::Rust
-                    && role == SymbolRole::Ref
-                    && (capture == "ref.use" || crate::rust_paths::is_path_head(node));
+                // a python import with a redundant alias or a noqa is an explicit re-export
+                let attributed = match role {
+                    SymbolRole::Def => is_attributed(node, lang, rope),
+                    SymbolRole::Import => {
+                        lang == Lang::Python
+                            && (crate::python_refs::is_redundant_alias(node, rope)
+                                || crate::python_refs::has_noqa(node, rope))
+                    }
+                    SymbolRole::Ref => false,
+                };
+                let quiet = role == SymbolRole::Ref
+                    && match lang {
+                        Lang::Rust => capture == "ref.use" || crate::rust_paths::is_path_head(node),
+                        Lang::Python => capture == "ref.use",
+                        _ => false,
+                    };
                 out.push(Symbol {
                     name,
                     role,
@@ -324,7 +349,11 @@ pub fn extract_range(
                     exported,
                     attributed,
                     quiet,
-                    inline_mod: crate::symbol_meta::inline_mod_at(&mod_bodies, range.start),
+                    inline_mod: if lang == Lang::Python && role != SymbolRole::Ref {
+                        crate::python_refs::conditional_block(node)
+                    } else {
+                        crate::symbol_meta::inline_mod_at(&mod_bodies, range.start)
+                    },
                 });
             }
         }
