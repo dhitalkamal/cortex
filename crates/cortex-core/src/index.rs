@@ -146,6 +146,22 @@ impl<'g> Index<'g> {
             return vec![def];
         }
 
+        // a rust `use` inside a block wins over module-level items there
+        if lang == Some(Lang::Rust) {
+            let block_import = self
+                .imports
+                .get(&(reference.file, reference.name.as_str()))
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter_map(|i| i.scope.map(|(lo, hi)| (i, lo, hi)))
+                .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
+                .min_by_key(|(_, lo, hi)| hi - lo);
+            if let Some((imp, _, _)) = block_import {
+                return vec![imp];
+            }
+        }
+
         // a module-level def in the reference's own file wins next.
         // (a rust impl member is not a module-level name, so it never hides an
         // import of the same name: `use std::fmt;` next to `fn fmt`; a `mod x;`
@@ -319,6 +335,11 @@ impl<'g> Index<'g> {
                         .push(r);
                 }
                 if d.file != r.file {
+                    // reached through a glob, the import itself is in the
+                    // other file (`use super::*` over the parent's imports)
+                    if d.role == SymbolRole::Import {
+                        res.used_imports.insert((d.file, d.start_byte));
+                    }
                     // a cross-file hit marks every import of the name used
                     if !at_import_site {
                         for imp in self

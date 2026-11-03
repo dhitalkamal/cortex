@@ -250,6 +250,13 @@ pub fn extract_range(
                 if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(node) {
                     continue;
                 }
+                if lang == Lang::Rust
+                    && capture.starts_with("def")
+                    && node.parent().is_some_and(|p| p.kind() == "token_tree")
+                    && crate::rust_paths::in_macro_definition(node)
+                {
+                    continue;
+                }
                 if lang == Lang::Rust && capture == "ref.use" && crate::rust_paths::skip_use(node) {
                     continue;
                 }

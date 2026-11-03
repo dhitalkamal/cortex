@@ -41,8 +41,21 @@ fn is_rust_method_trait(g: &Graph, s: &Symbol) -> bool {
     g.lang_of(s.file) == Some(Lang::Rust)
         && matches!(
             s.name.as_str(),
-            "Read" | "Write" | "BufRead" | "Seek" | "FromStr" | "StreamingIterator" | "Itertools"
+            "Read"
+                | "Write"
+                | "BufRead"
+                | "Seek"
+                | "FromStr"
+                | "StreamingIterator"
+                | "Itertools"
+                | "Future"
+                | "IntoFuture"
+                | "Stream"
+                | "Service"
         )
+        // `std::error::Error` for `.source()`; other `Error`s are types
+        || (s.name == "Error"
+            && s.module.as_deref().is_some_and(|m| m.ends_with("error")))
 }
 
 /// What decides whether an unused rust import could be a trait used only
@@ -94,6 +107,11 @@ impl<'g> TraitHints<'g> {
     }
 }
 
+/// A rust name starting with `_` is intentionally unused: rustc never warns.
+fn is_underscore_item(g: &Graph, s: &Symbol) -> bool {
+    s.name.starts_with('_') && g.lang_of(s.file) == Some(Lang::Rust)
+}
+
 /// Per-symbol checks: unresolved references, unused definitions, and imports
 /// that are either shadowed by a local definition or unused.
 fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
@@ -139,6 +157,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             SymbolRole::Def
                 if s.scope.is_some()
                     && s.container.is_none()
+                    && !is_underscore_item(g, s)
                     && s.kind != SymbolKind::Binding
                     && res.usage_count(s) == 0 =>
             {
@@ -160,6 +179,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !s.exported
                     && !s.attributed
                     && !is_entry_point(&s.name)
+                    && !is_underscore_item(g, s)
                     && s.container.is_none()
                     && flaggable_toplevel(s.kind)
                     && res.usage_count(s) == 0 =>

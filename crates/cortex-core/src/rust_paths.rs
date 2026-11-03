@@ -126,3 +126,16 @@ pub(crate) fn mod_path_attr(node: Node, rope: &Rope) -> Option<String> {
     }
     None
 }
+
+/// Whether a node sits inside a `macro_rules!` body, whose tokens are a
+/// template, not items.
+pub(crate) fn in_macro_definition(node: Node) -> bool {
+    let mut cur = node.parent();
+    while let Some(p) = cur {
+        if p.kind() == "macro_definition" {
+            return true;
+        }
+        cur = p.parent();
+    }
+    false
+}
