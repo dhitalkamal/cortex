@@ -89,7 +89,28 @@ fn is_qualified_type_name(node: Node) -> bool {
 /// the quoted path (`"net/http"` -> `http`).
 fn go_import_name(literal: &str) -> String {
     let path = literal.trim_matches(|c| c == '"' || c == '`');
-    path.rsplit('/').next().unwrap_or(path).to_string()
+    let mut segs = path.rsplit('/');
+    let mut last = segs.next().unwrap_or(path);
+    // a major-version directory (/v2) is not the package name
+    if is_major_version(last) {
+        last = segs.next().unwrap_or(last);
+    }
+    // gopkg.in style suffix: yaml.v3 -> yaml
+    if let Some((base, ver)) = last.rsplit_once('.') {
+        if is_major_version(ver) {
+            last = base;
+        }
+    }
+    // go-foo / foo-go name the package foo by convention
+    let last = last.strip_prefix("go-").unwrap_or(last);
+    let last = last.strip_suffix("-go").unwrap_or(last);
+    last.to_string()
+}
+
+/// `v2`, `v10`: a go module major-version path element.
+fn is_major_version(seg: &str) -> bool {
+    seg.strip_prefix('v')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// A local variable/parameter and its inferred type, visible within a byte
@@ -209,6 +230,14 @@ pub fn extract_range(
                 // go: the type after a package qualifier (`http.Client`) belongs to
                 // the package, not to this file's scope, so it is never a bare type
                 if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(node) {
+                    continue;
+                }
+                // go: the blank identifier is a write-only sink, never a reference
+                if lang == Lang::Go
+                    && capture == "ref"
+                    && node.kind() == "identifier"
+                    && rope.byte_slice(node.byte_range()) == "_"
+                {
                     continue;
                 }
                 if lang == Lang::Rust && capture == "ref.use" && crate::rust_paths::skip_use(node) {
