@@ -131,6 +131,17 @@ impl<'g> TraitHints<'g> {
     }
 }
 
+/// `use std::str;` brings a module that shares its name with a primitive type;
+/// the type is what the code usually means, so the import cannot be judged.
+fn is_primitive_named(g: &Graph, s: &Symbol) -> bool {
+    g.lang_of(s.file) == Some(Lang::Rust)
+        && matches!(
+            s.name.as_str(),
+            "bool" | "char" | "str" | "f32" | "f64" | "i8" | "i16" | "i32" | "i64" | "i128"
+                | "isize" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+        )
+}
+
 /// A rust name starting with `_` is intentionally unused: rustc never warns.
 fn is_underscore_item(g: &Graph, s: &Symbol) -> bool {
     s.name.starts_with('_') && g.lang_of(s.file) == Some(Lang::Rust)
@@ -165,6 +176,21 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
     let index = Index::new(g);
     let res = index.resolve_all();
     let hints = TraitHints::new(g, &res);
+    // rust names a file only uses in macro position (`json!`): a macro lives
+    // in its own namespace, so a value of that name cannot clash with it
+    let mut macro_only: HashSet<(FileId, &str)> = HashSet::new();
+    let mut value_used: HashSet<(FileId, &str)> = HashSet::new();
+    for s in g.symbols().filter(|s| s.role == SymbolRole::Ref) {
+        if g.lang_of(s.file) != Some(Lang::Rust) {
+            continue;
+        }
+        if s.attributed {
+            macro_only.insert((s.file, s.name.as_str()));
+        } else {
+            value_used.insert((s.file, s.name.as_str()));
+        }
+    }
+    macro_only.retain(|k| !value_used.contains(k));
 
     for s in g.symbols() {
         match s.role {
@@ -228,7 +254,8 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             }
             SymbolRole::Import
                 if s.scope.is_none()
-                    && module_defs.contains(&(s.file, s.inline_mod, s.name.as_str())) =>
+                    && module_defs.contains(&(s.file, s.inline_mod, s.name.as_str()))
+                    && !macro_only.contains(&(s.file, s.name.as_str())) =>
             {
                 out.push(diag(
                     s,
@@ -241,6 +268,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !s.attributed
                     && !is_builtin(g, s)
                     && !is_underscore_ignored(g, s)
+                    && !is_primitive_named(g, s)
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)
                     && !is_rust_method_trait(g, s)

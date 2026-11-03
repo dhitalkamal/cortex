@@ -119,6 +119,8 @@ pub struct Symbol {
     /// `#[no_mangle]`, `#[derive(...)]`, and the like). Such items may be reached
     /// by a test harness or macro the graph doesn't see, so they are never
     /// flagged unused.
+    /// (A rust reference in macro-name position, `json!(..)`, sets it too: macros
+    /// live in their own namespace.)
     pub attributed: bool,
     /// Rust: a reference that counts as a use but is never reported
     /// unresolved: a path head (`std` in `std::fs::read`, naming a crate or
