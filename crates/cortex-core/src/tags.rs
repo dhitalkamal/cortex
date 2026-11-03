@@ -21,6 +21,8 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_parameter name: (type_identifier) @def.binding)\n\
              (let_declaration pattern: (_) @def.pattern)\n\
              (use_wildcard) @import.glob\n\
+             (source_file [(macro_invocation) (expression_statement (macro_invocation))] @import.macro)\n\
+             (declaration_list (macro_invocation) @import.macro)\n\
              (identifier) @ref.use\n\
              (const_item name: (identifier) @def.const)\n\
              (static_item name: (identifier) @def.const)\n\

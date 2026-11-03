@@ -218,7 +218,15 @@ impl<'g> Index<'g> {
             let found = self.defs_through_reexports(&files, name, candidates, &mut HashSet::new());
             if found.is_empty() {
                 // `use crate::symbols;` names a module, not a definition
-                return self.imports_of_modules(reference.file, imports);
+                let modules = self.imports_of_modules(reference.file, imports);
+                if !modules.is_empty() {
+                    return modules;
+                }
+                // an item-level macro or glob in the chain may define the name
+                if self.chain_is_opaque(&files, name, &mut HashSet::new()) {
+                    return imports.to_vec();
+                }
+                return vec![];
             }
             return found;
         }

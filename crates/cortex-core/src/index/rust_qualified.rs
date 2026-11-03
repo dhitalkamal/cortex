@@ -103,6 +103,32 @@ impl<'g> Index<'g> {
         out
     }
 
+    /// Whether the files a name is looked up in (or the modules they
+    /// re-export it from) hold an item-level macro call or a glob import, which
+    /// can define the name without us seeing a definition.
+    pub(super) fn chain_is_opaque(
+        &self,
+        files: &[FileId],
+        name: &str,
+        seen: &mut HashSet<FileId>,
+    ) -> bool {
+        files.iter().any(|&f| {
+            if !seen.insert(f) {
+                return false;
+            }
+            if self.imports.contains_key(&(f, "*")) || self.imports.contains_key(&(f, "!")) {
+                return true;
+            }
+            self.imports.get(&(f, name)).into_iter().flatten().any(|imp| {
+                imp.module
+                    .as_deref()
+                    .and_then(|base| self.qualified_target(f, base))
+                    .and_then(|t| self.modules.get(t.as_slice()))
+                    .is_some_and(|next| self.chain_is_opaque(next, name, seen))
+            })
+        })
+    }
+
     /// The loaded module a rust path qualifier names. A bare head segment
     /// (`a::b`) is tried as a module brought in by `use x::a;`, then as a child
     /// of the current module, then from the crate root.

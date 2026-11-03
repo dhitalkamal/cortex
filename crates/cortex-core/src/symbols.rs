@@ -303,6 +303,11 @@ pub fn extract_range(
                 if capture == "import.glob" {
                     name = "*".to_string();
                 }
+                // an item-level macro call may define items: a marker import
+                // named `!` lets resolution give up on names it might make
+                if capture == "import.macro" {
+                    name = "!".to_string();
+                }
                 // go: an unaliased import binds the last segment of its path string
                 if lang == Lang::Go
                     && role == SymbolRole::Import

@@ -127,7 +127,8 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)
                     && !is_rust_method_trait(g, s)
-                    && s.name != "*" =>
+                    && s.name != "*"
+                    && s.name != "!" =>
             {
                 out.push(diag(
                     s,
