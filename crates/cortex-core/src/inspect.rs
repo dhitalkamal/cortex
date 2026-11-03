@@ -156,8 +156,14 @@ fn is_implicit_method(g: &Graph, s: &Symbol) -> bool {
                 || n.starts_with("test_")
                 || matches!(
                     n,
-                    "setUp" | "tearDown" | "setUpClass" | "tearDownClass" | "setup_method"
-                        | "teardown_method" | "setup" | "teardown"
+                    "setUp"
+                        | "tearDown"
+                        | "setUpClass"
+                        | "tearDownClass"
+                        | "setup_method"
+                        | "teardown_method"
+                        | "setup"
+                        | "teardown"
                 )
         }
         Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript) => s.container.is_none(),
@@ -209,6 +215,9 @@ fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
         .symbols()
         .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
         .filter(|s| g.lang_of(s.file) == Some(Lang::Rust))
+        // members of `impl Trait for X` repeat names across traits and
+        // generic arguments (`impl From<A> for X`, `impl From<B> for X`)
+        .filter(|s| !(s.attributed && s.container.is_some()))
     {
         groups
             .entry((s.file, s.container.as_deref(), s.name.as_str()))

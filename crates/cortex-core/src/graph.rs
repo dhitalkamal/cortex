@@ -192,7 +192,7 @@ impl Graph {
         self.symbols()
             .filter(|r| r.name == def.name)
             .filter(|r| match r.role {
-                SymbolRole::Ref => index.resolve(r).iter().any(|d| is_def(d)),
+                SymbolRole::Ref => index.resolve(r).iter().any(is_def),
                 // a member use whose receiver type pinned this method
                 SymbolRole::MemberRef => index.member_targets(r).precise.iter().any(is_def),
                 _ => false,

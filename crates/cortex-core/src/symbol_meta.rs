@@ -57,7 +57,9 @@ pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
             "impl_item" => {
                 let ty = parent.child_by_field_name("type")?;
                 let text = rope.byte_slice(ty.byte_range()).to_string();
-                return Some(text.rsplit("::").next().unwrap_or(&text).to_string());
+                // `W<T>` is the type `W`: drop generic arguments before the path
+                let bare = text.split('<').next().unwrap_or(&text);
+                return Some(bare.rsplit("::").next().unwrap_or(bare).to_string());
             }
             "class_definition" | "class_declaration" | "abstract_class_declaration" => {
                 let name = parent.child_by_field_name("name")?;

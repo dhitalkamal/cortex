@@ -258,7 +258,10 @@ impl Agent {
             kind: Some("import"),
             ..self.location(&i)
         });
-        self.usage_locations(&d).into_iter().chain(imports).collect()
+        self.usage_locations(&d)
+            .into_iter()
+            .chain(imports)
+            .collect()
     }
 
     /// Exact uses first, then member uses (`x.name`) whose receiver type is

@@ -393,10 +393,16 @@ impl<'g> Index<'g> {
         {
             let t = self.member_targets(m);
             for d in t.precise {
-                res.usages.entry((d.file, d.start_byte)).or_default().push(m);
+                res.usages
+                    .entry((d.file, d.start_byte))
+                    .or_default()
+                    .push(m);
             }
             for d in t.possible {
-                res.possible.entry((d.file, d.start_byte)).or_default().push(m);
+                res.possible
+                    .entry((d.file, d.start_byte))
+                    .or_default()
+                    .push(m);
             }
         }
         res

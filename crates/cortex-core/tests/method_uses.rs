@@ -22,7 +22,9 @@ fn method(engine: &Engine, name: &str, container: &str) -> Symbol {
         .definitions()
         .into_iter()
         .find(|d| {
-            d.name == name && d.kind == SymbolKind::Method && d.container.as_deref() == Some(container)
+            d.name == name
+                && d.kind == SymbolKind::Method
+                && d.container.as_deref() == Some(container)
         })
         .unwrap_or_else(|| panic!("no method {container}.{name}"))
 }
@@ -32,7 +34,11 @@ fn use_count(engine: &Engine, def: &Symbol) -> usize {
 }
 
 fn messages(engine: &Engine) -> Vec<String> {
-    engine.diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 const PY_CLASS: &str = "class Store:\n    def save(self):\n        return 1\n";
@@ -61,7 +67,10 @@ fn method_nobody_calls_is_still_reported_unused() {
     let save = method(&engine, "save", "Store");
     assert_eq!(use_count(&engine, &save), 0);
     let msgs = messages(&engine);
-    assert!(msgs.contains(&"unused method `save`".to_string()), "{msgs:?}");
+    assert!(
+        msgs.contains(&"unused method `save`".to_string()),
+        "{msgs:?}"
+    );
 }
 
 #[test]
@@ -89,7 +98,10 @@ fn rust_untyped_receiver_counts_as_possible_use() {
     let go = method(&engine, "go", "W");
     assert_eq!(use_count(&engine, &go), 1);
     let msgs = messages(&engine);
-    assert!(msgs.iter().all(|m| !m.contains("unused method")), "{msgs:?}");
+    assert!(
+        msgs.iter().all(|m| !m.contains("unused method")),
+        "{msgs:?}"
+    );
 }
 
 #[test]
@@ -99,7 +111,10 @@ fn go_selector_call_counts_as_possible_use() {
             "a.go",
             "package a\ntype Engine struct{}\nfunc (e *Engine) run() {}\n",
         ),
-        ("b.go", "package a\nfunc mk() int { return 1 }\nfunc drive() { mk().run() }\n"),
+        (
+            "b.go",
+            "package a\nfunc mk() int { return 1 }\nfunc drive() { mk().run() }\n",
+        ),
     ]);
     let run = method(&engine, "run", "Engine");
     assert_eq!(use_count(&engine, &run), 1);
@@ -177,7 +192,10 @@ fn subclass_typed_receiver_may_reach_inherited_method() {
 #[test]
 fn builtin_method_calls_stay_silent() {
     let engine = load(&[
-        ("src/lib.rs", "pub fn make() -> i32 { 1 }\npub fn f() { make().len(); }\n"),
+        (
+            "src/lib.rs",
+            "pub fn make() -> i32 { 1 }\npub fn f() { make().len(); }\n",
+        ),
         ("a.py", "def f(x):\n    x.append(1)\n"),
     ]);
     let msgs = messages(&engine);
@@ -291,4 +309,43 @@ fn rust_trait_impl_members_are_never_unused() {
          pub fn f() {\n    struct L;\n    impl Tr for L { fn go(&self) {} }\n    impl L { fn own(&self) {} }\n}\n",
     )]);
     assert_eq!(unused_methods(&engine), vec!["unused method `own`"]);
+}
+
+#[test]
+fn generic_impl_methods_are_keyed_by_the_bare_type_name() {
+    let engine = load(&[(
+        "src/lib.rs",
+        "pub struct W<T>(T);\n\
+         impl<T> W<T> {\n    pub fn new(t: T) -> Self { W(t) }\n\
+         \x20   fn go(&self) { self.inner(); }\n    fn inner(&self) {}\n}\n\
+         pub fn f() { W::new(1); }\n",
+    )]);
+    assert_eq!(method(&engine, "new", "W").container.as_deref(), Some("W"));
+    assert_eq!(use_count(&engine, &method(&engine, "new", "W")), 1);
+    assert_eq!(use_count(&engine, &method(&engine, "inner", "W")), 1);
+}
+
+#[test]
+fn same_named_members_of_different_trait_impls_are_not_duplicates() {
+    let engine = load(&[(
+        "src/lib.rs",
+        "pub struct X<T>(T);\npub struct A;\npub struct B;\n\
+         impl<T> From<A> for X<T> {\n    fn from(_: A) -> Self { loop {} }\n}\n\
+         impl<T> From<B> for X<T> {\n    fn from(_: B) -> Self { loop {} }\n}\n",
+    )]);
+    let msgs = messages(&engine);
+    assert!(msgs.iter().all(|m| !m.contains("duplicate")), "{msgs:?}");
+}
+
+#[test]
+fn inherent_duplicate_method_is_still_an_error() {
+    let engine = load(&[(
+        "src/lib.rs",
+        "pub struct X;\nimpl X {\n    fn a(&self) {}\n    fn a(&self) {}\n}\n",
+    )]);
+    let msgs = messages(&engine);
+    assert!(
+        msgs.contains(&"duplicate definition `a`".to_string()),
+        "{msgs:?}"
+    );
 }
