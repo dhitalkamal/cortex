@@ -27,11 +27,13 @@ impl<'g> Index<'g> {
         if !found.is_empty() {
             return found;
         }
-        let typed = self.resolve_type_qualified(reference.file, prefix, candidates);
-        if typed.is_empty() {
-            return self.resolve_via_bound(reference, prefix, candidates);
+        // a path headed by a type parameter names a bound's member, never a
+        // concrete type that happens to share the last segment's name
+        let bound = self.resolve_via_bound(reference, prefix, candidates);
+        if !bound.is_empty() {
+            return bound;
         }
-        typed
+        self.resolve_type_qualified(reference.file, prefix, candidates)
     }
 
     /// `T::make()` / `S::Error::error_io`: the path starts at a type parameter
