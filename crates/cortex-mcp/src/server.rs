@@ -5,7 +5,9 @@ use cortex_core::FileId;
 use serde_json::{json, Value};
 
 use crate::args::{num_arg, opt_num_arg, str_arg, validate_identifier, validate_range};
-use crate::compact::{render_context, render_defs, render_dependencies, render_locations};
+use crate::compact::{
+    normalize_rel, render_context, render_defs, render_dependencies, render_locations,
+};
 use crate::format::{pretty, Format};
 use crate::schema::tool_schemas;
 use crate::scope;
@@ -218,7 +220,7 @@ impl Server {
         if std::path::Path::new(path).is_absolute() {
             return None;
         }
-        let rel = path.trim_start_matches("./");
+        let rel = normalize_rel(path)?;
         Some(format!("{}/{rel}", root.trim_end_matches(['/', '\\'])))
     }
 

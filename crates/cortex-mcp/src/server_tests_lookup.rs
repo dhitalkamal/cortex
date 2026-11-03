@@ -132,3 +132,60 @@ fn relative_path_resolves_against_the_loaded_root() {
         .unwrap();
     assert!(deps.contains("src/util.rs"), "{deps}");
 }
+
+fn loaded_compact() -> (Server, String) {
+    let root = format!("{}/fixtures/compact", env!("CARGO_MANIFEST_DIR"));
+    let mut server = Server::new();
+    server
+        .dispatch("load_project", &json!({ "root": root }))
+        .unwrap();
+    (server, root)
+}
+
+#[test]
+fn dotted_relative_paths_resolve_like_the_plain_path() {
+    let (mut server, root) = loaded_compact();
+    let absolute = format!("{root}/src/util.rs");
+    for tool in ["find_usages", "goto_definition", "context"] {
+        let args = |path: &str| json!({ "path": path, "symbol": "helper" });
+        let want = server.dispatch(tool, &args(&absolute)).unwrap();
+        for rel in ["src/../src/util.rs", "./src/./util.rs", "src/x/../util.rs"] {
+            assert_eq!(
+                server.dispatch(tool, &args(rel)).unwrap(),
+                want,
+                "{tool} with {rel}"
+            );
+        }
+    }
+    let want = server
+        .dispatch("dependencies", &json!({ "path": "src/a.rs" }))
+        .unwrap();
+    for rel in ["src/../src/a.rs", "./src/./a.rs", "src/x/../a.rs"] {
+        assert_eq!(
+            server
+                .dispatch("dependencies", &json!({ "path": rel }))
+                .unwrap(),
+            want,
+            "dependencies with {rel}"
+        );
+    }
+}
+
+#[test]
+fn relative_paths_that_escape_the_root_are_not_open() {
+    let (mut server, _root) = loaded_compact();
+    for rel in ["../x.rs", "src/../../x.rs", "../compact/src/util.rs"] {
+        for tool in ["find_usages", "goto_definition", "context"] {
+            assert_eq!(
+                server.dispatch(tool, &json!({ "path": rel, "symbol": "helper" })),
+                Err(format!("file not open: {rel}")),
+                "{tool} with {rel}"
+            );
+        }
+        assert_eq!(
+            server.dispatch("dependencies", &json!({ "path": rel })),
+            Err(format!("file not open: {rel}")),
+            "dependencies with {rel}"
+        );
+    }
+}
