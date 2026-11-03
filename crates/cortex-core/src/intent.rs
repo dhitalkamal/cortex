@@ -27,7 +27,10 @@ pub enum Intent {
     /// Inline a local variable: replace its in-scope uses with its initializer
     /// and remove the declaration. `byte` points at the variable (its
     /// declaration or a use).
-    InlineVariable { file: FileId, byte: usize },
+    InlineVariable {
+        file: FileId,
+        byte: usize,
+    },
 }
 
 /// A suggested edit that resolves a diagnostic. Applied through the same

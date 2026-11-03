@@ -240,9 +240,7 @@ impl Engine {
 
         // delete the whole declaration line (from its line start through the
         // trailing newline), and replace each use with the parenthesized value.
-        let line_start = state
-            .rope
-            .line_to_byte(state.rope.byte_to_line(stmt_span.0));
+        let line_start = state.rope.line_to_byte(state.rope.byte_to_line(stmt_span.0));
         let mut del_end = stmt_span.1;
         if del_end < state.rope.len_bytes() && state.rope.byte_slice(del_end..del_end + 1) == "\n" {
             del_end += 1;

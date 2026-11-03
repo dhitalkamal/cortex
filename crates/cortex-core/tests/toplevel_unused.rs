@@ -30,10 +30,7 @@ fn take(x: LiveType) -> LiveType { x }\n";
     engine.load_files(vec![("a.rs".to_string(), src.to_string())]);
 
     // a private, unused, un-attributed function and a private unused type: flagged.
-    assert!(
-        has_unused(&engine, "dead"),
-        "private unused fn should be flagged"
-    );
+    assert!(has_unused(&engine, "dead"), "private unused fn should be flagged");
     assert!(
         has_unused(&engine, "DeadType"),
         "private unused type should be flagged"
@@ -41,10 +38,7 @@ fn take(x: LiveType) -> LiveType { x }\n";
 
     // everything safe is left alone.
     assert!(!has_unused(&engine, "alive"), "pub api not flagged");
-    assert!(
-        !has_unused(&engine, "used"),
-        "a used private fn not flagged"
-    );
+    assert!(!has_unused(&engine, "used"), "a used private fn not flagged");
     assert!(!has_unused(&engine, "main"), "entry point not flagged");
     assert!(!has_unused(&engine, "a_test"), "#[test] item not flagged");
     assert!(!has_unused(&engine, "LiveType"), "a used type not flagged");
