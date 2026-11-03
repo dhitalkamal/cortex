@@ -221,8 +221,9 @@ pub fn extract_range(
                     None
                 };
                 let mut name = rope.byte_slice(range.clone()).to_string();
-                // rust `use super::*` is recorded as an import named `*`
-                if capture == "import.glob" {
+                // rust `use super::*` and js/ts `export * from "m"` are recorded
+                // as an import named `*`
+                if capture == "import.glob" || capture == "import.star" {
                     name = "*".to_string();
                 }
                 // an item-level macro call may define items: a marker import

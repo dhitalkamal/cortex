@@ -98,6 +98,11 @@ pub(crate) fn import_module_other(node: Node, rope: &Rope) -> Option<String> {
     while let Some(p) = current {
         match p.kind() {
             "import_from_statement" => return p.child_by_field_name("module_name").map(text),
+            // js/ts `export * from "m"`: the module is the source string
+            "export_statement" => {
+                let src = p.child_by_field_name("source")?;
+                return Some(text(src.named_child(0).unwrap_or(src)));
+            }
             "import_statement" => {
                 let src = p.child_by_field_name("source")?;
                 let frag = src.named_child(0).unwrap_or(src);

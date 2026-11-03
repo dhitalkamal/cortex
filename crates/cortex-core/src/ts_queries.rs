@@ -18,6 +18,8 @@ macro_rules! ts_tags {
                  (import_specifier alias: (identifier) @import)\n\
                  (namespace_import (identifier) @import)\n\
                  (import_clause (identifier) @import)\n\
+         (export_statement \"*\" source: (string (string_fragment) @import.star))\n\
+                 (export_statement \"*\" source: (string (string_fragment) @import.star))\n\
 (member_expression object: (identifier) property: (property_identifier) @ref.nsmember)\n\
                  (nested_type_identifier module: (identifier) name: (type_identifier) @ref.nstype)\n\
                  (identifier) @ref\n\

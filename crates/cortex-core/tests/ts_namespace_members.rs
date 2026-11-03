@@ -156,3 +156,49 @@ fn generic_call_and_reexport_chain_count_as_uses() {
     assert_eq!(uses(&e, "src/core/util.ts", "derived"), 1);
     assert_eq!(uses(&e, "src/core/util.ts", "Gen"), 1);
 }
+
+// `export * from "./m"` is a real edge: a non-index module forwards everything
+// m exports, one or more levels deep
+#[test]
+fn export_star_edge_in_a_plain_module_forwards_members() {
+    let e = load(&[
+        ("src/schemas.ts", UTIL),
+        ("src/external.ts", "export * from './schemas.js';\n"),
+        ("src/use.ts", "import * as z from './external.js';\nexport const x = z.helper();\n"),
+    ]);
+    assert_eq!(uses(&e, "src/schemas.ts", "helper"), 1);
+    assert_eq!(uses(&e, "src/schemas.ts", "lonely"), 0);
+}
+
+#[test]
+fn export_star_chain_two_levels_deep() {
+    let e = load(&[
+        ("src/schemas.ts", UTIL),
+        ("src/external.ts", "export * from './schemas.js';\n"),
+        ("src/mid.ts", "export * from './external.js';\n"),
+        ("src/use.ts", "import { helper } from './mid.js';\nexport const x = helper();\n"),
+    ]);
+    assert!(uses(&e, "src/schemas.ts", "helper") >= 1);
+}
+
+#[test]
+fn unrelated_sibling_is_not_reached_by_a_plain_module() {
+    let e = load(&[
+        ("src/schemas.ts", UTIL),
+        ("src/other.ts", "export function helper(): number { return 3; }\n"),
+        ("src/external.ts", "export * from './other.js';\n"),
+        ("src/use.ts", "import * as z from './external.js';\nexport const x = z.helper();\n"),
+    ]);
+    assert_eq!(uses(&e, "src/schemas.ts", "helper"), 0);
+    assert_eq!(uses(&e, "src/other.ts", "helper"), 1);
+}
+
+#[test]
+fn export_star_cycle_terminates() {
+    let e = load(&[
+        ("src/a.ts", "export * from './b.js';\nexport function fa() {}\n"),
+        ("src/b.ts", "export * from './a.js';\n"),
+        ("src/use.ts", "import * as z from './b.js';\nexport const x = z.fa();\n"),
+    ]);
+    assert_eq!(uses(&e, "src/a.ts", "fa"), 1);
+}
