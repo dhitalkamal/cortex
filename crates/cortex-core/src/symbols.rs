@@ -140,6 +140,26 @@ fn import_module_other(node: Node, rope: &Rope) -> Option<String> {
     None
 }
 
+/// ruby: whether a call may reach a method outside the project: it has a
+/// receiver (`OS.mac?`, type unknown) or sits in a subclass, where a bare call
+/// can be a DSL method inherited from a framework base (`url "..."`).
+fn ruby_call_is_open(node: Node) -> bool {
+    let Some(call) = node.parent().filter(|p| p.kind() == "call") else {
+        return false;
+    };
+    if call.child_by_field_name("receiver").is_some() {
+        return true;
+    }
+    let mut cur = call.parent();
+    while let Some(p) = cur {
+        if p.kind() == "class" && p.child_by_field_name("superclass").is_some() {
+            return true;
+        }
+        cur = p.parent();
+    }
+    false
+}
+
 /// go: true when `node` is the `name` of a `pkg.Name` qualified type.
 fn is_qualified_type_name(node: Node) -> bool {
     node.parent().is_some_and(|p| {
@@ -438,6 +458,7 @@ pub fn extract_range(
                     && match lang {
                         Lang::Rust => capture == "ref.use" || crate::rust_paths::is_path_head(node),
                         Lang::Python => capture == "ref.use",
+                        Lang::Ruby => ruby_call_is_open(node),
                         _ => false,
                     };
                 out.push(Symbol {
