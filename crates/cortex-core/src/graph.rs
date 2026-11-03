@@ -215,10 +215,14 @@ impl Graph {
 
     /// Every import statement bringing in `name`, across files.
     pub fn imports_named(&self, name: &str) -> Vec<Symbol> {
-        self.symbols()
+        let mut out: Vec<Symbol> = self
+            .symbols()
             .filter(|s| s.role == SymbolRole::Import && s.name == name)
             .cloned()
-            .collect()
+            .collect();
+        // symbols iterate in hash order; callers take the first hit
+        out.sort_by_key(|s| (s.file, s.start_byte));
+        out
     }
 
     /// An import is used if some reference in its file resolves cross-file
@@ -242,7 +246,8 @@ impl Graph {
     pub fn usages(&self, def: &Symbol) -> Vec<Symbol> {
         let index = crate::index::Index::new(self);
         let is_def = |d: &&Symbol| d.file == def.file && d.start_byte == def.start_byte;
-        self.symbols()
+        let mut out: Vec<Symbol> = self
+            .symbols()
             .filter(|r| r.name == def.name)
             .filter(|r| match r.role {
                 SymbolRole::Ref => index.resolve(r).iter().any(is_def),
@@ -251,7 +256,10 @@ impl Graph {
                 _ => false,
             })
             .cloned()
-            .collect()
+            .collect();
+        // symbols iterate in hash order; fix the order so output is stable
+        out.sort_by_key(|s| (s.file, s.start_byte));
+        out
     }
 
     /// Member uses (`x.name`) that may reach a method because the receiver's
