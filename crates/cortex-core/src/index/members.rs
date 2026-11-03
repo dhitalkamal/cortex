@@ -3,7 +3,7 @@
 
 use super::{family, Index};
 use crate::lang::Lang;
-use crate::types::Symbol;
+use crate::types::{Symbol, SymbolKind};
 
 /// The methods a member use reaches: `precise` when the receiver's type
 /// pinned them, `possible` when only the method name matched.
@@ -27,7 +27,7 @@ impl<'g> Index<'g> {
             .map(|v| {
                 v.iter()
                     .copied()
-                    .filter(|d| d.kind == crate::types::SymbolKind::Method)
+                    .filter(|d| is_member(d, lang))
                     .collect()
             })
             .unwrap_or_default();
@@ -62,4 +62,13 @@ impl<'g> Index<'g> {
             possible: all,
         }
     }
+}
+
+/// Whether a definition can be the target of `receiver.name`: a method, or in
+/// python and ts/js a class nested in a class body (`self.Custom()`).
+fn is_member(d: &Symbol, lang: Option<Lang>) -> bool {
+    d.kind == SymbolKind::Method
+        || (d.kind == SymbolKind::Class
+            && d.container.is_some()
+            && matches!(lang, Some(Lang::Python | Lang::TypeScript | Lang::JavaScript)))
 }
