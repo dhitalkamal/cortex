@@ -306,6 +306,18 @@ impl<'g> Index<'g> {
                     res.depended_by.entry(d.file).or_default().insert(r.file);
                 } else if d.role == SymbolRole::Import && !at_import_site {
                     res.used_imports.insert((d.file, d.start_byte));
+                } else if r.inline_mod.is_some() && d.inline_mod != r.inline_mod {
+                    // rust: an outer item is only visible inside an inline `mod`
+                    // through that mod's own `use super::f`, so that use is used
+                    for imp in self
+                        .imports
+                        .get(&(r.file, r.name.as_str()))
+                        .into_iter()
+                        .flatten()
+                        .filter(|imp| imp.inline_mod == r.inline_mod)
+                    {
+                        res.used_imports.insert((imp.file, imp.start_byte));
+                    }
                 }
             }
         }

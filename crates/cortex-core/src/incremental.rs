@@ -81,6 +81,9 @@ pub fn reindex(
                 *lo = (*lo as isize + delta) as usize;
                 *hi = (*hi as isize + delta) as usize;
             }
+            if let Some(m) = s.inline_mod.as_mut() {
+                *m = (*m as isize + delta) as usize;
+            }
             next.push(s);
         }
         // Otherwise the symbol is inside the edited window; drop it and let the

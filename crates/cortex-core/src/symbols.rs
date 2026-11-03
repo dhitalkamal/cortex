@@ -185,6 +185,11 @@ pub fn extract_range(
     let mut cursor = QueryCursor::new();
     cursor.set_byte_range(lo..hi);
     let mut out = Vec::new();
+    let mod_bodies = if lang == Lang::Rust {
+        crate::symbol_meta::inline_mod_bodies(tree.root_node(), lo, hi)
+    } else {
+        vec![]
+    };
 
     let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
     while let Some(m) = it.next() {
@@ -290,6 +295,7 @@ pub fn extract_range(
                     exported,
                     attributed,
                     quiet,
+                    inline_mod: crate::symbol_meta::inline_mod_at(&mod_bodies, range.start),
                 });
             }
         }
