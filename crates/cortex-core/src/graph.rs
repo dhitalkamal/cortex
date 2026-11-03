@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use crate::lang::Lang;
+use crate::pkg_exports::Packages;
 use crate::test_globals::TestEnvs;
 use crate::tsconfig::PathAliases;
 use crate::types::{Diagnostic, FileId, Symbol, SymbolKind, SymbolRole};
@@ -27,6 +28,8 @@ pub struct Graph {
     ts_aliases: PathAliases,
     /// test runners declared by package.json files
     test_envs: TestEnvs,
+    /// workspace packages (name and exports map) from package.json files
+    packages: Packages,
 }
 
 impl Graph {
@@ -132,6 +135,11 @@ impl Graph {
     /// globals resolve in that package's test files.
     pub fn add_package_json(&mut self, dir: &str, text: &str) {
         self.test_envs.add_package_json(dir, text);
+        self.packages.add_package_json(dir, text);
+    }
+
+    pub(crate) fn packages(&self) -> &Packages {
+        &self.packages
     }
 
     /// Whether `name` is a test-runner global in `file` (see test_globals).

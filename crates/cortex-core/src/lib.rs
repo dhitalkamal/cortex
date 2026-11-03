@@ -36,6 +36,7 @@ mod symbol_meta;
 pub mod symbols;
 pub mod tags;
 mod test_globals;
+mod pkg_exports;
 mod ts_ns;
 mod ts_refs;
 pub mod tsconfig;
