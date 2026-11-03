@@ -156,7 +156,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             // (impl members inside a fn body may satisfy a trait)
             SymbolRole::Def
                 if s.scope.is_some()
-                    && s.container.is_none()
+                    && !(s.container.is_some() && g.lang_of(s.file) == Some(Lang::Rust))
                     && !is_underscore_item(g, s)
                     && s.kind != SymbolKind::Binding
                     && res.usage_count(s) == 0 =>

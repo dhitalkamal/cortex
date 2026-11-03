@@ -250,6 +250,13 @@ pub fn extract_range(
                 if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(node) {
                     continue;
                 }
+                // only an item-level macro call can define items
+                if lang == Lang::Rust
+                    && capture == "import.macro"
+                    && !crate::rust_paths::is_item_level_macro(node)
+                {
+                    continue;
+                }
                 if lang == Lang::Rust
                     && capture.starts_with("def")
                     && node.parent().is_some_and(|p| p.kind() == "token_tree")
