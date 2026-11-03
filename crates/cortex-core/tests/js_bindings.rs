@@ -61,3 +61,13 @@ fn bare_identifier_use_is_checked() {
     assert_eq!(got.len(), 1, "{got:?}");
     assert!(got[0].contains("missing"), "{got:?}");
 }
+
+// browser and node globals are ambient in every js file: a script outside any
+// node package has no package.json to declare them, and the same names are
+// real globals in both hosts
+#[test]
+fn browser_globals_resolve_in_plain_script() {
+    assert_clean(
+        "const el = document.getElementById('x');\nwindow.addEventListener('load', () => console.log(el, navigator.userAgent));\n",
+    );
+}
