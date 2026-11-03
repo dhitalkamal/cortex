@@ -54,7 +54,7 @@ impl<'g> Index<'g> {
         };
         let Some(ty) = m.container.as_deref() else {
             return MemberTargets {
-                precise: vec![],
+                precise: self.namespace_members(m, lang),
                 possible: all,
             };
         };
@@ -78,6 +78,27 @@ impl<'g> Index<'g> {
             precise: vec![],
             possible: all,
         }
+    }
+
+    /// ts/js: the members of a namespace the receiver names (`Std.Props`,
+    /// `util.make()`): non-method defs of that name whose container is the
+    /// receiver. Same-named namespaces in other files merge.
+    fn namespace_members(&self, m: &Symbol, lang: Option<Lang>) -> Vec<&'g Symbol> {
+        let Some(recv) = m
+            .module
+            .as_deref()
+            .and_then(|x| x.strip_prefix(crate::member_refs::RECV_PREFIX))
+        else {
+            return vec![];
+        };
+        self.defs
+            .get(&(lang, m.name.as_str()))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|d| d.kind != crate::types::SymbolKind::Method)
+            .filter(|d| d.container.as_deref() == Some(recv))
+            .collect()
     }
 }
 
