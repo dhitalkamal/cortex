@@ -9,6 +9,7 @@ use crate::graph::Graph;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolRole};
 
+mod rust_mods;
 mod rust_qualified;
 
 /// Borrowed lookup tables over one graph. Candidate lists keep the graph's
@@ -23,7 +24,9 @@ pub struct Index<'g> {
     /// imports by (file, bound name)
     imports: HashMap<(FileId, &'g str), Vec<&'g Symbol>>,
     /// files by module path
-    modules: HashMap<&'g [String], Vec<FileId>>,
+    modules: HashMap<Vec<String>, Vec<FileId>>,
+    /// module paths set by rust `#[path]` mod declarations, over the file path
+    module_overrides: HashMap<FileId, Vec<String>>,
 }
 
 /// The result of resolving every reference in the graph once.
@@ -81,9 +84,11 @@ impl<'g> Index<'g> {
         {
             list.sort_by_key(|s| (s.file, s.start_byte));
         }
-        let mut modules: HashMap<&[String], Vec<FileId>> = HashMap::new();
+        let module_overrides = rust_mods::path_overrides(graph);
+        let mut modules: HashMap<Vec<String>, Vec<FileId>> = HashMap::new();
         for (f, mp) in graph.modules() {
-            modules.entry(mp.as_slice()).or_default().push(*f);
+            let mp = module_overrides.get(f).unwrap_or(mp);
+            modules.entry(mp.clone()).or_default().push(*f);
         }
         Self {
             graph,
@@ -91,6 +96,7 @@ impl<'g> Index<'g> {
             file_defs,
             imports,
             modules,
+            module_overrides,
         }
     }
 
@@ -224,6 +230,14 @@ impl<'g> Index<'g> {
         found
     }
 
+    /// A file's module path: a rust `#[path]` declaration's, else its own.
+    fn module_of(&self, file: FileId) -> &[String] {
+        self.module_overrides
+            .get(&file)
+            .map(Vec::as_slice)
+            .unwrap_or_else(|| self.graph.module_of(file))
+    }
+
     /// The module path an import prefix in `file` points at: a tsconfig path
     /// alias first (ts/tsx), then the language's own import grammar.
     pub(super) fn target_module(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
@@ -234,7 +248,7 @@ impl<'g> Index<'g> {
                 return Some(t);
             }
         }
-        crate::module::resolve_import(g.module_of(file), g.dir_of(file), prefix, lang)
+        crate::module::resolve_import(self.module_of(file), g.dir_of(file), prefix, lang)
     }
 
     /// Whether a qualified import names a module that is one of the loaded

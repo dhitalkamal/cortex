@@ -109,3 +109,20 @@ pub(crate) fn skip_use(node: Node) -> bool {
         || matches!(parent.kind(), "label" | "extern_crate_declaration")
         || in_use_item(node)
 }
+
+/// The `#[path = "x.rs"]` value on the `mod` item whose name is `node`, read
+/// from the attribute items just before it. `None` when there is no path.
+pub(crate) fn mod_path_attr(node: Node, rope: &Rope) -> Option<String> {
+    let item = node.parent().filter(|p| p.kind() == "mod_item")?;
+    let mut prev = item.prev_named_sibling();
+    while let Some(attr) = prev.filter(|a| a.kind() == "attribute_item") {
+        let text = rope.byte_slice(attr.byte_range()).to_string();
+        let inner = text.trim_start_matches("#[").trim_end_matches(']').trim();
+        if let Some(rest) = inner.strip_prefix("path") {
+            let value = rest.trim_start().strip_prefix('=')?.trim();
+            return Some(value.trim_matches('"').to_string());
+        }
+        prev = attr.prev_named_sibling();
+    }
+    None
+}

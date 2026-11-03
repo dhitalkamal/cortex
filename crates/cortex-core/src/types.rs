@@ -29,6 +29,8 @@ pub enum SymbolKind {
     Binding,
     /// A named constant: a Rust `const` or `static` item.
     Const,
+    /// A Rust `mod name;` declaration; its `module` holds a `#[path]` value.
+    Module,
 }
 
 impl SymbolKind {
@@ -45,6 +47,7 @@ impl SymbolKind {
             "ref.type" => SymbolKind::TypeRef,
             "def.binding" => SymbolKind::Binding,
             "def.const" => SymbolKind::Const,
+            "def.module" => SymbolKind::Module,
             c if c.starts_with("def") => SymbolKind::Function,
             _ => SymbolKind::Reference,
         }
@@ -64,6 +67,7 @@ impl SymbolKind {
             SymbolKind::TypeRef => "type reference",
             SymbolKind::Binding => "binding",
             SymbolKind::Const => "constant",
+            SymbolKind::Module => "module",
         }
     }
 
@@ -76,6 +80,7 @@ impl SymbolKind {
             SymbolKind::Reference | SymbolKind::TypeRef => "·",
             SymbolKind::Binding => "-",
             SymbolKind::Const => "c",
+            SymbolKind::Module => "m",
         }
     }
 }

@@ -15,6 +15,8 @@ pub struct Graph {
     modules: HashMap<FileId, Vec<String>>,
     dirs: HashMap<FileId, Vec<String>>,
     raw_dirs: HashMap<FileId, String>,
+    /// normalized file paths, for resolving rust `#[path = ".."]` targets
+    raw_paths: HashMap<FileId, String>,
     /// True once a whole project has been loaded (not just hand-opened files).
     /// Top-level unused-detection is only sound in this closed-world mode.
     whole_program: bool,
@@ -71,6 +73,16 @@ impl Graph {
     /// package key: one directory is one package.
     pub fn set_file_raw_dir(&mut self, file: FileId, dir: String) {
         self.raw_dirs.insert(file, dir);
+    }
+
+    /// Record a file's normalized path (see `module::raw_path_key`).
+    pub fn set_file_raw_path(&mut self, file: FileId, path: String) {
+        self.raw_paths.insert(file, path);
+    }
+
+    /// Every file's normalized path.
+    pub(crate) fn raw_paths(&self) -> impl Iterator<Item = (&FileId, &String)> {
+        self.raw_paths.iter()
     }
 
     pub(crate) fn raw_dir_of(&self, file: FileId) -> &str {
