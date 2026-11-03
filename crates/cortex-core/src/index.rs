@@ -13,13 +13,14 @@ use crate::graph::Graph;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
-mod resolve_all;
-mod rust_local;
-mod rust_module_uses;
 mod fxmap;
 mod members;
+mod resolve_all;
+mod rust_local;
 mod rust_mods;
+mod rust_module_uses;
 mod rust_qualified;
+mod targets;
 mod ts_modules;
 
 /// Borrowed lookup tables over one graph. Candidate lists keep the graph's
@@ -204,8 +205,8 @@ impl<'g> Index<'g> {
         // js/ts: a module-level method (a class or object literal member) is
         // reached through its object; a function nested in a method also
         // carries the method kind but has a scope and is found above
-        let by_object = python
-            || matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
+        let by_object =
+            python || matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
         let innermost = same_file
             .iter()
             .copied()
@@ -238,9 +239,12 @@ impl<'g> Index<'g> {
                 // a module-level const is scoped to the whole file while its
                 // `type` twin is not; a type position names the type
                 if reference.kind == SymbolKind::TypeRef {
-                    merged.extend(same_file.iter().copied().filter(|d| {
-                        d.scope.is_none() && is_type_def(d.kind)
-                    }));
+                    merged.extend(
+                        same_file
+                            .iter()
+                            .copied()
+                            .filter(|d| d.scope.is_none() && is_type_def(d.kind)),
+                    );
                 }
                 return merged;
             }
@@ -318,12 +322,10 @@ impl<'g> Index<'g> {
         let js_like = matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
         if js_like
             && imports.iter().all(|imp| {
-                imp.module
-                    .as_deref()
-                    .is_some_and(|m| {
-                        crate::module::is_bare_package_specifier(m)
-                            && !self.graph.packages().is_workspace(m)
-                    })
+                imp.module.as_deref().is_some_and(|m| {
+                    crate::module::is_bare_package_specifier(m)
+                        && !self.graph.packages().is_workspace(m)
+                })
             })
         {
             return imports.to_vec();
@@ -406,97 +408,5 @@ impl<'g> Index<'g> {
             return imports.to_vec();
         }
         found
-    }
-
-    /// A file's module path: a rust `#[path]` declaration's, else its own.
-    fn module_of(&self, file: FileId) -> &[String] {
-        self.module_overrides
-            .get(&file)
-            .map(Vec::as_slice)
-            .unwrap_or_else(|| self.graph.module_of(file))
-    }
-
-    /// The module path an import prefix in `file` points at: a tsconfig path
-    /// alias first (ts/tsx), then the language's own import grammar.
-    pub(super) fn target_module(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
-        if let Some(hit) = self
-            .memo
-            .target_module
-            .borrow()
-            .get(&file)
-            .and_then(|m| m.get(prefix))
-        {
-            return hit.clone();
-        }
-        let found = self.target_module_uncached(file, prefix);
-        self.memo
-            .target_module
-            .borrow_mut()
-            .entry(file)
-            .or_default()
-            .insert(prefix.to_string(), found.clone());
-        found
-    }
-
-    fn target_module_uncached(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
-        let g = self.graph;
-        let lang = g.lang_of(file)?;
-        if matches!(lang, Lang::TypeScript | Lang::Tsx) {
-            if let Some(t) = g.ts_aliases().resolve(prefix) {
-                return Some(t);
-            }
-        }
-        // a workspace package named by a bare specifier: its exports map
-        if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
-            if let Some(cands) = g.packages().resolve(prefix) {
-                return cands
-                    .iter()
-                    .find(|c| self.modules.contains_key(*c))
-                    .or(cands.first())
-                    .cloned();
-            }
-        }
-        crate::module::resolve_import(self.module_of(file), g.dir_of(file), prefix, lang)
-    }
-
-    /// Whether a qualified import names a module that is one of the loaded
-    /// files.
-    pub fn import_targets_project(&self, import: &Symbol) -> bool {
-        import
-            .module
-            .as_deref()
-            .and_then(|prefix| self.target_module(import.file, prefix))
-            .is_some_and(|t| self.modules.contains_key(t.as_slice()))
-    }
-
-    /// Imports that bring each definition into another file, keyed by the
-    /// definition's (file, start byte): one per importing line. Kept apart
-    /// from `Resolution` so diagnostics do not pay for it.
-    pub fn import_counts(&self) -> HashMap<(FileId, usize), usize> {
-        let mut out: HashMap<(FileId, usize), usize> = HashMap::new();
-        for imp in self
-            .graph
-            .symbols()
-            .filter(|s| s.role == SymbolRole::Import)
-        {
-            // resolve the imported name as a use in the importing file; the
-            // resolver already follows the import (and rust re-exports)
-            let as_use = Symbol {
-                role: SymbolRole::Ref,
-                module: None,
-                scope: None,
-                ..imp.clone()
-            };
-            let mut seen: HashSet<(FileId, usize)> = HashSet::new();
-            for d in self.resolve(&as_use) {
-                if d.role == SymbolRole::Def
-                    && d.file != imp.file
-                    && seen.insert((d.file, d.start_byte))
-                {
-                    *out.entry((d.file, d.start_byte)).or_default() += 1;
-                }
-            }
-        }
-        out
     }
 }
