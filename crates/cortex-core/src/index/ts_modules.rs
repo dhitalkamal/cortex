@@ -37,14 +37,20 @@ impl<'g> Index<'g> {
             .collect()
     }
 
-    /// Defs a barrel re-exports: when a target file is an `index` module, the
-    /// module-level defs under its directory. The graph keeps no `export *`
-    /// edges, so the directory stands in for them.
+    /// Module-level defs that `files` forward without defining: through their
+    /// `export * from` edges, followed transitively; failing that, for an
+    /// `index` module whose named re-exports the graph does not keep, the
+    /// defs under its directory.
     pub(super) fn barrel_defs(
         &self,
         files: &HashSet<FileId>,
         candidates: &[&'g Symbol],
     ) -> Vec<&'g Symbol> {
+        let reached = self.star_reach(files);
+        let through = module_level(candidates, &reached);
+        if !through.is_empty() {
+            return through;
+        }
         let dirs: Vec<&str> = files
             .iter()
             .filter(|f| self.graph.is_index_file(**f))
@@ -61,6 +67,28 @@ impl<'g> Index<'g> {
                         .any(|dir| under_dir(self.graph.raw_dir_of(d.file), dir))
             })
             .collect()
+    }
+
+    /// The files `export * from` leads to from `files`, transitively and
+    /// without the starting files themselves (cycles end at a visited file).
+    fn star_reach(&self, files: &HashSet<FileId>) -> HashSet<FileId> {
+        let mut seen: HashSet<FileId> = files.clone();
+        let mut reached = HashSet::new();
+        let mut todo: Vec<FileId> = files.iter().copied().collect();
+        while let Some(f) = todo.pop() {
+            for edge in self.imports.get(&(f, "*")).into_iter().flatten() {
+                let Some(spec) = edge.module.as_deref() else {
+                    continue;
+                };
+                for t in self.module_files(f, spec) {
+                    if seen.insert(t) {
+                        reached.insert(t);
+                        todo.push(t);
+                    }
+                }
+            }
+        }
+        reached
     }
 }
 

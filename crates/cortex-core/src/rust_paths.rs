@@ -13,7 +13,14 @@ pub(crate) fn qualifier(node: Node, rope: &Rope) -> Option<String> {
         return None;
     }
     let path = parent.child_by_field_name("path")?;
-    Some(rope.byte_slice(path.byte_range()).to_string())
+    let text = rope.byte_slice(path.byte_range()).to_string();
+    // `Self::f` in an impl (or a trait) is the type's own `f`
+    if text == "Self" {
+        if let Some(ty) = crate::symbol_meta::container_of(node, rope) {
+            return Some(ty);
+        }
+    }
+    Some(text)
 }
 
 /// Whether a captured rust ref should be dropped: a name inside a `use` item

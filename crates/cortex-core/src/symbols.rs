@@ -165,6 +165,17 @@ pub fn extract_range(
                 if container.is_some() && kind == SymbolKind::Function {
                     kind = SymbolKind::Method;
                 }
+                // js/ts: a namespace member is not a method, but its
+                // container names the namespace for `N.member` lookups
+                let container = match container {
+                    None if role == SymbolRole::Def
+                        && kind != SymbolKind::Binding
+                        && matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) =>
+                    {
+                        crate::symbol_meta::namespace_container(node, rope)
+                    }
+                    c => c,
+                };
                 let range = node.byte_range();
                 let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
                 // a rust `use` item (and its groups) is walked once for both
@@ -210,8 +221,9 @@ pub fn extract_range(
                     None
                 };
                 let mut name = rope.byte_slice(range.clone()).to_string();
-                // rust `use super::*` is recorded as an import named `*`
-                if capture == "import.glob" {
+                // rust `use super::*` and js/ts `export * from "m"` are recorded
+                // as an import named `*`
+                if capture == "import.glob" || capture == "import.star" {
                     name = "*".to_string();
                 }
                 // an item-level macro call may define items: a marker import

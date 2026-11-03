@@ -19,7 +19,8 @@ fn go_capitalized_method_on_capitalized_type() {
     let src = "package p\ntype Cmd struct{}\nfunc (c *Cmd) Reset() {}\nfunc (c *Cmd) reset() {}\ntype priv struct{}\nfunc (p priv) Reset2() {}\n";
     assert_eq!(note("p/a.go", src, "Reset"), Some("exported"));
     assert_eq!(note("p/a.go", src, "reset"), None);
-    assert_eq!(note("p/a.go", src, "Reset2"), None);
+    // an exported name may satisfy an outside interface whatever the receiver
+    assert_eq!(note("p/a.go", src, "Reset2"), Some("exported"));
 }
 
 #[test]
