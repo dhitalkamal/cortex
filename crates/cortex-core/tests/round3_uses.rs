@@ -60,7 +60,7 @@ fn exported_toplevel_without_uses_is_noted_in_whole_program_mode() {
     let e = load(&[("m.py", src)]);
     assert_eq!(e.graph().reach_note(&def(&e, "m.py", "api")), Some("exported"));
     assert_eq!(e.graph().reach_note(&def(&e, "m.py", "_private")), None);
-    assert_eq!(e.graph().reach_note(&def(&e, "m.py", "m")), None);
+    assert_eq!(e.graph().reach_note(&def(&e, "m.py", "m")), Some("exported")); // public method of a public class
     // an open file is not a closed world
     let mut open = Engine::new();
     open.open("m.py", src);

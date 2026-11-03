@@ -113,6 +113,11 @@ impl Graph {
         self.modules.iter()
     }
 
+    /// The symbols of one file.
+    pub(crate) fn symbols_of(&self, file: FileId) -> impl Iterator<Item = &Symbol> {
+        self.files.get(&file).into_iter().flatten()
+    }
+
     pub(crate) fn symbols(&self) -> impl Iterator<Item = &Symbol> {
         self.files.values().flatten()
     }
