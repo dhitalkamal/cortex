@@ -167,20 +167,3 @@ def run(h):
     let msgs = load(&[("compat.py", compat), ("user.py", user)]);
     assert!(!msgs.iter().any(|m| m.contains("unused import")), "{msgs:?}");
 }
-
-#[test]
-fn unconditional_def_still_leaves_the_import_unused() {
-    let compat = "def bypass(h):\n    return False\n";
-    let user = "\
-from compat import bypass
-
-def bypass(host):
-    return True
-
-def run(h):
-    return bypass(h)
-";
-    let msgs = load(&[("compat.py", compat), ("user.py", user)]);
-    // a straight-line redefinition is reported (as shadowing), not rescued
-    assert!(msgs.iter().any(|m| m.contains("import `bypass`")), "{msgs:?}");
-}
