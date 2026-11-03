@@ -20,8 +20,15 @@ fn rust_inlines_a_local_and_removes_the_declaration() {
     let out = engine.text(file);
 
     // the declaration is gone and both uses became the parenthesized initializer.
-    assert!(!out.contains("let x"), "declaration should be removed: {out}");
-    assert_eq!(out.matches("(1 + 2)").count(), 2, "both uses inlined: {out}");
+    assert!(
+        !out.contains("let x"),
+        "declaration should be removed: {out}"
+    );
+    assert_eq!(
+        out.matches("(1 + 2)").count(),
+        2,
+        "both uses inlined: {out}"
+    );
     assert!(!out.contains(" x "), "no bare `x` should remain: {out}");
 }
 

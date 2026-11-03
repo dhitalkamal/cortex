@@ -133,6 +133,7 @@ fn is_go_local_scope(kind: &str) -> bool {
     matches!(
         kind,
         "block"
+            | "type_spec"
             | "if_statement"
             | "for_statement"
             | "expression_switch_statement"
