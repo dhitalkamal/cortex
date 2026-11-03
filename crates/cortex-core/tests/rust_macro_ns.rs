@@ -24,9 +24,9 @@ fn value_import_still_clashes_with_a_fn() {
 }
 
 #[test]
-fn import_used_as_macro_and_value_still_clashes() {
+fn macro_import_clashes_with_nothing_even_when_the_value_is_called() {
     let msgs = messages("use a::json;\nfn json() {}\npub fn f() { json!(1); json(); }\n");
-    assert!(msgs.iter().any(|m| m.contains("shadowed")), "{msgs:?}");
+    assert!(!msgs.iter().any(|m| m.contains("shadowed")), "{msgs:?}");
 }
 
 #[test]

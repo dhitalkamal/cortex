@@ -176,21 +176,14 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
     let index = Index::new(g);
     let res = index.resolve_all();
     let hints = TraitHints::new(g, &res);
-    // rust names a file only uses in macro position (`json!`): a macro lives
-    // in its own namespace, so a value of that name cannot clash with it
-    let mut macro_only: HashSet<(FileId, &str)> = HashSet::new();
-    let mut value_used: HashSet<(FileId, &str)> = HashSet::new();
-    for s in g.symbols().filter(|s| s.role == SymbolRole::Ref) {
-        if g.lang_of(s.file) != Some(Lang::Rust) {
-            continue;
-        }
-        if s.attributed {
-            macro_only.insert((s.file, s.name.as_str()));
-        } else {
-            value_used.insert((s.file, s.name.as_str()));
-        }
-    }
-    macro_only.retain(|k| !value_used.contains(k));
+    // rust names a file invokes as a macro (`json!`): a macro lives in its own
+    // namespace, so a local value of that name (`fn json`) cannot clash with it
+    let macro_only: HashSet<(FileId, &str)> = g
+        .symbols()
+        .filter(|s| s.role == SymbolRole::Ref && s.attributed)
+        .filter(|s| g.lang_of(s.file) == Some(Lang::Rust))
+        .map(|s| (s.file, s.name.as_str()))
+        .collect();
 
     for s in g.symbols() {
         match s.role {
