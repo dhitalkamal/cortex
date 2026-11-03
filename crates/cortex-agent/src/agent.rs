@@ -66,7 +66,7 @@ impl Agent {
         graph
             .definitions()
             .into_iter()
-            .map(|d| self.def_info_with(&d, resolution.usage_count(&d)))
+            .map(|d| self.def_info_with(&d, resolution.use_count(&d)))
             .collect()
     }
 
@@ -74,13 +74,7 @@ impl Agent {
     pub fn context(&self, file: FileId, byte: usize) -> Option<SymbolContext> {
         let def = self.def_at(file, byte)?;
         let defined_at = self.location(&def);
-        let usages: Vec<Location> = self
-            .engine
-            .graph()
-            .usages(&def)
-            .iter()
-            .map(|u| self.location(u))
-            .collect();
+        let usages = self.usage_locations(&def);
         Some(SymbolContext {
             name: def.name.clone(),
             kind: def.kind.label().into(),
@@ -217,7 +211,7 @@ impl Agent {
     }
 
     fn def_info(&self, d: &Symbol) -> DefInfo {
-        self.def_info_with(d, self.engine.graph().usages(d).len())
+        self.def_info_with(d, self.engine.graph().use_count(d))
     }
 
     fn def_info_with(&self, d: &Symbol, usage_count: usize) -> DefInfo {
@@ -260,12 +254,25 @@ impl Agent {
             return vec![];
         };
         let graph = self.engine.graph();
-        let calls = graph.usages(&d).into_iter().map(|u| self.location(&u));
         let imports = graph.importers(&d).into_iter().map(|i| Location {
             kind: Some("import"),
             ..self.location(&i)
         });
-        calls.chain(imports).collect()
+        self.usage_locations(&d).into_iter().chain(imports).collect()
+    }
+
+    /// Exact uses first, then member uses (`x.name`) whose receiver type is
+    /// unknown, tagged `kind: "maybe"`. They are listed so a method is never
+    /// reported dead while a same-named call exists, but tagged so callers
+    /// can tell them from resolved uses. Rename never touches them.
+    fn usage_locations(&self, def: &Symbol) -> Vec<Location> {
+        let graph = self.engine.graph();
+        let exact = graph.usages(def).into_iter().map(|u| self.location(&u));
+        let maybe = graph.possible_usages(def).into_iter().map(|u| Location {
+            kind: Some("maybe"),
+            ..self.location(&u)
+        });
+        exact.chain(maybe).collect()
     }
 
     /// Rename through the engine: the agent supplies a position and a new name,

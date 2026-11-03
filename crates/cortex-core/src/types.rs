@@ -7,6 +7,12 @@ pub enum SymbolRole {
     Def,
     Ref,
     Import,
+    /// `receiver.name` where the receiver's type is not known to the grammar
+    /// query: a method call, property read, or method passed as a value.
+    /// Resolved separately from plain references (see `Index::member_targets`);
+    /// `container` holds the receiver's type when cheaply known, and `module`
+    /// is `Some("self")` when that type came from a `self`/`this` receiver.
+    MemberRef,
 }
 
 /// What a definition is — the vocabulary an outline/structure view needs.

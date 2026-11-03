@@ -301,6 +301,9 @@ pub fn extract_range(
         }
     }
 
+    // `receiver.name` member uses, resolved later by receiver type
+    out.extend(crate::member_refs::extract(tree, rope, file, lo, hi, lang));
+
     // rust: `{name}` captures in format strings are uses the grammar can't see
     if lang == Lang::Rust {
         out.extend(crate::rust_format::format_refs(tree, rope, file, lo, hi));

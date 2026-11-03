@@ -175,10 +175,28 @@ pub(crate) fn is_attributed(node: Node, lang: Lang) -> bool {
     if lang != Lang::Rust {
         return false;
     }
+    if in_trait_impl(node) {
+        return true;
+    }
     // the item is the name's parent (function_item, struct_item, ...).
     node.parent()
         .and_then(|item| item.prev_sibling())
         .is_some_and(|s| s.kind() == "attribute_item")
+}
+
+/// Whether the item is a member of `impl Trait for Type`: the trait, not a
+/// call site in the program, is what reaches it.
+fn in_trait_impl(node: Node) -> bool {
+    let mut cur = node.parent();
+    while let Some(p) = cur {
+        match p.kind() {
+            "impl_item" => return p.child_by_field_name("trait").is_some(),
+            // a nested fn body is a different item
+            "function_item" if p.child_by_field_name("name") != Some(node) => return false,
+            _ => cur = p.parent(),
+        }
+    }
+    false
 }
 
 /// The first child of `node` (named or anonymous) with the given kind.

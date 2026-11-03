@@ -34,6 +34,9 @@ pub struct Resolution<'g> {
     /// definition key (file, start byte) -> references resolving to it, in
     /// graph symbol order
     usages: HashMap<(FileId, usize), Vec<&'g Symbol>>,
+    /// method definition key -> member uses (`x.name`) that may reach it
+    /// because the receiver's type is unknown
+    possible: HashMap<(FileId, usize), Vec<&'g Symbol>>,
     /// references that resolved to nothing, by address in the graph
     unresolved: HashSet<*const Symbol>,
     /// imports (file, start byte) that some reference in their file uses
@@ -42,6 +45,13 @@ pub struct Resolution<'g> {
     depends_on: HashMap<FileId, BTreeSet<FileId>>,
     /// file -> files referencing definitions it owns
     depended_by: HashMap<FileId, BTreeSet<FileId>>,
+}
+
+/// The methods a member use reaches: `precise` when the receiver's type
+/// pinned them, `possible` when only the method name matched.
+pub(crate) struct MemberTargets<'g> {
+    pub precise: Vec<&'g Symbol>,
+    pub possible: Vec<&'g Symbol>,
 }
 
 /// defs are keyed by language family so .ts and .tsx resolve to each other
@@ -73,7 +83,7 @@ impl<'g> Index<'g> {
                     .entry((s.file, s.name.as_str()))
                     .or_default()
                     .push(s),
-                SymbolRole::Ref => {}
+                SymbolRole::Ref | SymbolRole::MemberRef => {}
             }
         }
         // the graph iterates in hash order, so fix the candidate order here
@@ -104,6 +114,10 @@ impl<'g> Index<'g> {
     /// rules: innermost covering scoped def, then same-file module-level defs,
     /// then imported cross-file defs.
     pub fn resolve(&self, reference: &Symbol) -> Vec<&'g Symbol> {
+        // member uses resolve through `member_targets`, never by bare name
+        if reference.role == SymbolRole::MemberRef {
+            return vec![];
+        }
         let g = self.graph;
         let lang = g.lang_of(reference.file);
         let candidates: &[&Symbol] = self
@@ -230,6 +244,56 @@ impl<'g> Index<'g> {
         found
     }
 
+    /// Where a member use `receiver.name` may point. A receiver whose type
+    /// is known resolves to that type's method; for rust and go (static
+    /// dispatch) that is the whole answer. Python and ts/js can override, so
+    /// the same-named methods elsewhere stay possible. A receiver typed as a
+    /// builtin (`Vec`, `str`) reaches no project method. Anything else could
+    /// be any same-named method of the language.
+    pub(crate) fn member_targets(&self, m: &Symbol) -> MemberTargets<'g> {
+        let lang = family(self.graph.lang_of(m.file));
+        let all: Vec<&'g Symbol> = self
+            .defs
+            .get(&(lang, m.name.as_str()))
+            .map(|v| {
+                v.iter()
+                    .copied()
+                    .filter(|d| d.kind == crate::types::SymbolKind::Method)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let none = MemberTargets {
+            precise: vec![],
+            possible: vec![],
+        };
+        let Some(ty) = m.container.as_deref() else {
+            return MemberTargets {
+                precise: vec![],
+                possible: all,
+            };
+        };
+        let (exact, rest): (Vec<_>, Vec<_>) = all
+            .iter()
+            .copied()
+            .partition(|d| d.container.as_deref() == Some(ty));
+        if !exact.is_empty() {
+            let static_dispatch = matches!(lang, Some(Lang::Rust | Lang::Go));
+            return MemberTargets {
+                precise: exact,
+                possible: if static_dispatch { vec![] } else { rest },
+            };
+        }
+        let own_type = m.module.as_deref() == Some(crate::member_refs::SELF_RECEIVER);
+        let project_type = self.defs.contains_key(&(lang, ty));
+        if !own_type && !project_type && lang.is_some_and(|l| l.is_builtin(ty)) {
+            return none;
+        }
+        MemberTargets {
+            precise: vec![],
+            possible: all,
+        }
+    }
+
     /// A file's module path: a rust `#[path]` declaration's, else its own.
     fn module_of(&self, file: FileId) -> &[String] {
         self.module_overrides
@@ -265,6 +329,7 @@ impl<'g> Index<'g> {
     pub fn resolve_all(&self) -> Resolution<'g> {
         let mut res = Resolution {
             usages: HashMap::new(),
+            possible: HashMap::new(),
             unresolved: HashSet::new(),
             used_imports: HashSet::new(),
             depends_on: HashMap::new(),
@@ -321,6 +386,19 @@ impl<'g> Index<'g> {
                 }
             }
         }
+        for m in self
+            .graph
+            .symbols()
+            .filter(|s| s.role == SymbolRole::MemberRef)
+        {
+            let t = self.member_targets(m);
+            for d in t.precise {
+                res.usages.entry((d.file, d.start_byte)).or_default().push(m);
+            }
+            for d in t.possible {
+                res.possible.entry((d.file, d.start_byte)).or_default().push(m);
+            }
+        }
         res
     }
 }
@@ -337,6 +415,21 @@ impl Resolution<'_> {
     /// Number of references resolving to a definition.
     pub fn usage_count(&self, def: &Symbol) -> usize {
         self.usages_of(def).len()
+    }
+
+    /// Member uses (`x.name`) that may reach a method because the receiver's
+    /// type is unknown. Not part of `usages_of`, which stays exact.
+    pub fn possible_usages_of(&self, def: &Symbol) -> &[&Symbol] {
+        self.possible
+            .get(&(def.file, def.start_byte))
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Exact plus possible uses: what an outline count and unused-method
+    /// detection should look at.
+    pub fn use_count(&self, def: &Symbol) -> usize {
+        self.usage_count(def) + self.possible_usages_of(def).len()
     }
 
     /// Whether a reference resolved to nothing.

@@ -188,22 +188,48 @@ impl Graph {
     /// find-usages.
     pub fn usages(&self, def: &Symbol) -> Vec<Symbol> {
         let index = crate::index::Index::new(self);
+        let is_def = |d: &&Symbol| d.file == def.file && d.start_byte == def.start_byte;
         self.symbols()
-            .filter(|r| r.role == SymbolRole::Ref && r.name == def.name)
-            .filter(|r| {
-                index
-                    .resolve(r)
-                    .iter()
-                    .any(|d| d.file == def.file && d.start_byte == def.start_byte)
+            .filter(|r| r.name == def.name)
+            .filter(|r| match r.role {
+                SymbolRole::Ref => index.resolve(r).iter().any(|d| is_def(d)),
+                // a member use whose receiver type pinned this method
+                SymbolRole::MemberRef => index.member_targets(r).precise.iter().any(is_def),
+                _ => false,
             })
             .cloned()
             .collect()
     }
 
+    /// Member uses (`x.name`) that may reach a method because the receiver's
+    /// type is unknown. Kept out of `usages` so find-usages and rename stay
+    /// exact; outline counts and unused-method detection add them back.
+    pub fn possible_usages(&self, def: &Symbol) -> Vec<Symbol> {
+        let index = crate::index::Index::new(self);
+        let is_def = |d: &&Symbol| d.file == def.file && d.start_byte == def.start_byte;
+        let mut out: Vec<Symbol> = self
+            .symbols()
+            .filter(|r| r.role == SymbolRole::MemberRef && r.name == def.name)
+            .filter(|r| index.member_targets(r).possible.iter().any(is_def))
+            .cloned()
+            .collect();
+        out.sort_by_key(|s| (s.file, s.start_byte));
+        out
+    }
+
+    /// Exact plus possible uses of a definition.
+    pub fn use_count(&self, def: &Symbol) -> usize {
+        self.usages(def).len() + self.possible_usages(def).len()
+    }
+
     /// The symbol (def or ref) whose span contains a byte offset in a file —
     /// what the cursor is "on".
     pub fn symbol_at(&self, file: FileId, byte: usize) -> Option<&Symbol> {
-        self.files.get(&file)?.iter().find(|s| s.contains(byte))
+        // member uses are not what a cursor lookup should land on
+        self.files
+            .get(&file)?
+            .iter()
+            .find(|s| s.role != SymbolRole::MemberRef && s.contains(byte))
     }
 
     /// The imports (`use`, `pub use`, `from x import`) that bring `def` into
