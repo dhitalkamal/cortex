@@ -33,7 +33,9 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_identifier) @ref.type\n\
              (use_declaration argument: (scoped_identifier name: (identifier) @import))\n\
              (use_declaration argument: (identifier) @import)\n\
-             (use_list (identifier) @import)"
+             (use_list (identifier) @import)\n\
+             (use_list (scoped_identifier name: (identifier) @import))\n\
+             (use_as_clause alias: (identifier) @import)"
         }
         Lang::Python => {
             // parameters (function and lambda) are @def.binding, scoped to the

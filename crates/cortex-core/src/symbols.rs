@@ -37,6 +37,37 @@ impl<'a> TextProvider<&'a [u8]> for RopeText<'a> {
     }
 }
 
+/// the prefix contributed by the groups enclosing `node`: for
+/// `use a::{b::{c}}`, c sits in two scoped_use_lists, giving `a::b`.
+fn group_path(node: Node, text: &dyn Fn(Node) -> String) -> Option<String> {
+    let mut parts = Vec::new();
+    let mut cur = node;
+    while let Some(parent) = cur.parent() {
+        if parent.kind() == "scoped_use_list" {
+            if let Some(path) = parent.child_by_field_name("path") {
+                parts.push(text(path));
+            }
+        } else if !matches!(parent.kind(), "use_list" | "scoped_identifier" | "use_as_clause") {
+            break;
+        }
+        cur = parent;
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    parts.reverse();
+    Some(parts.join("::"))
+}
+
+/// `head` is a path written inside `node`'s use item; prepend any enclosing
+/// group prefix so `use a::{b::c}` reports module `a::b`.
+fn join_group_path(node: Node, head: String, text: &dyn Fn(Node) -> String) -> String {
+    match group_path(node, text) {
+        Some(outer) => format!("{outer}::{head}"),
+        None => head,
+    }
+}
+
 /// The module path a Rust import comes through: for `use a::helper`, `a`; for
 /// `use crate::foo::helper`, `crate::foo`. The full prefix (not just the last
 /// segment) so path-aware resolution can place it in the module tree.
@@ -46,14 +77,22 @@ fn import_module(node: Node, rope: &Rope) -> Option<String> {
     // `use a::{name, ...};` -> path is the enclosing scoped_use_list's `path`.
     if let Some(parent) = node.parent() {
         match parent.kind() {
-            "scoped_identifier" => return parent.child_by_field_name("path").map(text),
-            "use_list" => {
-                return parent
-                    .parent()
-                    .filter(|g| g.kind() == "scoped_use_list")
-                    .and_then(|g| g.child_by_field_name("path"))
-                    .map(text);
+            "scoped_identifier" => {
+                let head = parent.child_by_field_name("path").map(text)?;
+                return Some(join_group_path(parent, head, &text));
             }
+            // `use a::b as c;` and `use a::{b as c}`: the module is b's path
+            "use_as_clause" => {
+                let path = parent.child_by_field_name("path")?;
+                return match path.kind() {
+                    "scoped_identifier" => {
+                        let head = path.child_by_field_name("path").map(text)?;
+                        Some(join_group_path(path, head, &text))
+                    }
+                    _ => group_path(parent, &text),
+                };
+            }
+            "use_list" => return group_path(parent, &text),
             _ => {}
         }
     }
