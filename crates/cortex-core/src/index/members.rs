@@ -49,7 +49,14 @@ impl<'g> Index<'g> {
                 .filter(move |d| is_member(d, lang))
         };
         let Some(ty) = m.container.as_deref() else {
-            return (self.namespace_members(m, lang), Possible::All);
+            // a go package-qualified use reaches that package or nothing, never
+            // a same-named method
+            let possible = if lang == Some(Lang::Go) && self.go_import_of(m).is_some() {
+                Possible::None
+            } else {
+                Possible::All
+            };
+            return (self.namespace_members(m, lang), possible);
         };
         let (exact, rest): (Vec<_>, Vec<_>) =
             members().partition(|d| d.container.as_deref() == Some(ty));
@@ -114,6 +121,9 @@ impl<'g> Index<'g> {
         else {
             return vec![];
         };
+        if lang == Some(Lang::Go) {
+            return self.go_package_members(m);
+        }
         self.defs
             .get(&(lang, m.name.as_str()))
             .into_iter()
@@ -121,6 +131,47 @@ impl<'g> Index<'g> {
             .copied()
             .filter(|d| d.kind != crate::types::SymbolKind::Method)
             .filter(|d| d.container.as_deref() == Some(recv))
+            .collect()
+    }
+
+    /// The import path a go member use's receiver names, if the receiver is an
+    /// import of the file (a hash lookup, so cheap per use).
+    fn go_import_of(&self, m: &Symbol) -> Option<&'g str> {
+        let recv = m
+            .module
+            .as_deref()?
+            .strip_prefix(crate::member_refs::RECV_PREFIX)?;
+        self.imports
+            .get(&(m.file, recv))?
+            .iter()
+            .find_map(|i| i.module.as_deref())
+    }
+
+    /// go: `a.Fn` where `a` is an import of a loaded package names the
+    /// top-level non-method defs called `Fn` in that package's directory.
+    /// A receiver that is not an import (a local) or an import of a package
+    /// outside the project resolves to nothing precise.
+    fn go_package_members(&self, m: &Symbol) -> Vec<&'g Symbol> {
+        let Some(imp) = self.go_import_of(m) else {
+            return vec![];
+        };
+        let Some(files) = self
+            .target_module(m.file, imp)
+            .and_then(|t| self.modules.get(t.as_slice()))
+        else {
+            return vec![];
+        };
+        let Some(first) = files.first() else {
+            return vec![];
+        };
+        let dir = self.graph.raw_dir_of(*first);
+        self.defs
+            .get(&(Some(Lang::Go), m.name.as_str()))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|d| d.kind != SymbolKind::Method && d.scope.is_none())
+            .filter(|d| d.container.is_none() && self.graph.raw_dir_of(d.file) == dir)
             .collect()
     }
 }
