@@ -23,7 +23,8 @@ fn rel(root: Option<&str>, path: &str) -> String {
 // expected 'path:line:col: snippet' usage line
 fn usage_line(root: Option<&str>, l: &cortex_agent::Location) -> String {
     let snippet = l.snippet.split_whitespace().collect::<Vec<_>>().join(" ");
-    format!("{}:{}:{}: {snippet}", rel(root, &l.path), l.line, l.column)
+    let tag = l.kind.map(|k| format!("[{k}] ")).unwrap_or_default();
+    format!("{}:{}:{}: {tag}{snippet}", rel(root, &l.path), l.line, l.column)
 }
 
 // (line 1, line 2, sorted usage lines) derived from the engine's card
@@ -101,7 +102,7 @@ fn open_file_context_keeps_path_unchanged() {
 }
 
 #[test]
-fn zero_usage_symbol_yields_exactly_two_lines() {
+fn zero_usage_exported_symbol_yields_two_lines_and_a_note() {
     let root = fixture_root();
     let mut agent = Agent::new();
     agent.load_project(&root);
@@ -122,8 +123,12 @@ fn zero_usage_symbol_yields_exactly_two_lines() {
         )
         .unwrap();
 
-    assert_eq!(out, format!("{}\n{}", exp.0, exp.1));
-    assert_eq!(out.lines().count(), 2, "{out}");
+    // `lonely` is exported API with no uses: the card says why
+    assert_eq!(
+        out,
+        format!("{}\n{}\nno visible uses: exported", exp.0, exp.1)
+    );
+    assert_eq!(out.lines().count(), 3, "{out}");
 }
 
 #[test]

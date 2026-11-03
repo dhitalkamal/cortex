@@ -55,7 +55,7 @@ top defs: run (0)
 depends on: lib
 module lib
 files: 2
-top defs: helper (2), beta (1), zed (1)
+top defs: helper (3), beta (2), zed (2)
 depends on: none
 ";
     assert_eq!(map_of(&root), want);

@@ -238,6 +238,20 @@ impl<'g> Index<'g> {
                 .collect()
         };
         if !local.is_empty() {
+            // go: a package cannot declare a name twice, so a same-named
+            // top-level def in a sibling file is its build-tag twin
+            // (`//go:build tag` / `!tag`); a use may reach either
+            if lang == Some(Lang::Go) && local.iter().all(|d| d.container.is_none()) {
+                let dir = g.raw_dir_of(reference.file);
+                let mut all = local;
+                all.extend(candidates.iter().copied().filter(|d| {
+                    d.scope.is_none()
+                        && d.container.is_none()
+                        && d.file != reference.file
+                        && g.raw_dir_of(d.file) == dir
+                }));
+                return all;
+            }
             return local;
         }
 
@@ -359,5 +373,36 @@ impl<'g> Index<'g> {
             .as_deref()
             .and_then(|prefix| self.target_module(import.file, prefix))
             .is_some_and(|t| self.modules.contains_key(t.as_slice()))
+    }
+
+    /// Imports that bring each definition into another file, keyed by the
+    /// definition's (file, start byte): one per importing line. Kept apart
+    /// from `Resolution` so diagnostics do not pay for it.
+    pub fn import_counts(&self) -> HashMap<(FileId, usize), usize> {
+        let mut out: HashMap<(FileId, usize), usize> = HashMap::new();
+        for imp in self
+            .graph
+            .symbols()
+            .filter(|s| s.role == SymbolRole::Import)
+        {
+            // resolve the imported name as a use in the importing file; the
+            // resolver already follows the import (and rust re-exports)
+            let as_use = Symbol {
+                role: SymbolRole::Ref,
+                module: None,
+                scope: None,
+                ..imp.clone()
+            };
+            let mut seen: HashSet<(FileId, usize)> = HashSet::new();
+            for d in self.resolve(&as_use) {
+                if d.role == SymbolRole::Def
+                    && d.file != imp.file
+                    && seen.insert((d.file, d.start_byte))
+                {
+                    *out.entry((d.file, d.start_byte)).or_default() += 1;
+                }
+            }
+        }
+        out
     }
 }

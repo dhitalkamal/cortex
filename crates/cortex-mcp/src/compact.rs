@@ -69,6 +69,9 @@ pub(crate) fn render_context(root: Option<&str>, c: &SymbolContext) -> String {
         ),
     ];
     lines.extend(c.usages.iter().map(|u| line(root, u)));
+    if let (0, Some(why)) = (c.usage_count, c.reached) {
+        lines.push(format!("no visible uses: {why}"));
+    }
     lines.join("\n")
 }
 
@@ -96,13 +99,19 @@ pub(crate) fn render_diagnostics(root: Option<&str>, diags: &[DiagnosticInfo]) -
     )
 }
 
-/// One `path:line: kind name (N uses)` line per definition.
+/// One `path:line: kind name (N uses)` line per definition; a zero-use def
+/// that is reached implicitly reads `(0 uses, why)`.
 pub(crate) fn render_outline(root: Option<&str>, defs: &[DefInfo]) -> String {
     join(
         defs.iter()
             .map(|d| {
+                // a zero count on a def something else reaches is not dead code
+                let why = match (d.usage_count, d.reached) {
+                    (0, Some(r)) => format!(", {r}"),
+                    _ => String::new(),
+                };
                 format!(
-                    "{}:{}: {} {} ({} uses)",
+                    "{}:{}: {} {} ({} uses{why})",
                     relativize(root, &d.location.path),
                     d.location.line,
                     d.kind,
