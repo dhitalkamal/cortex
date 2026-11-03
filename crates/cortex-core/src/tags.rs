@@ -28,6 +28,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (token_tree \"trait\" . (identifier) @def.trait.macro)\n\
              (token_tree \"type\" . (identifier) @def.type.macro)\n\
              (macro_invocation) @import.marker\n\
+             (macro_invocation macro: (identifier) @ref.mname)\n\
              (identifier) @ref.use\n\
              (const_item name: (identifier) @def.const)\n\
              (static_item name: (identifier) @def.const)\n\

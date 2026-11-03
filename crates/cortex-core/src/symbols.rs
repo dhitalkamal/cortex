@@ -257,11 +257,13 @@ pub fn extract_range(
                             && (crate::python_refs::is_redundant_alias(node, rope)
                                 || crate::python_refs::has_noqa(node, rope))
                     }
-                    SymbolRole::Ref | SymbolRole::MemberRef => false,
+                    // a rust ref in macro-name position (`json!`)
+                    SymbolRole::Ref => capture == "ref.mname",
+                    SymbolRole::MemberRef => false,
                 };
                 let quiet = role == SymbolRole::Ref
                     && match lang {
-                        Lang::Rust => capture == "ref.use" || crate::rust_paths::is_path_head(node),
+                        Lang::Rust => capture == "ref.use" || capture == "ref.mname" || crate::rust_paths::is_path_head(node),
                         Lang::Python => capture == "ref.use",
                         Lang::Ruby => ruby_call_is_open(node),
                         _ => false,

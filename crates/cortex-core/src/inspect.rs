@@ -131,6 +131,17 @@ impl<'g> TraitHints<'g> {
     }
 }
 
+/// `use std::str;` brings a module that shares its name with a primitive type;
+/// the type is what the code usually means, so the import cannot be judged.
+fn is_primitive_named(g: &Graph, s: &Symbol) -> bool {
+    g.lang_of(s.file) == Some(Lang::Rust)
+        && matches!(
+            s.name.as_str(),
+            "bool" | "char" | "str" | "f32" | "f64" | "i8" | "i16" | "i32" | "i64" | "i128"
+                | "isize" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+        )
+}
+
 /// A rust name starting with `_` is intentionally unused: rustc never warns.
 fn is_underscore_item(g: &Graph, s: &Symbol) -> bool {
     s.name.starts_with('_') && g.lang_of(s.file) == Some(Lang::Rust)
@@ -165,6 +176,14 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
     let index = Index::new(g);
     let res = index.resolve_all();
     let hints = TraitHints::new(g, &res);
+    // rust names a file invokes as a macro (`json!`): a macro lives in its own
+    // namespace, so a local value of that name (`fn json`) cannot clash with it
+    let macro_only: HashSet<(FileId, &str)> = g
+        .symbols()
+        .filter(|s| s.role == SymbolRole::Ref && s.attributed)
+        .filter(|s| g.lang_of(s.file) == Some(Lang::Rust))
+        .map(|s| (s.file, s.name.as_str()))
+        .collect();
 
     for s in g.symbols() {
         match s.role {
@@ -228,7 +247,8 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             }
             SymbolRole::Import
                 if s.scope.is_none()
-                    && module_defs.contains(&(s.file, s.inline_mod, s.name.as_str())) =>
+                    && module_defs.contains(&(s.file, s.inline_mod, s.name.as_str()))
+                    && !macro_only.contains(&(s.file, s.name.as_str())) =>
             {
                 out.push(diag(
                     s,
@@ -241,6 +261,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !s.attributed
                     && !is_builtin(g, s)
                     && !is_underscore_ignored(g, s)
+                    && !is_primitive_named(g, s)
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)
                     && !is_rust_method_trait(g, s)
@@ -291,6 +312,10 @@ pub(crate) fn reach_note(g: &Graph, s: &Symbol) -> Option<&'static str> {
     }
     if lang == Lang::Python && top && s.name.starts_with("test_") {
         return Some("test");
+    }
+    // a rust `mod x;` is always compiled, whatever reaches its items
+    if lang == Lang::Rust && s.kind == SymbolKind::Module && !s.attributed {
+        return Some("declared");
     }
     // go: only an exported method name can satisfy an interface declared in
     // another package, whatever the receiver type's visibility
