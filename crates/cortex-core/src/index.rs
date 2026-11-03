@@ -7,10 +7,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::graph::Graph;
 use crate::lang::Lang;
-use crate::types::{FileId, Symbol, SymbolRole};
+use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 mod rust_mods;
 mod rust_qualified;
+mod ts_modules;
 
 /// Borrowed lookup tables over one graph. Candidate lists keep the graph's
 /// symbol iteration order, so results match a plain scan exactly.
@@ -51,6 +52,14 @@ fn family(lang: Option<Lang>) -> Option<Lang> {
         Some(Lang::Tsx) => Some(Lang::TypeScript),
         other => other,
     }
+}
+
+// kinds a type position can name
+fn is_type_def(kind: SymbolKind) -> bool {
+    matches!(
+        kind,
+        SymbolKind::TypeAlias | SymbolKind::Interface | SymbolKind::Class | SymbolKind::Enum
+    )
 }
 
 impl<'g> Index<'g> {
@@ -119,6 +128,13 @@ impl<'g> Index<'g> {
             }
         }
 
+        // `ns.member` of a namespace import: look in the imported module
+        if reference.module.is_some()
+            && matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript))
+        {
+            return self.resolve_ns_member(reference, candidates);
+        }
+
         // a scoped def in the same file whose range covers the reference
         // shadows everything outer; the innermost (smallest) one wins.
         let same_file: &[&Symbol] = self
@@ -132,7 +148,24 @@ impl<'g> Index<'g> {
             .filter_map(|d| d.scope.map(|(lo, hi)| (d, lo, hi)))
             .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
             .min_by_key(|(_, lo, hi)| hi - lo);
-        if let Some((def, _, _)) = innermost {
+        if let Some((def, lo, hi)) = innermost {
+            // typescript declaration merging: a value and a type (or overload
+            // signatures) with one name in one scope are one declaration
+            if family(lang) == Some(Lang::TypeScript) {
+                let mut merged: Vec<&Symbol> = same_file
+                    .iter()
+                    .copied()
+                    .filter(|d| d.scope == Some((lo, hi)))
+                    .collect();
+                // a module-level const is scoped to the whole file while its
+                // `type` twin is not; a type position names the type
+                if reference.kind == SymbolKind::TypeRef {
+                    merged.extend(same_file.iter().copied().filter(|d| {
+                        d.scope.is_none() && is_type_def(d.kind)
+                    }));
+                }
+                return merged;
+            }
             return vec![def];
         }
 
@@ -221,6 +254,17 @@ impl<'g> Index<'g> {
                 return self.imports_of_modules(reference.file, imports);
             }
             return found;
+        }
+        // js/ts: the imported module may be a barrel that re-exports the name
+        if found.is_empty() && precise && js_like {
+            let through: Vec<&Symbol> = self
+                .barrel_defs(&target_files, candidates)
+                .into_iter()
+                .filter(|d| d.file != reference.file)
+                .collect();
+            if !through.is_empty() {
+                return through;
+            }
         }
         // an import of an external module still binds its name: with no
         // project definition behind it, the reference resolves to the import.

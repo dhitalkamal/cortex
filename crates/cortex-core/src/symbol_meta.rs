@@ -108,7 +108,7 @@ pub(crate) fn is_exported(node: Node, lang: Lang, name: &str) -> bool {
         // go: exported iff the name begins with an uppercase letter.
         Lang::Go => name.chars().next().is_some_and(char::is_uppercase),
         // ts/js: exported iff the declaration sits under an `export_statement`.
-        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => under_kind(node, "export_statement"),
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => ts_is_exported(node),
         // java: exported unless an explicit `private` modifier (package-private,
         // protected, and public are all reachable elsewhere, so not flagged).
         Lang::Java => !java_is_private(node),
@@ -120,6 +120,40 @@ pub(crate) fn is_exported(node: Node, lang: Lang, name: &str) -> bool {
     }
 }
 
+/// ts/js: the declaration the name belongs to sits directly under an
+/// `export_statement`, or is a member of an exported class. A local inside an
+/// exported function is not exported.
+fn ts_is_exported(node: Node) -> bool {
+    // anything under `declare` (including `declare module "x" { .. }`
+    // augmentations) describes something outside this file's own scope
+    let mut anc = node.parent();
+    while let Some(a) = anc {
+        if a.kind() == "ambient_declaration" {
+            return true;
+        }
+        anc = a.parent();
+    }
+    // `export declare namespace N {}` wraps the declaration in an ambient node
+    let under_export = |decl: Node| {
+        let mut p = decl.parent();
+        if p.is_some_and(|p| p.kind() == "ambient_declaration") {
+            p = p.and_then(|p| p.parent());
+        }
+        p.is_some_and(|p| p.kind() == "export_statement")
+    };
+    let mut decl = node.parent();
+    while let Some(d) = decl {
+        match d.kind() {
+            "method_definition" => {
+                return d.parent().and_then(|body| body.parent()).is_some_and(under_export);
+            }
+            "nested_identifier" | "variable_declarator" => decl = d.parent(),
+            _ => return under_export(d),
+        }
+    }
+    false
+}
+
 /// Whether the def's item (its parent, or grandparent) has a direct child of
 /// the given kind - used for Rust's `visibility_modifier`.
 fn enclosing_has_child(node: Node, kind: &str) -> bool {
@@ -127,20 +161,6 @@ fn enclosing_has_child(node: Node, kind: &str) -> bool {
     for _ in 0..2 {
         let Some(p) = cur else { return false };
         if child_of_kind(p, kind).is_some() {
-            return true;
-        }
-        cur = p.parent();
-    }
-    false
-}
-
-/// Whether any close ancestor of `node` has the given kind - used for a TS/JS
-/// `export_statement` wrapping a declaration.
-fn under_kind(node: Node, kind: &str) -> bool {
-    let mut cur = node.parent();
-    for _ in 0..4 {
-        let Some(p) = cur else { return false };
-        if p.kind() == kind {
             return true;
         }
         cur = p.parent();

@@ -18,6 +18,8 @@ macro_rules! ts_tags {
                  (import_specifier alias: (identifier) @import)\n\
                  (namespace_import (identifier) @import)\n\
                  (import_clause (identifier) @import)\n\
+(member_expression object: (identifier) property: (property_identifier) @ref.nsmember)\n\
+                 (nested_type_identifier module: (identifier) name: (type_identifier) @ref.nstype)\n\
                  (identifier) @ref\n\
                  (shorthand_property_identifier) @ref"
     };
@@ -40,7 +42,11 @@ macro_rules! jsx_tags {
 
 /// typescript parameter and catch bindings (@def.binding, scoped to the whole
 /// function or catch clause by scope::local_binding_scope). generic type
-/// parameters bind here too, scoped to their declaration. typescript wraps
+/// parameters bind here too, scoped to their declaration. the grammar cannot
+/// parse variance modifiers (`out T`, `in out T`), so a parameter that follows
+/// one sits in an error node: identifiers there bind (the query matches any
+/// error node, symbols::extract_range keeps only type parameter lists), and the modifier words
+/// are dropped in symbols::extract_range. typescript wraps
 /// every formal parameter in required_parameter or optional_parameter, whose
 /// pattern is an identifier or a destructuring/rest pattern (see ts_patterns). only
 /// valid for the typescript and tsx grammars.
@@ -53,6 +59,7 @@ macro_rules! ts_params {
          (function_expression name: (identifier) @def.binding)\n\
          (class name: (type_identifier) @def.binding)\n\
          (type_parameter name: (type_identifier) @def.binding)\n\
+         (ERROR (identifier) @def.binding)\n\
          (mapped_type_clause name: (type_identifier) @def.binding)\n\
          (infer_type (type_identifier) @def.binding)\n\
          (import_alias . (identifier) @def.binding)\n\
@@ -96,6 +103,7 @@ macro_rules! js_tags {
          (import_specifier alias: (identifier) @import)\n\
          (namespace_import (identifier) @import)\n\
          (import_clause (identifier) @import)\n\
+         (member_expression object: (identifier) property: (property_identifier) @ref.nsmember)\n\
          (identifier) @ref\n\
          (shorthand_property_identifier) @ref"
     };

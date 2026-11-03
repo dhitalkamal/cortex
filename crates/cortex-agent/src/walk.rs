@@ -72,7 +72,8 @@ fn walk(dir: &std::path::Path, rel: &str, stack: &mut Vec<Owned>, out: &mut Vec<
                 walk(&path, &child, stack, out);
             }
         } else if let Some(p) = path.to_str() {
-            if cortex_core::workspace::should_index(&child) {
+            // package.json is not source but declares the test runner
+            if cortex_core::workspace::should_index(&child) || name == "package.json" {
                 if let Ok(text) = std::fs::read_to_string(&path) {
                     out.push((p.to_string(), text));
                 }

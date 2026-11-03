@@ -191,6 +191,11 @@ pub fn extract_range(
         vec![]
     };
 
+    let namespaces = if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
+        crate::ts_ns::namespace_imports(tree.root_node(), rope)
+    } else {
+        Default::default()
+    };
     let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
     while let Some(m) = it.next() {
         for cap in m.captures {
@@ -200,9 +205,51 @@ pub fn extract_range(
             for (node, capture) in expanded {
                 // typescript captures every identifier as a ref; skip the ones
                 // that are declaration names
+                let ns_capture = matches!(capture, "ref.nsmember" | "ref.nstype");
+                let js_like = matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript);
+                // `export { a } from "m"` uses `a` of module m
+                let mut ns_module = if capture == "ref" && js_like {
+                    crate::ts_ns::reexport_source(node, rope)
+                } else {
+                    None
+                };
                 if capture.starts_with("ref")
-                    && matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
+                    && !ns_capture
+                    && ns_module.is_none()
+                    && js_like
                     && is_declaration_name(node, rope)
+                {
+                    continue;
+                }
+                // `ns.member` of a namespace import: kept only when the
+                // qualifier really is one, and tagged with its module
+                if ns_capture {
+                    ns_module = crate::ts_ns::member_module(node, rope, &namespaces);
+                    if ns_module.is_none() {
+                        continue;
+                    }
+                }
+                if matches!(lang, Lang::TypeScript | Lang::Tsx)
+                    && node.kind() == "identifier"
+                    && in_type_params_error(node)
+                    && is_variance_word(node, rope)
+                {
+                    continue;
+                }
+                if matches!(lang, Lang::TypeScript | Lang::Tsx)
+                    && capture == "def.binding"
+                    && node.parent().is_some_and(|p| p.is_error())
+                    && !in_type_params_error(node)
+                {
+                    continue;
+                }
+                // a method in an object literal is a property of that value,
+                // not a definition other code can name
+                if capture == "def.method"
+                    && node
+                        .parent()
+                        .and_then(|m| m.parent())
+                        .is_some_and(|o| o.kind() == "object")
                 {
                     continue;
                 }
@@ -223,7 +270,11 @@ pub fn extract_range(
                 {
                     continue;
                 }
-                let mut kind = SymbolKind::from_capture(capture);
+                let mut kind = if capture == "ref.nstype" {
+                    SymbolKind::TypeRef
+                } else {
+                    SymbolKind::from_capture(capture)
+                };
                 let role = if capture.starts_with("def") {
                     SymbolRole::Def
                 } else if capture.starts_with("import") {
@@ -248,7 +299,9 @@ pub fn extract_range(
                 } else {
                     None
                 };
-                let module = if capture == "def.module" {
+                let module = if ns_module.is_some() {
+                    ns_module
+                } else if capture == "def.module" {
                     crate::rust_paths::mod_path_attr(node, rope)
                 } else if capture == "import.glob" {
                     crate::rust_paths::glob_path(node, rope)
@@ -336,4 +389,22 @@ pub fn extract_range(
         s.kind != SymbolKind::Binding || !named_defs.contains(&(s.start_byte, s.end_byte))
     });
     out
+}
+
+/// an identifier inside an error node that sits in a type parameter list
+fn in_type_params_error(node: Node) -> bool {
+    node.parent().is_some_and(|p| {
+        p.is_error()
+            && p.parent()
+                .is_some_and(|g| matches!(g.kind(), "type_parameters" | "type_parameter"))
+    })
+}
+
+/// `in`, `out` or `const`: a variance modifier the typescript grammar could
+/// not parse, not a name.
+fn is_variance_word(node: Node, rope: &Rope) -> bool {
+    matches!(
+        rope.byte_slice(node.byte_range()).to_string().as_str(),
+        "in" | "out" | "const"
+    )
 }

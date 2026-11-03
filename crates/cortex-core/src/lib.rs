@@ -13,6 +13,7 @@ pub mod inherit;
 pub mod inspect;
 pub mod intent;
 mod ts_builtins;
+mod ts_lib_names;
 #[macro_use]
 mod ts_queries;
 pub mod lang;
@@ -28,6 +29,8 @@ mod scope;
 mod symbol_meta;
 pub mod symbols;
 pub mod tags;
+mod test_globals;
+mod ts_ns;
 mod ts_refs;
 pub mod tsconfig;
 pub mod types;
