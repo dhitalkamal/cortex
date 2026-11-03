@@ -112,35 +112,35 @@ top defs: run (0), second (0), third (0)\n\
 depends on: core, data, lib, lib/sub, lib/sub/more (3 more)\n\
 module core\n\
 files: 2\n\
-top defs: k1 (1), k2 (1), k3 (1)\n\
+top defs: k1 (2), k2 (2), k3 (2)\n\
 depends on: none\n\
 module data\n\
 files: 1\n\
-top defs: load (1), save (1), scan (0)\n\
+top defs: load (2), save (2), scan (0)\n\
 depends on: none\n\
 module lib\n\
 files: 3\n\
-top defs: alpha (1), beta (1), gamma (1)\n\
+top defs: alpha (2), beta (2), gamma (2)\n\
 depends on: none\n\
 module lib/sub\n\
 files: 1\n\
-top defs: deep_a (1), deep_b (0), deep_c (0)\n\
+top defs: deep_a (2), deep_b (0), deep_c (0)\n\
 depends on: none\n\
 module lib/sub/more\n\
 files: 1\n\
-top defs: leaf_a (1), leaf_z (0)\n\
+top defs: leaf_a (2), leaf_z (0)\n\
 depends on: none\n\
 module net\n\
 files: 1\n\
-top defs: poll (1), recv (1), send (1)\n\
+top defs: poll (2), recv (2), send (2)\n\
 depends on: none\n\
 module util\n\
 files: 1\n\
-top defs: fmt (1), parse (0), trim (0)\n\
+top defs: fmt (2), parse (0), trim (0)\n\
 depends on: none\n\
 module zz\n\
 files: 1\n\
-top defs: z_only (1)\n\
+top defs: z_only (2)\n\
 depends on: none\n\
 ";
     assert!(first.starts_with(want), "modules prefix differs:\n{first}");

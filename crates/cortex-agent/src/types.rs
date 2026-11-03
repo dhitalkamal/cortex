@@ -25,6 +25,10 @@ pub struct SymbolContext {
     pub defined_at: Location,
     pub usage_count: usize,
     pub usages: Vec<Location>,
+    /// Why a symbol with no visible uses is still not dead (decorator,
+    /// attribute, hook, entry point); absent for ordinary symbols.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reached: Option<&'static str>,
 }
 
 /// One entry in a project outline.
@@ -36,6 +40,9 @@ pub struct DefInfo {
     pub usage_count: usize,
     /// Whether the definition is part of the module's public API surface.
     pub public: bool,
+    /// Why a def with no visible uses is still not dead (see `SymbolContext`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reached: Option<&'static str>,
 }
 
 /// One definition in a project overview.

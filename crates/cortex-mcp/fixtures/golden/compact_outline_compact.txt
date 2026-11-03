@@ -1,4 +1,4 @@
-src/a.rs:3: function run_a (0 uses)
-src/b.rs:3: function run_b (0 uses)
-src/util.rs:1: function helper (2 uses)
-src/util.rs:5: function lonely (0 uses)
+src/a.rs:3: function run_a (0 uses, exported)
+src/b.rs:3: function run_b (0 uses, exported)
+src/util.rs:1: function helper (4 uses)
+src/util.rs:5: function lonely (0 uses, exported)

@@ -297,6 +297,60 @@ fn is_entry_point(name: &str) -> bool {
     matches!(name, "main" | "init")
 }
 
+/// Why a definition with no visible uses is still not dead: something outside
+/// the graph reaches it. `None` for an ordinary definition.
+pub(crate) fn reach_note(g: &Graph, s: &Symbol) -> Option<&'static str> {
+    let lang = g.lang_of(s.file)?;
+    let top = s.container.is_none() && s.scope.is_none();
+    let go_entry = lang == Lang::Go
+        && top
+        && ["Test", "Benchmark", "Example", "Fuzz"]
+            .iter()
+            .any(|p| s.name.starts_with(p));
+    if is_entry_point(&s.name) && s.container.is_none() || go_entry {
+        return Some("entry point");
+    }
+    if lang == Lang::Python && top && s.name.starts_with("test_") {
+        return Some("test");
+    }
+    if !s.attributed {
+        // public API of a whole program: callers may live outside the project
+        let api = g.is_whole_program()
+            && s.exported
+            && if top {
+                flaggable_toplevel(s.kind)
+            } else {
+                s.kind == SymbolKind::Method && container_is_exported(g, s, lang)
+            };
+        return api.then_some("exported");
+    }
+    Some(match lang {
+        Lang::Python if s.name.starts_with("__") && s.name.ends_with("__") => "hook",
+        Lang::Python if s.name.starts_with("test") => "test",
+        Lang::Python if s.container.is_some() => "decorated or override",
+        Lang::Python => "decorated",
+        _ => "attribute",
+    })
+}
+
+/// Whether the type a method belongs to is public API too. The name decides
+/// for go and python; rust needs the type's own `pub`, ts/js already fold the
+/// class's `export` into the method's exported bit.
+fn container_is_exported(g: &Graph, s: &Symbol, lang: Lang) -> bool {
+    let Some(ty) = s.container.as_deref() else {
+        return false;
+    };
+    match lang {
+        Lang::Go => ty.starts_with(char::is_uppercase),
+        Lang::Python => !ty.starts_with('_'),
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => true,
+        Lang::Rust => g
+            .symbols_of(s.file)
+            .any(|t| t.role == SymbolRole::Def && t.scope.is_none() && t.name == ty && t.exported),
+        _ => false,
+    }
+}
+
 /// Kinds safe to report as unused at the top level: free functions and types.
 /// Methods are excluded (they may satisfy a trait/interface, called dynamically).
 fn flaggable_toplevel(kind: SymbolKind) -> bool {

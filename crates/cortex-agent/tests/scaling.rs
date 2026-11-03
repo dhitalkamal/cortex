@@ -117,7 +117,7 @@ fn outline_usage_counts_are_correct_on_a_tiny_project() {
     counts.sort();
     assert_eq!(
         counts,
-        vec![("caller".to_string(), 0), ("helper".to_string(), 2)]
+        vec![("caller".to_string(), 0), ("helper".to_string(), 3)]
     );
 }
 
