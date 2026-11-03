@@ -139,16 +139,17 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (qualified_type package: (package_identifier) @ref)\n\
              (type_identifier) @ref.type"
         }
+        // javascript shares the typescript binding and ref model; its grammar
+        // has no type nodes and bare identifiers in formal_parameters
         Lang::JavaScript => concat!(
-            "(function_declaration name: (identifier) @def.function)\n\
-             (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
-             (class_declaration name: (identifier) @def.class)\n\
-             (method_definition name: (property_identifier) @def.method)\n\
-             (call_expression function: (identifier) @ref)\n\
-             (member_expression object: (identifier) @ref)\n\
-             (new_expression constructor: (identifier) @ref)\n\
-             (import_specifier name: (identifier) @import)\n\
-             (import_specifier name: (identifier) @ref)\n",
+            js_tags!(),
+            "\n",
+            js_params!(),
+            "\n",
+            ts_patterns!(),
+            "\n",
+            ts_locals!(),
+            "\n",
             jsx_tags!()
         ),
         Lang::Java => {

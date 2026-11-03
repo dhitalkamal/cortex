@@ -82,3 +82,33 @@ macro_rules! ts_locals {
          (for_in_statement left: (identifier) @def.binding)"
     };
 }
+
+/// javascript tags: the ts_tags subset the javascript grammar has (no type
+/// nodes, class names are plain identifiers).
+macro_rules! js_tags {
+    () => {
+        "(function_declaration name: (identifier) @def.function)\n\
+         (generator_function_declaration name: (identifier) @def.function)\n\
+         (variable_declarator name: (identifier) @def.function value: [(arrow_function) (function_expression)])\n\
+         (class_declaration name: (identifier) @def.class)\n\
+         (method_definition name: (property_identifier) @def.method)\n\
+         (import_specifier name: (identifier) @import !alias)\n\
+         (import_specifier alias: (identifier) @import)\n\
+         (namespace_import (identifier) @import)\n\
+         (import_clause (identifier) @import)\n\
+         (identifier) @ref\n\
+         (shorthand_property_identifier) @ref"
+    };
+}
+
+/// javascript parameter and catch bindings; formal parameters are bare
+/// identifiers (defaults and rest come from ts_patterns).
+macro_rules! js_params {
+    () => {
+        "(arrow_function parameter: (identifier) @def.binding)\n\
+         (catch_clause parameter: (identifier) @def.binding)\n\
+         (formal_parameters (identifier) @def.binding)\n\
+         (function_expression name: (identifier) @def.binding)\n\
+         (class name: (identifier) @def.binding)"
+    };
+}

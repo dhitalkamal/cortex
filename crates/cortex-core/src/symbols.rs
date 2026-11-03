@@ -201,7 +201,7 @@ pub fn extract_range(
                 // typescript captures every identifier as a ref; skip the ones
                 // that are declaration names
                 if capture.starts_with("ref")
-                    && matches!(lang, Lang::TypeScript | Lang::Tsx)
+                    && matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
                     && is_declaration_name(node, rope)
                 {
                     continue;
@@ -322,7 +322,7 @@ pub fn extract_range(
         .map(|s| (s.start_byte, s.end_byte))
         .collect();
     out.retain(|s| !s.quiet || !strong_refs.contains(&(s.start_byte, s.end_byte)));
-    if matches!(lang, Lang::TypeScript | Lang::Tsx) {
+    if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
         dedupe_refs(&mut out);
     }
     // a declarator can be both a function/component def and a local binding;
