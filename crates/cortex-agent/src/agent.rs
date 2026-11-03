@@ -419,10 +419,20 @@ impl Agent {
             end,
             name: name.to_string(),
         });
+        self.refactor_report(file, r.occurrences)
+    }
+
+    // a refactor that changed nothing lists no changed files
+    fn refactor_report(&self, file: FileId, occurrences: usize) -> EditReport {
+        let applied = occurrences > 0;
         EditReport {
-            applied: r.occurrences > 0,
-            occurrences: r.occurrences,
-            changed_files: vec![self.engine.path_of(file).unwrap_or_default()],
+            applied,
+            occurrences,
+            changed_files: if applied {
+                vec![self.engine.path_of(file).unwrap_or_default()]
+            } else {
+                vec![]
+            },
         }
     }
 
@@ -431,11 +441,7 @@ impl Agent {
     /// is shadowed, reassigned, or not a simple local binding.
     pub fn inline_variable(&mut self, file: FileId, byte: usize) -> EditReport {
         let r = self.engine.apply(Intent::InlineVariable { file, byte });
-        EditReport {
-            applied: r.occurrences > 0,
-            occurrences: r.occurrences,
-            changed_files: vec![self.engine.path_of(file).unwrap_or_default()],
-        }
+        self.refactor_report(file, r.occurrences)
     }
 
     fn def_at(&self, file: FileId, byte: usize) -> Option<Symbol> {
