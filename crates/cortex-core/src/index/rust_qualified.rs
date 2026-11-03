@@ -171,4 +171,24 @@ impl<'g> Index<'g> {
         }
         out
     }
+
+    /// The imports among `imports` that name a loaded module (`use
+    /// crate::symbols;`), so a `symbols::f()` path through them counts.
+    pub(super) fn imports_of_modules(
+        &self,
+        file: FileId,
+        imports: &[&'g Symbol],
+    ) -> Vec<&'g Symbol> {
+        imports
+            .iter()
+            .copied()
+            .filter(|imp| {
+                let Some(base) = imp.module.as_deref() else {
+                    return false;
+                };
+                self.qualified_target(file, &format!("{base}::{}", imp.name))
+                    .is_some_and(|t| self.modules.contains_key(t.as_slice()))
+            })
+            .collect()
+    }
 }

@@ -34,6 +34,17 @@ fn is_rust_reexport(g: &Graph, s: &Symbol) -> bool {
     s.exported && g.lang_of(s.file) == Some(crate::lang::Lang::Rust)
 }
 
+/// A rust trait import that only brings methods into scope (`use
+/// std::io::Write;` for `out.write_all(..)`). Telling those uses apart needs
+/// types, so the common method traits are never reported unused.
+fn is_rust_method_trait(g: &Graph, s: &Symbol) -> bool {
+    g.lang_of(s.file) == Some(Lang::Rust)
+        && matches!(
+            s.name.as_str(),
+            "Read" | "Write" | "BufRead" | "Seek" | "FromStr" | "StreamingIterator" | "Itertools"
+        )
+}
+
 /// Per-symbol checks: unresolved references, unused definitions, and imports
 /// that are either shadowed by a local definition or unused.
 fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
@@ -49,14 +60,11 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
 
     for s in g.symbols() {
         match s.role {
-            // a path-qualified ref (`Sev::Error`) or a path head (`std` in
-            // `std::fs::read`) that matches nothing points outside what cortex
-            // models, so it stays silent
+            // a path-qualified ref (`Sev::Error`) or a quiet ref (a path head
+            // like `std`, a plain identifier use) that matches nothing points
+            // outside what cortex models, so it stays silent
             SymbolRole::Ref
-                if res.is_unresolved(s)
-                    && !is_builtin(g, s)
-                    && s.module.is_none()
-                    && !s.path_head =>
+                if res.is_unresolved(s) && !is_builtin(g, s) && s.module.is_none() && !s.quiet =>
             {
                 let what = if s.kind == SymbolKind::TypeRef {
                     "type"
@@ -85,13 +93,15 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             // mode (a closed world). Restricted to private, un-attributed free
             // functions and types: exported items are API, attributed/entry-point
             // items may be reached by a harness, and methods may satisfy a
-            // trait/interface and be called dynamically.
+            // trait/interface and be called dynamically; so may any other impl
+            // member, like `type Item = u8` in `impl Iterator for ..`.
             SymbolRole::Def
                 if g.is_whole_program()
                     && s.scope.is_none()
                     && !s.exported
                     && !s.attributed
                     && !is_entry_point(&s.name)
+                    && s.container.is_none()
                     && flaggable_toplevel(s.kind)
                     && res.usage_count(s) == 0 =>
             {
@@ -113,6 +123,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !is_builtin(g, s)
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)
+                    && !is_rust_method_trait(g, s)
                     && s.name != "*" =>
             {
                 out.push(diag(
@@ -149,6 +160,7 @@ fn flaggable_toplevel(kind: SymbolKind) -> bool {
     matches!(
         kind,
         SymbolKind::Function
+            | SymbolKind::Const
             | SymbolKind::Struct
             | SymbolKind::Enum
             | SymbolKind::Trait

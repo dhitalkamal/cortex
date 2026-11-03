@@ -90,3 +90,22 @@ pub(crate) fn glob_path(node: Node, rope: &Rope) -> Option<String> {
     let path = node.named_child(0)?;
     Some(rope.byte_slice(path.byte_range()).to_string())
 }
+
+/// Whether a rust identifier captured as a plain use is not one: a name in a
+/// `use` item, a path segment (paths have their own captures), a label, or the
+/// name an enum variant, module, const, static or macro_rules item declares.
+/// A macro's own name (`json!`) and names in attributes (`#[derive(Serialize)]`)
+/// are uses of whatever they name.
+pub(crate) fn skip_use(node: Node) -> bool {
+    let Some(parent) = node.parent() else {
+        return true;
+    };
+    let declares = matches!(
+        parent.kind(),
+        "enum_variant" | "mod_item" | "const_item" | "static_item" | "macro_definition"
+    ) && parent.child_by_field_name("name") == Some(node);
+    declares
+        || is_path(parent)
+        || matches!(parent.kind(), "label" | "extern_crate_declaration")
+        || in_use_item(node)
+}

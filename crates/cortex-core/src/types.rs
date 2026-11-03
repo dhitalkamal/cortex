@@ -27,6 +27,8 @@ pub enum SymbolKind {
     /// `with .. as`, loop targets). Resolves references in its scope but is not
     /// an outline item and is never reported unused.
     Binding,
+    /// A named constant: a Rust `const` or `static` item.
+    Const,
 }
 
 impl SymbolKind {
@@ -42,6 +44,7 @@ impl SymbolKind {
             "def.type" => SymbolKind::TypeAlias,
             "ref.type" => SymbolKind::TypeRef,
             "def.binding" => SymbolKind::Binding,
+            "def.const" => SymbolKind::Const,
             c if c.starts_with("def") => SymbolKind::Function,
             _ => SymbolKind::Reference,
         }
@@ -60,6 +63,7 @@ impl SymbolKind {
             SymbolKind::Reference => "reference",
             SymbolKind::TypeRef => "type reference",
             SymbolKind::Binding => "binding",
+            SymbolKind::Const => "constant",
         }
     }
 
@@ -71,6 +75,7 @@ impl SymbolKind {
             SymbolKind::Trait | SymbolKind::Interface | SymbolKind::TypeAlias => "◇",
             SymbolKind::Reference | SymbolKind::TypeRef => "·",
             SymbolKind::Binding => "-",
+            SymbolKind::Const => "c",
         }
     }
 }
@@ -104,10 +109,11 @@ pub struct Symbol {
     /// by a test harness or macro the graph doesn't see, so they are never
     /// flagged unused.
     pub attributed: bool,
-    /// Rust: the reference is the first segment of a path (`std` in
-    /// `std::fs::read`). An unresolved path head names a crate or module cortex
-    /// does not model, so it is not reported.
-    pub path_head: bool,
+    /// Rust: a reference that counts as a use but is never reported
+    /// unresolved: a path head (`std` in `std::fs::read`, naming a crate or
+    /// module cortex does not model) or a plain identifier use (a fn passed as
+    /// a value, a name inside macro arguments, a `{name}` format capture).
+    pub quiet: bool,
 }
 
 impl Symbol {
