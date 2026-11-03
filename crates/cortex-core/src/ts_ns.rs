@@ -8,9 +8,15 @@ use std::collections::HashMap;
 use ropey::Rope;
 use tree_sitter::Node;
 
+use crate::lang::Lang;
+use crate::ts_refs::is_declaration_name;
+
 /// name -> import specifier for every `import * as name from "spec"` of a
-/// file, read from the top-level import statements.
-pub(crate) fn namespace_imports(root: Node, rope: &Rope) -> HashMap<String, String> {
+/// file, read from the top-level import statements. Empty for other languages.
+pub(crate) fn namespace_imports(lang: Lang, root: Node, rope: &Rope) -> HashMap<String, String> {
+    if !matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
+        return HashMap::new();
+    }
     let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
     let mut out = HashMap::new();
     let mut cur = root.walk();
@@ -75,5 +81,82 @@ pub(crate) fn reexport_source(node: Node, rope: &Rope) -> Option<String> {
     Some(
         rope.byte_slice(src.named_child(0).unwrap_or(src).byte_range())
             .to_string(),
+    )
+}
+
+/// What extraction does with one js/ts capture.
+pub(crate) enum Capture {
+    /// not a use or definition: drop it
+    Skip,
+    /// keep it; the module is set for `ns.member` and re-export uses
+    Keep(Option<String>),
+}
+
+/// The js/ts-only filters of symbol extraction: declaration names are not
+/// uses, variance words and stray error-node identifiers are not names, and
+/// `ns.member` captures survive only when the qualifier is a namespace import.
+pub(crate) fn filter_capture(
+    lang: Lang,
+    capture: &str,
+    node: Node,
+    rope: &Rope,
+    namespaces: &HashMap<String, String>,
+) -> Capture {
+    let js_like = matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript);
+    if !js_like {
+        return Capture::Keep(None);
+    }
+    let ns_capture = matches!(capture, "ref.nsmember" | "ref.nstype");
+    // `export { a } from "m"` uses `a` of module m
+    let mut module = if capture == "ref" {
+        reexport_source(node, rope)
+    } else {
+        None
+    };
+    if capture.starts_with("ref")
+        && !ns_capture
+        && module.is_none()
+        && is_declaration_name(node, rope)
+    {
+        return Capture::Skip;
+    }
+    // `ns.member` of a namespace import: kept only when the qualifier really
+    // is one, and tagged with its module
+    if ns_capture {
+        module = member_module(node, rope, namespaces);
+        if module.is_none() {
+            return Capture::Skip;
+        }
+    }
+    if lang != Lang::JavaScript {
+        let in_params_error = in_type_params_error(node);
+        if node.kind() == "identifier" && in_params_error && is_variance_word(node, rope) {
+            return Capture::Skip;
+        }
+        if capture == "def.binding"
+            && node.parent().is_some_and(|p| p.is_error())
+            && !in_params_error
+        {
+            return Capture::Skip;
+        }
+    }
+    Capture::Keep(module)
+}
+
+/// an identifier inside an error node that sits in a type parameter list
+fn in_type_params_error(node: Node) -> bool {
+    node.parent().is_some_and(|p| {
+        p.is_error()
+            && p.parent()
+                .is_some_and(|g| matches!(g.kind(), "type_parameters" | "type_parameter"))
+    })
+}
+
+/// `in`, `out` or `const`: a variance modifier the typescript grammar could
+/// not parse, not a name.
+fn is_variance_word(node: Node, rope: &Rope) -> bool {
+    matches!(
+        rope.byte_slice(node.byte_range()).to_string().as_str(),
+        "in" | "out" | "const"
     )
 }

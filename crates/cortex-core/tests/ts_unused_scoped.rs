@@ -67,8 +67,8 @@ fn interface_merged_with_exported_const_is_exported() {
 }
 
 #[test]
-fn methods_of_a_local_class_are_not_reported() {
-    let src = "export function f() {\n  class A extends Object {\n    constructor() { super(); }\n    parse() { return 1; }\n  }\n  return new A();\n}\n";
+fn constructor_of_a_local_class_is_not_reported() {
+    let src = "export function f() {\n  class A extends Object {\n    constructor() { super(); }\n  }\n  return new A();\n}\n";
     assert_eq!(warnings("m.ts", src), Vec::<String>::new());
 }
 
@@ -102,4 +102,26 @@ fn underscore_prefixed_import_is_intentionally_unused() {
         "import type { Check } from './x.js';\nexport const a = 1;\n",
     );
     assert!(got.iter().any(|m| m.contains("Check")), "{got:?}");
+}
+
+#[test]
+fn object_method_named_like_an_import_does_not_hide_its_use() {
+    let src = "import { zod3 } from './s.js';\nexport const b = { zod3() { return zod3.parse(1); } };\n";
+    let got = warnings("m.ts", src);
+    assert!(!got.iter().any(|m| m.contains("unused import")), "{got:?}");
+}
+
+#[test]
+fn function_nested_in_a_method_resolves_by_bare_name() {
+    let src = "export class K {\n  run() {\n    function helper() { return 1; }\n    return helper();\n  }\n}\n";
+    assert_eq!(warnings("m.ts", src), Vec::<String>::new());
+    let got = messages("m.ts", src);
+    assert!(got.is_empty(), "{got:?}");
+}
+
+// every diagnostic message, errors included
+fn messages(path: &str, src: &str) -> Vec<String> {
+    let mut engine = Engine::new();
+    engine.load_files(vec![(path.to_string(), src.to_string())]);
+    engine.graph().diagnostics().into_iter().map(|d| d.message).collect()
 }

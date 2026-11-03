@@ -12,6 +12,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
             "(function_item name: (identifier) @def.function)\n\
              (struct_item name: (type_identifier) @def.struct)\n\
              (enum_item name: (type_identifier) @def.enum)\n\
+             (union_item name: (type_identifier) @def.struct)\n\
              (trait_item name: (type_identifier) @def.trait)\n\
              (type_item name: (type_identifier) @def.type)\n\
              (call_expression function: (identifier) @ref)\n\
@@ -21,6 +22,12 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_parameter name: (type_identifier) @def.binding)\n\
              (let_declaration pattern: (_) @def.pattern)\n\
              (use_wildcard) @import.glob\n\
+             (token_tree \"struct\" . (identifier) @def.struct.macro)\n\
+             (token_tree \"union\" . (identifier) @def.struct.macro)\n\
+             (token_tree \"enum\" . (identifier) @def.enum.macro)\n\
+             (token_tree \"trait\" . (identifier) @def.trait.macro)\n\
+             (token_tree \"type\" . (identifier) @def.type.macro)\n\
+             (macro_invocation) @import.marker\n\
              (identifier) @ref.use\n\
              (const_item name: (identifier) @def.const)\n\
              (static_item name: (identifier) @def.const)\n\
@@ -33,7 +40,9 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_identifier) @ref.type\n\
              (use_declaration argument: (scoped_identifier name: (identifier) @import))\n\
              (use_declaration argument: (identifier) @import)\n\
-             (use_list (identifier) @import)"
+             (use_list (identifier) @import)\n\
+             (use_list (scoped_identifier name: (identifier) @import))\n\
+             (use_as_clause alias: (identifier) @import)"
         }
         Lang::Python => {
             // parameters (function and lambda) are @def.binding, scoped to the
