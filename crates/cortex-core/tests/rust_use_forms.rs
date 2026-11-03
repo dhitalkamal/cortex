@@ -79,3 +79,23 @@ fn nested_group_import_resolves_across_files() {
     let decoy = engine.graph().definitions().into_iter().find(|s| s.file == other && s.name == "helper").unwrap();
     assert_eq!(engine.graph().importers(&decoy).len(), 0);
 }
+
+#[test]
+fn glob_inside_a_group_joins_the_group_prefix() {
+    let msgs = messages_many(&[
+        ("src/lib.rs", "pub mod extract;\n"),
+        ("src/extract/mod.rs", "pub mod rejection;\npub mod parts;\npub trait FromReq {}\n"),
+        ("src/extract/rejection.rs", "pub struct Bad;\n"),
+        (
+            "src/extract/parts.rs",
+            "use super::{rejection::*, FromReq};\npub fn f<T: FromReq>(_b: Bad, _t: T) {}\n",
+        ),
+    ]);
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}
+
+fn messages_many(files: &[(&str, &str)]) -> Vec<String> {
+    let mut engine = Engine::new();
+    engine.load_files(files.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect());
+    engine.diagnostics().into_iter().map(|d| d.message).collect()
+}

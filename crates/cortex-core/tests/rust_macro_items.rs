@@ -36,3 +36,13 @@ fn fn_pointer_types_in_macro_calls_define_nothing() {
     )]);
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn type_aliases_in_macro_calls_resolve_and_may_repeat() {
+    let msgs = messages(&[(
+        "src/lib.rs",
+        "opaque! { pub type ResponseFuture<S> = Map<S>; }\nopaque! { type Fut = Map<u8>; }\n\
+         opaque! { type Fut = Map<u16>; }\npub fn a(_f: ResponseFuture<u8>) {}\n",
+    )]);
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}

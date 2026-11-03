@@ -282,7 +282,8 @@ pub fn extract_range(
                 let range = node.byte_range();
                 let scope = if kind == SymbolKind::Binding {
                     local_binding_scope(node, lang)
-                } else if role == SymbolRole::Def {
+                } else if role == SymbolRole::Def || (lang == Lang::Rust && role == SymbolRole::Import) {
+                    // a rust `use` inside a block is block-scoped
                     enclosing_scope(node)
                 } else {
                     None
@@ -290,7 +291,12 @@ pub fn extract_range(
                 let module = if capture == "def.module" {
                     crate::rust_paths::mod_path_attr(node, rope)
                 } else if capture == "import.glob" {
-                    crate::rust_paths::glob_path(node, rope)
+                    let own = crate::rust_paths::glob_path(node, rope);
+                    let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
+                    match (group_path(node, &text), own) {
+                        (Some(outer), Some(own)) => Some(format!("{outer}::{own}")),
+                        (outer, own) => outer.or(own),
+                    }
                 } else if role == SymbolRole::Import {
                     import_module(node, rope)
                 } else if lang == Lang::Rust {
@@ -327,7 +333,10 @@ pub fn extract_range(
                 } else {
                     role != SymbolRole::Def || is_exported(node, lang, &name)
                 };
-                let attributed = role == SymbolRole::Def && is_attributed(node, lang);
+                // items a macro call emits are never proven unused or duplicate
+                let attributed = role == SymbolRole::Def
+                    && (is_attributed(node, lang)
+                        || node.parent().is_some_and(|p| p.kind() == "token_tree"));
                 let quiet = lang == Lang::Rust
                     && role == SymbolRole::Ref
                     && (capture == "ref.use" || crate::rust_paths::is_path_head(node));

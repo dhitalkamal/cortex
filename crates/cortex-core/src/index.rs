@@ -148,13 +148,19 @@ impl<'g> Index<'g> {
 
         // a module-level def in the reference's own file wins next.
         // (a rust impl member is not a module-level name, so it never hides an
-        // import of the same name: `use std::fmt;` next to `fn fmt`)
+        // import of the same name: `use std::fmt;` next to `fn fmt`; a `mod x;`
+        // is in the module namespace, so a value use of `x` means the import)
         let imported_here = self.imports.contains_key(&(reference.file, reference.name.as_str()));
         let skip_members = lang == Some(Lang::Rust) && imported_here;
         let local: Vec<&Symbol> = same_file
             .iter()
             .copied()
-            .filter(|d| d.scope.is_none() && !(skip_members && d.container.is_some()))
+            .filter(|d| {
+                d.scope.is_none()
+                    && !(skip_members
+                        && (d.container.is_some()
+                            || (d.kind == crate::types::SymbolKind::Module && !reference.quiet)))
+            })
             .collect();
         if !local.is_empty() {
             return local;

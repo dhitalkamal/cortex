@@ -171,7 +171,8 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 ));
             }
             SymbolRole::Import
-                if module_defs.contains(&(s.file, s.inline_mod, s.name.as_str())) =>
+                if s.scope.is_none()
+                    && module_defs.contains(&(s.file, s.inline_mod, s.name.as_str())) =>
             {
                 out.push(diag(
                     s,
@@ -237,7 +238,7 @@ fn flaggable_toplevel(kind: SymbolKind) -> bool {
 /// redefinition. Rust-only for now: it is an unambiguous compile error there,
 /// whereas Python/JS permit redefinition (later wins).
 fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
-    let mut groups: HashMap<(FileId, Option<usize>, Option<&str>, &str), Vec<&Symbol>> = HashMap::new();
+    let mut groups: HashMap<(FileId, Option<usize>, bool, &str), Vec<&Symbol>> = HashMap::new();
     for s in g
         .symbols()
         .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
@@ -246,7 +247,7 @@ fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
         .filter(|s| s.container.is_none())
     {
         groups
-            .entry((s.file, s.inline_mod, s.container.as_deref(), s.name.as_str()))
+            .entry((s.file, s.inline_mod, s.kind == SymbolKind::Module, s.name.as_str()))
             .or_default()
             .push(s);
     }

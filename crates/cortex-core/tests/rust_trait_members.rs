@@ -54,3 +54,34 @@ fn let_condition_binding_does_not_hide_the_called_fn() {
     )]);
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn use_inside_a_fn_body_does_not_shadow_the_fn() {
+    let msgs = messages(&[(
+        "src/lib.rs",
+        "pub fn escape(s: &str) -> String { s.to_string() }\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn escape() {\n        use super::escape;\n        assert_eq!(\"a\", escape(\"a\"));\n    }\n}\n",
+    )]);
+    assert!(!msgs.iter().any(|m| m.contains("shadowed")), "{msgs:?}");
+}
+
+#[test]
+fn imported_fn_called_from_a_same_named_method_is_used() {
+    let msgs = messages(&[
+        (
+            "src/lib.rs",
+            "use crate::interpolate::interpolate;\nmod interpolate;\n\
+             pub trait Caps { fn interpolate(&self, r: &[u8]) -> Vec<u8> { interpolate(r) } }\n",
+        ),
+        ("src/interpolate.rs", "pub fn interpolate(r: &[u8]) -> Vec<u8> { r.to_vec() }\n"),
+    ]);
+    assert!(!msgs.iter().any(|m| m.contains("unused import")), "{msgs:?}");
+}
+
+#[test]
+fn mod_and_fn_with_one_name_are_not_duplicates() {
+    let msgs = messages(&[
+        ("src/main.rs", "mod search;\nfn search() -> u8 { search::run() }\nfn main() { search(); }\n"),
+        ("src/search.rs", "pub fn run() -> u8 { 1 }\n"),
+    ]);
+    assert!(!msgs.iter().any(|m| m.contains("duplicate")), "{msgs:?}");
+}
