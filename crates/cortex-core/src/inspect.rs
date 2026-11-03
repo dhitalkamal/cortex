@@ -83,7 +83,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 if s.scope.is_some()
                     && s.kind != SymbolKind::Binding
                     && !s.attributed
-                    && res.usage_count(s) == 0 =>
+                    && res.use_count(s) == 0 =>
             {
                 out.push(diag(
                     s,
@@ -184,6 +184,9 @@ fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
         .symbols()
         .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
         .filter(|s| g.lang_of(s.file) == Some(Lang::Rust))
+        // members of `impl Trait for X` repeat names across traits and
+        // generic arguments (`impl From<A> for X`, `impl From<B> for X`)
+        .filter(|s| !(s.attributed && s.container.is_some()))
     {
         groups
             .entry((s.file, s.container.as_deref(), s.name.as_str()))

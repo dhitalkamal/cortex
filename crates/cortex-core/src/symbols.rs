@@ -212,9 +212,14 @@ pub fn extract_range(
         vec![]
     };
 
+    let mut members = crate::member_refs::Collector::default();
     let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
     while let Some(m) = it.next() {
+        members.on_match(names, m.captures);
         for cap in m.captures {
+            if crate::member_refs::Collector::owns(names[cap.index as usize]) {
+                continue;
+            }
             // a rust pattern root expands to the local names it binds
             let expanded =
                 crate::rust_locals::expand(lang, names[cap.index as usize], cap.node, rope);
@@ -328,7 +333,7 @@ pub fn extract_range(
                             && (crate::python_refs::is_redundant_alias(node, rope)
                                 || crate::python_refs::has_noqa(node, rope))
                     }
-                    SymbolRole::Ref => false,
+                    SymbolRole::Ref | SymbolRole::MemberRef => false,
                 };
                 let quiet = role == SymbolRole::Ref
                     && match lang {
@@ -358,6 +363,9 @@ pub fn extract_range(
             }
         }
     }
+
+    // `receiver.name` member uses, resolved later by receiver type
+    out.extend(members.finish(rope, file, lang));
 
     // rust: `{name}` captures in format strings are uses the grammar can't see
     if lang == Lang::Rust {

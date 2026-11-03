@@ -9,6 +9,7 @@ use crate::graph::Graph;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
+mod members;
 mod rust_mods;
 mod rust_qualified;
 
@@ -34,6 +35,9 @@ pub struct Resolution<'g> {
     /// definition key (file, start byte) -> references resolving to it, in
     /// graph symbol order
     usages: HashMap<(FileId, usize), Vec<&'g Symbol>>,
+    /// method definition key -> member uses (`x.name`) that may reach it
+    /// because the receiver's type is unknown
+    possible: HashMap<(FileId, usize), Vec<&'g Symbol>>,
     /// references that resolved to nothing, by address in the graph
     unresolved: HashSet<*const Symbol>,
     /// imports (file, start byte) that some reference in their file uses
@@ -73,7 +77,7 @@ impl<'g> Index<'g> {
                     .entry((s.file, s.name.as_str()))
                     .or_default()
                     .push(s),
-                SymbolRole::Ref => {}
+                SymbolRole::Ref | SymbolRole::MemberRef => {}
             }
         }
         // the graph iterates in hash order, so fix the candidate order here
@@ -104,6 +108,10 @@ impl<'g> Index<'g> {
     /// rules: innermost covering scoped def, then same-file module-level defs,
     /// then imported cross-file defs.
     pub fn resolve(&self, reference: &Symbol) -> Vec<&'g Symbol> {
+        // member uses resolve through `member_targets`, never by bare name
+        if reference.role == SymbolRole::MemberRef {
+            return vec![];
+        }
         let found = self.resolve_names(reference);
         if !found.is_empty() || self.graph.lang_of(reference.file) != Some(Lang::Python) {
             return found;
@@ -298,6 +306,7 @@ impl<'g> Index<'g> {
     pub fn resolve_all(&self) -> Resolution<'g> {
         let mut res = Resolution {
             usages: HashMap::new(),
+            possible: HashMap::new(),
             unresolved: HashSet::new(),
             used_imports: HashSet::new(),
             depends_on: HashMap::new(),
@@ -372,6 +381,25 @@ impl<'g> Index<'g> {
                 }
             }
         }
+        for m in self
+            .graph
+            .symbols()
+            .filter(|s| s.role == SymbolRole::MemberRef)
+        {
+            let t = self.member_targets(m);
+            for d in t.precise {
+                res.usages
+                    .entry((d.file, d.start_byte))
+                    .or_default()
+                    .push(m);
+            }
+            for d in t.possible {
+                res.possible
+                    .entry((d.file, d.start_byte))
+                    .or_default()
+                    .push(m);
+            }
+        }
         res
     }
 }
@@ -388,6 +416,21 @@ impl Resolution<'_> {
     /// Number of references resolving to a definition.
     pub fn usage_count(&self, def: &Symbol) -> usize {
         self.usages_of(def).len()
+    }
+
+    /// Member uses (`x.name`) that may reach a method because the receiver's
+    /// type is unknown. Not part of `usages_of`, which stays exact.
+    pub fn possible_usages_of(&self, def: &Symbol) -> &[&Symbol] {
+        self.possible
+            .get(&(def.file, def.start_byte))
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Exact plus possible uses: what an outline count and unused-method
+    /// detection should look at.
+    pub fn use_count(&self, def: &Symbol) -> usize {
+        self.usage_count(def) + self.possible_usages_of(def).len()
     }
 
     /// Whether a reference resolved to nothing.
