@@ -253,6 +253,16 @@ impl<'g> Index<'g> {
             let name = reference.name.as_str();
             let found = self.defs_through_reexports(&files, name, candidates, &mut HashSet::new());
             if found.is_empty() {
+                // `use super::swap;` names an outside import of the parent module
+                let theirs: Vec<&Symbol> = files
+                    .iter()
+                    .flat_map(|f| self.imports.get(&(*f, name)).into_iter().flatten())
+                    .copied()
+                    .filter(|imp| !self.import_targets_project(imp))
+                    .collect();
+                if !theirs.is_empty() {
+                    return theirs;
+                }
                 // `use crate::symbols;` names a module, not a definition
                 let modules = self.imports_of_modules(reference.file, imports);
                 if !modules.is_empty() {
@@ -371,6 +381,7 @@ impl<'g> Index<'g> {
             }
         }
         self.add_module_uses(&mut res.usages);
+        self.mark_path_head_imports(&mut res.used_imports);
         res
     }
 }

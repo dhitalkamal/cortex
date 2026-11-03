@@ -1,7 +1,7 @@
 //! rust `mod x;` uses: a path that goes through a module (`use crate::x::T`,
 //! `x::f()`, `crate::a::x::f()`) is a use of every module along it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::Index;
 use crate::lang::Lang;
@@ -54,6 +54,26 @@ impl<'g> Index<'g> {
             if let Some(p) = own {
                 path = p;
                 self.mark(&decls, &path, s, usages);
+            }
+        }
+    }
+
+    /// `use axum::http; use http::{Request, ..};`: the second path starts at
+    /// the name the first import binds, so that import is used.
+    pub(super) fn mark_path_head_imports(&self, used: &mut HashSet<(FileId, usize)>) {
+        for s in self.graph.symbols().filter(|s| {
+            s.role == SymbolRole::Import && self.graph.lang_of(s.file) == Some(Lang::Rust)
+        }) {
+            let Some(head) = s.module.as_deref().and_then(|m| m.split("::").next()) else {
+                continue;
+            };
+            if matches!(head, "crate" | "self" | "super") {
+                continue;
+            }
+            for imp in self.imports.get(&(s.file, head)).into_iter().flatten() {
+                if imp.inline_mod == s.inline_mod {
+                    used.insert((imp.file, imp.start_byte));
+                }
             }
         }
     }

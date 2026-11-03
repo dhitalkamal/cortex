@@ -64,3 +64,27 @@ fn primitive_module_import_counts_as_used_by_its_path() {
     )]);
     assert!(msgs.is_empty(), "unexpected: {msgs:?}");
 }
+
+#[test]
+fn child_importing_the_parents_import_marks_it_used() {
+    let msgs = messages(&[
+        ("src/lib.rs", "mod client;\nuse std::mem::swap;\npub fn id() { client::go(); }\n"),
+        ("src/client.rs", "use super::swap;\npub fn go() { let (mut a, mut b) = (1, 2); swap(&mut a, &mut b); }\n"),
+    ]);
+    assert!(!msgs.iter().any(|m| m.contains("unused import")), "{msgs:?}");
+}
+
+#[test]
+fn import_used_as_the_head_of_another_use_path_is_used() {
+    let msgs = messages(&[(
+        "src/main.rs",
+        "fn main() {}\n#[cfg(test)]\nmod tests {\n    use axum::{body::Body, http};\n    use http::{Request, StatusCode};\n    fn f(_b: Option<Body>, _r: Request<u8>) -> Option<StatusCode> { None }\n}\n",
+    )]);
+    assert!(!msgs.iter().any(|m| m.contains("unused import `http`")), "{msgs:?}");
+}
+
+#[test]
+fn union_is_a_definition() {
+    let msgs = messages(&[("src/main.rs", "union U { a: u8, b: i8 }\nfn main() { let _u = U { a: 1 }; }\n")]);
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}

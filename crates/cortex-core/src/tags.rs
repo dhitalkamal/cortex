@@ -12,6 +12,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
             "(function_item name: (identifier) @def.function)\n\
              (struct_item name: (type_identifier) @def.struct)\n\
              (enum_item name: (type_identifier) @def.enum)\n\
+             (union_item name: (type_identifier) @def.struct)\n\
              (trait_item name: (type_identifier) @def.trait)\n\
              (type_item name: (type_identifier) @def.type)\n\
              (call_expression function: (identifier) @ref)\n\
