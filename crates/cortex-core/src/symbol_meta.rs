@@ -63,6 +63,15 @@ pub(crate) fn container_of(node: Node, rope: &Rope) -> Option<String> {
                 let name = parent.child_by_field_name("name")?;
                 return Some(rope.byte_slice(name.byte_range()).to_string());
             }
+            // python: a def nested in another def is a local function, not a
+            // member of the class around the outer one
+            "function_definition"
+                if parent
+                    .child_by_field_name("name")
+                    .is_some_and(|n| n.id() != node.id()) =>
+            {
+                return None;
+            }
             // go: a method_declaration binds its type through a receiver
             // (`func (c Config) m()` / `func (c *Config) m()`). only go has this
             // field; java's method_declaration has none, so it keeps walking to
@@ -190,15 +199,23 @@ fn java_is_private(node: Node) -> bool {
 
 /// Whether a definition (`node` is its name) carries an attribute. Rust
 /// attributes are `attribute_item` nodes preceding the item as siblings, so we
-/// check the item's previous sibling. Other languages: not modeled (false).
-pub(crate) fn is_attributed(node: Node, lang: Lang) -> bool {
-    if lang != Lang::Rust {
-        return false;
+/// check the item's previous sibling. A python decorator wraps the def in a
+/// `decorated_definition`; it registers the def with something cortex cannot
+/// see (a router, a fixture registry), so the def counts the same way, and so
+/// does a python protocol or test hook (see `python_refs::is_hook`).
+pub(crate) fn is_attributed(node: Node, lang: Lang, rope: &Rope) -> bool {
+    let item = node.parent();
+    match lang {
+        Lang::Rust => item
+            .and_then(|item| item.prev_sibling())
+            .is_some_and(|s| s.kind() == "attribute_item"),
+        Lang::Python => {
+            item.and_then(|item| item.parent())
+                .is_some_and(|p| p.kind() == "decorated_definition")
+                || crate::python_refs::is_hook(node, rope)
+        }
+        _ => false,
     }
-    // the item is the name's parent (function_item, struct_item, ...).
-    node.parent()
-        .and_then(|item| item.prev_sibling())
-        .is_some_and(|s| s.kind() == "attribute_item")
 }
 
 /// The first child of `node` (named or anonymous) with the given kind.

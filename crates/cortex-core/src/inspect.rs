@@ -115,6 +115,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && s.kind != SymbolKind::Binding
                     && !is_ts_exempt_scoped(g, s)
                     && !is_underscore_ignored(g, s)
+                    && !s.attributed
                     && res.usage_count(s) == 0 =>
             {
                 out.push(diag(
@@ -158,6 +159,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             }
             SymbolRole::Import
                 if !res.import_is_used(s)
+                    && !s.attributed
                     && !is_builtin(g, s)
                     && !is_underscore_ignored(g, s)
                     && !is_plain_module_import(g, &index, s)

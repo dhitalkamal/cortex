@@ -15,6 +15,7 @@ pub fn module_path(path: &str) -> Vec<String> {
     let rel = rel.trim_start_matches("./");
     let mut segs: Vec<String> = rel.split('/').map(str::to_string).collect();
     let rust = path.ends_with(".rs");
+    let python = path.ends_with(".py");
     if let Some(last) = segs.last_mut() {
         if let Some((stem, _)) = last.rsplit_once('.') {
             *last = stem.to_string();
@@ -22,7 +23,8 @@ pub fn module_path(path: &str) -> Vec<String> {
     }
     // rust has no index/__init__ entry files: src/index.rs is module `index`
     let entry = |l: &String| match l.as_str() {
-        "lib" | "main" | "mod" => true,
+        // python has no crate roots: lib.py and main.py are plain modules
+        "lib" | "main" | "mod" => !python,
         "index" | "__init__" => !rust,
         _ => false,
     };
