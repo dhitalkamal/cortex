@@ -70,6 +70,13 @@ impl Agent {
             .collect()
     }
 
+    /// Why the definition at a position may have no visible uses and still
+    /// not be dead (see `SymbolContext::reached`).
+    pub fn reached_at(&self, file: FileId, byte: usize) -> Option<&'static str> {
+        let def = self.def_at(file, byte)?;
+        self.engine.graph().reach_note(&def)
+    }
+
     /// The semantic context card for the symbol at a position.
     pub fn context(&self, file: FileId, byte: usize) -> Option<SymbolContext> {
         let def = self.def_at(file, byte)?;
@@ -82,6 +89,7 @@ impl Agent {
             defined_at,
             usage_count: usages.len(),
             usages,
+            reached: self.engine.graph().reach_note(&def),
         })
     }
 
@@ -221,6 +229,7 @@ impl Agent {
             kind: d.kind.label().into(),
             name: d.name.clone(),
             public: d.exported,
+            reached: self.engine.graph().reach_note(d),
         }
     }
 

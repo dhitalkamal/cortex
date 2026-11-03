@@ -217,6 +217,12 @@ impl Graph {
         out
     }
 
+    /// Why a definition may have no visible uses yet is not dead (an
+    /// attribute, decorator, hook or entry point), if anything does.
+    pub fn reach_note(&self, def: &Symbol) -> Option<&'static str> {
+        crate::inspect::reach_note(self, def)
+    }
+
     /// Exact plus possible uses of a definition.
     pub fn use_count(&self, def: &Symbol) -> usize {
         self.usages(def).len() + self.possible_usages(def).len()

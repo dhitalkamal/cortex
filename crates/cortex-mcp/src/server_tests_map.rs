@@ -196,3 +196,35 @@ fn overview_with_nothing_loaded_is_just_problems_zero() {
     let out = server.dispatch("overview", &json!({})).unwrap();
     assert_eq!(out, "problems: 0");
 }
+
+// a 0-use def that something outside the graph reaches must not read as dead
+#[test]
+fn outline_and_context_explain_zero_use_reached_defs() {
+    let text = "#[test]\nfn works() {}\nfn main() {}\nfn lonely() {}\n";
+    let mut server = Server::new();
+    server
+        .dispatch("open_file", &json!({ "path": "src/m.rs", "text": text }))
+        .unwrap();
+    let out = server.dispatch("outline", &json!({})).unwrap();
+    assert!(out.lines().any(|l| l.ends_with("works (0 uses, attribute)")), "{out}");
+    assert!(out.lines().any(|l| l.ends_with("main (0 uses, entry point)")), "{out}");
+    assert!(out.lines().any(|l| l.ends_with("lonely (0 uses)")), "{out}");
+
+    let card = server
+        .dispatch("context", &json!({ "path": "src/m.rs", "symbol": "works" }))
+        .unwrap();
+    assert!(card.lines().any(|l| l == "no visible uses: attribute"), "{card}");
+    let plain = server
+        .dispatch("context", &json!({ "path": "src/m.rs", "symbol": "lonely" }))
+        .unwrap();
+    assert!(!plain.contains("no visible uses"), "{plain}");
+
+    let usages = server
+        .dispatch("find_usages", &json!({ "path": "src/m.rs", "symbol": "works" }))
+        .unwrap();
+    assert_eq!(usages, "no results (reached implicitly: attribute)");
+    let none = server
+        .dispatch("find_usages", &json!({ "path": "src/m.rs", "symbol": "lonely" }))
+        .unwrap();
+    assert_eq!(none, "no results");
+}

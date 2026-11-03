@@ -159,6 +159,34 @@ fn is_entry_point(name: &str) -> bool {
     matches!(name, "main" | "init")
 }
 
+/// Why a definition with no visible uses is still not dead: something outside
+/// the graph reaches it. `None` for an ordinary definition.
+pub(crate) fn reach_note(g: &Graph, s: &Symbol) -> Option<&'static str> {
+    let lang = g.lang_of(s.file)?;
+    let top = s.container.is_none() && s.scope.is_none();
+    let go_entry = lang == Lang::Go
+        && top
+        && ["Test", "Benchmark", "Example", "Fuzz"]
+            .iter()
+            .any(|p| s.name.starts_with(p));
+    if is_entry_point(&s.name) && s.container.is_none() || go_entry {
+        return Some("entry point");
+    }
+    if lang == Lang::Python && top && s.name.starts_with("test_") {
+        return Some("test");
+    }
+    if !s.attributed {
+        return None;
+    }
+    Some(match lang {
+        Lang::Python if s.name.starts_with("__") && s.name.ends_with("__") => "hook",
+        Lang::Python if s.name.starts_with("test") => "test",
+        Lang::Python if s.container.is_some() => "decorated or override",
+        Lang::Python => "decorated",
+        _ => "attribute",
+    })
+}
+
 /// Kinds safe to report as unused at the top level: free functions and types.
 /// Methods are excluded (they may satisfy a trait/interface, called dynamically).
 fn flaggable_toplevel(kind: SymbolKind) -> bool {
