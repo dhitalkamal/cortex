@@ -64,6 +64,12 @@ Rust locals are bindings: `let` names (in scope after their statement), fn and
 closure params, and match / `if let` / `for` patterns. `use path::*` of a
 project module brings in that module's items and imports; a glob of another
 crate stays unresolved by design.
+Rust uses that are not calls or paths count too, as quiet references (never
+reported unresolved): fn values, consts and statics (now definitions), names in
+macro arguments and attributes, a macro's own name, `{name}` format captures, and
+the head of `Type::Variant { .. }`. Module imports (`use crate::m;`) resolve to
+themselves; common method traits (`Write`, `BufRead`, ...) are never reported
+unused, since telling their uses apart needs types.
 
 **What still remains.**
 
