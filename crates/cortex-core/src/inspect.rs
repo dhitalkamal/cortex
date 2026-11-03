@@ -45,6 +45,56 @@ fn is_rust_method_trait(g: &Graph, s: &Symbol) -> bool {
         )
 }
 
+/// Names that decide whether an unused rust import could be a trait used only
+/// through method syntax, which needs types to see.
+struct TraitHints<'g> {
+    /// trait definitions in the project
+    traits: HashSet<&'g str>,
+    /// every name some rust reference mentions
+    referenced: HashSet<&'g str>,
+}
+
+impl<'g> TraitHints<'g> {
+    fn new(g: &'g Graph) -> Self {
+        let rust = |s: &Symbol| g.lang_of(s.file) == Some(Lang::Rust);
+        let mut hints = TraitHints {
+            traits: HashSet::new(),
+            referenced: HashSet::new(),
+        };
+        for s in g.symbols().filter(|s| rust(s)) {
+            match s.role {
+                SymbolRole::Def if s.kind == SymbolKind::Trait => {
+                    hints.traits.insert(s.name.as_str());
+                }
+                SymbolRole::Ref => {
+                    hints.referenced.insert(s.name.as_str());
+                }
+                _ => {}
+            }
+        }
+        hints
+    }
+
+    /// Whether the import may be a method-only trait. `Ext` is the extension
+    /// trait naming convention; a project trait is known by definition; an
+    /// outside CamelCase name that nothing in the whole program mentions can
+    /// only be reached through methods (checked only in whole-program mode,
+    /// where "nothing mentions it" is a closed-world fact).
+    fn may_be_method_trait(&self, g: &Graph, index: &Index, s: &Symbol) -> bool {
+        let name = s.name.as_str();
+        if g.lang_of(s.file) != Some(Lang::Rust) {
+            return false;
+        }
+        if name.len() > 3 && name.ends_with("Ext") || self.traits.contains(name) {
+            return true;
+        }
+        g.is_whole_program()
+            && name.starts_with(|c: char| c.is_ascii_uppercase())
+            && !index.import_targets_project(s)
+            && !self.referenced.contains(name)
+    }
+}
+
 /// Per-symbol checks: unresolved references, unused definitions, and imports
 /// that are either shadowed by a local definition or unused.
 fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
@@ -58,6 +108,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
     // resolve every reference once; the checks below read the reverse maps
     let index = Index::new(g);
     let res = index.resolve_all();
+    let hints = TraitHints::new(g);
 
     for s in g.symbols() {
         match s.role {
@@ -127,6 +178,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)
                     && !is_rust_method_trait(g, s)
+                    && !hints.may_be_method_trait(g, &index, s)
                     && s.name != "*"
                     && s.name != "!" =>
             {
@@ -190,7 +242,9 @@ fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
             .push(s);
     }
     for group in groups.values_mut() {
-        if group.len() < 2 {
+        // an attribute may be `#[cfg(..)]`: platform twins (`cfg(unix)` /
+        // `cfg(windows)`) share a name and only one exists per build
+        if group.len() < 2 || group.iter().any(|s| s.attributed) {
             continue;
         }
         group.sort_by_key(|s| s.start_byte);

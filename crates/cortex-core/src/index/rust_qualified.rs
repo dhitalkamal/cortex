@@ -132,7 +132,7 @@ impl<'g> Index<'g> {
     /// The loaded module a rust path qualifier names. A bare head segment
     /// (`a::b`) is tried as a module brought in by `use x::a;`, then as a child
     /// of the current module, then from the crate root.
-    fn qualified_target(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
+    pub(super) fn qualified_target(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
         let (head, rest) = match prefix.split_once("::") {
             Some((h, r)) => (h, Some(r)),
             None => (prefix, None),

@@ -9,6 +9,7 @@ use crate::graph::Graph;
 use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolRole};
 
+mod rust_module_uses;
 mod rust_mods;
 mod rust_qualified;
 
@@ -329,6 +330,7 @@ impl<'g> Index<'g> {
                 }
             }
         }
+        self.add_module_uses(&mut res.usages);
         res
     }
 }
