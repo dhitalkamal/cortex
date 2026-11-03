@@ -25,7 +25,31 @@ fn diag(s: &Symbol, severity: Severity, message: String) -> Diagnostic {
 }
 
 fn is_builtin(g: &Graph, s: &Symbol) -> bool {
-    g.lang_of(s.file).is_some_and(|l| l.is_builtin(&s.name))
+    g.lang_of(s.file).is_some_and(|l| {
+        l.is_builtin(&s.name)
+            || (matches!(l, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
+                && g.is_test_global(s.file, &s.name))
+    })
+}
+
+fn is_js_like(g: &Graph, s: &Symbol) -> bool {
+    matches!(
+        g.lang_of(s.file),
+        Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
+    )
+}
+
+/// js/ts: a leading underscore marks a name as intentionally unused (the
+/// eslint `no-unused-vars` convention, e.g. `type _a = Expect<..>` checks).
+fn is_underscore_ignored(g: &Graph, s: &Symbol) -> bool {
+    is_js_like(g, s) && s.name.starts_with('_')
+}
+
+/// A typescript/javascript scoped def that is not unused just because nothing
+/// in its own file mentions it: an exported one (a namespace member), or a
+/// constructor, which `new` reaches without naming it.
+fn is_ts_exempt_scoped(g: &Graph, s: &Symbol) -> bool {
+    is_js_like(g, s) && (s.exported || (s.kind == SymbolKind::Method && s.name == "constructor"))
 }
 
 /// A rust `pub use` re-export exists for other modules to reach through, so
@@ -123,9 +147,18 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             s.role == SymbolRole::Def
                 && s.scope.is_none()
                 && s.container.is_none()
+                // an object-literal method is a property, not a module name
+                && s.kind != SymbolKind::Method
                 && s.kind != SymbolKind::Module
         })
         .map(|s| (s.file, s.inline_mod, s.name.as_str()))
+        .collect();
+    // ts/js declaration merging: `interface X` next to `export const X` is
+    // one exported declaration, even though only the const carries `export`
+    let exported_names: HashSet<(FileId, &str)> = g
+        .symbols()
+        .filter(|s| s.role == SymbolRole::Def && s.exported && is_js_like(g, s))
+        .map(|s| (s.file, s.name.as_str()))
         .collect();
 
     // resolve every reference once; the checks below read the reverse maps
@@ -157,6 +190,8 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 if s.scope.is_some()
                     && !is_underscore_item(g, s)
                     && s.kind != SymbolKind::Binding
+                    && !is_ts_exempt_scoped(g, s)
+                    && !is_underscore_ignored(g, s)
                     && !s.attributed
                     && res.use_count(s) == 0 =>
             {
@@ -176,9 +211,11 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 if g.is_whole_program()
                     && s.scope.is_none()
                     && !s.exported
+                    && !exported_names.contains(&(s.file, s.name.as_str()))
                     && !s.attributed
                     && !is_entry_point(&s.name)
                     && !is_underscore_item(g, s)
+                    && !is_underscore_ignored(g, s)
                     && s.container.is_none()
                     && flaggable_toplevel(s.kind)
                     && res.usage_count(s) == 0 =>
@@ -203,6 +240,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 if !res.import_is_used(s)
                     && !s.attributed
                     && !is_builtin(g, s)
+                    && !is_underscore_ignored(g, s)
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)
                     && !is_rust_method_trait(g, s)

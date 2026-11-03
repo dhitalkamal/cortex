@@ -5,10 +5,13 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
 
 use crate::lang::Lang;
+pub use crate::symbol_infer::{extract_bindings, extract_typed_returns, Binding, TypedReturn};
+use crate::symbol_imports::{import_module, use_chain, use_scope};
+use crate::symbol_lang::{go_import_name, is_qualified_type_name, ruby_call_is_open};
 pub(crate) use crate::scope::binding_scope;
 use crate::scope::{enclosing_scope, local_binding_scope};
 use crate::symbol_meta::{container_of, is_attributed, is_exported};
-use crate::ts_refs::{dedupe_refs, is_declaration_name};
+use crate::ts_refs::dedupe_refs;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 /// Feeds node text to Tree-sitter's query engine directly from the rope, so a
@@ -37,238 +40,6 @@ impl<'a> TextProvider<&'a [u8]> for RopeText<'a> {
     }
 }
 
-/// The groups around an import in its `use` item and the item itself: for
-/// `use a::{b::{c}}`, c sits in two scoped_use_lists, giving prefix `a::b`.
-fn use_chain<'t>(
-    node: Node<'t>,
-    text: &dyn Fn(Node) -> String,
-) -> (Option<String>, Option<Node<'t>>) {
-    let mut parts = Vec::new();
-    let mut cur = node;
-    let mut decl = None;
-    while let Some(parent) = cur.parent() {
-        match parent.kind() {
-            "scoped_use_list" => {
-                if let Some(path) = parent.child_by_field_name("path") {
-                    parts.push(text(path));
-                }
-            }
-            "use_list" | "scoped_identifier" | "use_as_clause" | "use_wildcard" => {}
-            "use_declaration" => {
-                decl = Some(parent);
-                break;
-            }
-            _ => break,
-        }
-        cur = parent;
-    }
-    parts.reverse();
-    let prefix = (!parts.is_empty()).then(|| parts.join("::"));
-    (prefix, decl)
-}
-
-/// `head` is a path written inside `node`'s use item; prepend any enclosing
-/// group prefix so `use a::{b::c}` reports module `a::b`.
-fn join_prefix(prefix: Option<String>, head: String) -> String {
-    match prefix {
-        Some(outer) => format!("{outer}::{head}"),
-        None => head,
-    }
-}
-
-/// The scope of a rust `use` written inside a block (a fn body); `None` for
-/// module-level ones. A `use` at column 0 cannot be inside a block, which
-/// skips the costly ancestor walk for most imports.
-fn use_scope(decl: Option<Node>) -> Option<(usize, usize)> {
-    decl.filter(|d| d.start_position().column > 0)
-        .and_then(|d| crate::scope::enclosing_scope(d, Lang::Rust))
-}
-
-/// The module path a Rust import comes through: for `use a::helper`, `a`; for
-/// `use crate::foo::helper`, `crate::foo`. The full prefix (not just the last
-/// segment) so path-aware resolution can place it in the module tree.
-fn import_module<'t>(node: Node<'t>, rope: &Rope) -> (Option<String>, Option<Node<'t>>) {
-    let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
-    // rust: `use a::name;` -> path is the scoped_identifier's `path`;
-    // `use a::{name, ...};` -> path is the enclosing scoped_use_list's `path`.
-    if let Some(parent) = node.parent() {
-        let own = match parent.kind() {
-            "scoped_identifier" => Some(parent.child_by_field_name("path").map(text)),
-            // `use a::b as c;` and `use a::{b as c}`: the module is b's path
-            "use_as_clause" => parent.child_by_field_name("path").map(|path| {
-                if path.kind() == "scoped_identifier" {
-                    path.child_by_field_name("path").map(text)
-                } else {
-                    None
-                }
-            }),
-            "use_list" => Some(None),
-            "use_declaration" => return (None, Some(parent)),
-            _ => None,
-        };
-        if let Some(own) = own {
-            let (prefix, decl) = use_chain(parent, &text);
-            let module = match own {
-                Some(head) => Some(join_prefix(prefix, head)),
-                None => prefix,
-            };
-            return (module, decl);
-        }
-    }
-    (import_module_other(node, rope), None)
-}
-
-/// The module a non-rust import comes through (see `import_module`).
-fn import_module_other(node: Node, rope: &Rope) -> Option<String> {
-    let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
-    // python / typescript: the module is named by the enclosing import statement.
-    // python `from foo.bar import x` / `from .foo import x` -> the `module_name`
-    // node's text (dots included); ts `import {x} from './foo'` -> the source
-    // string's fragment (quotes stripped).
-    let mut current = node.parent();
-    while let Some(p) = current {
-        match p.kind() {
-            "import_from_statement" => return p.child_by_field_name("module_name").map(text),
-            "import_statement" => {
-                let src = p.child_by_field_name("source")?;
-                let frag = src.named_child(0).unwrap_or(src);
-                return Some(text(frag));
-            }
-            _ => current = p.parent(),
-        }
-    }
-    None
-}
-
-/// ruby: whether a call may reach a method outside the project: it has a
-/// receiver (`OS.mac?`, type unknown) or sits in a subclass, where a bare call
-/// can be a DSL method inherited from a framework base (`url "..."`).
-fn ruby_call_is_open(node: Node) -> bool {
-    let Some(call) = node.parent().filter(|p| p.kind() == "call") else {
-        return false;
-    };
-    if call.child_by_field_name("receiver").is_some() {
-        return true;
-    }
-    let mut cur = call.parent();
-    while let Some(p) = cur {
-        if p.kind() == "class" && p.child_by_field_name("superclass").is_some() {
-            return true;
-        }
-        cur = p.parent();
-    }
-    false
-}
-
-/// go: true when `node` is the `name` of a `pkg.Name` qualified type.
-fn is_qualified_type_name(node: Node) -> bool {
-    node.parent().is_some_and(|p| {
-        p.kind() == "qualified_type"
-            && p.child_by_field_name("name")
-                .is_some_and(|n| n.id() == node.id())
-    })
-}
-
-/// go: the package name an unaliased import binds, the last path segment of
-/// the quoted path (`"net/http"` -> `http`).
-fn go_import_name(literal: &str) -> String {
-    let path = literal.trim_matches(|c| c == '"' || c == '`');
-    let mut segs = path.rsplit('/');
-    let mut last = segs.next().unwrap_or(path);
-    // a major-version directory (/v2) is not the package name
-    if is_major_version(last) {
-        last = segs.next().unwrap_or(last);
-    }
-    // gopkg.in style suffix: yaml.v3 -> yaml
-    if let Some((base, ver)) = last.rsplit_once('.') {
-        if is_major_version(ver) {
-            last = base;
-        }
-    }
-    // go-foo / foo-go name the package foo by convention
-    let last = last.strip_prefix("go-").unwrap_or(last);
-    let last = last.strip_suffix("-go").unwrap_or(last);
-    last.to_string()
-}
-
-/// `v2`, `v10`: a go module major-version path element.
-fn is_major_version(seg: &str) -> bool {
-    seg.strip_prefix('v')
-        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
-/// A local variable/parameter and its inferred type, visible within a byte
-/// range: `(name, type, scope_lo, scope_hi)`.
-pub type Binding = (String, String, usize, usize);
-
-/// Pair each `@name` capture with its `@type` within a match, scoping the
-/// binding to the name's enclosing block.
-pub fn extract_bindings(query: &Query, tree: &Tree, rope: &Rope) -> Vec<Binding> {
-    let names = query.capture_names();
-    let mut cursor = QueryCursor::new();
-    let mut out = Vec::new();
-    let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
-    while let Some(m) = it.next() {
-        let mut name_node = None;
-        let mut type_node = None;
-        for cap in m.captures {
-            match names[cap.index as usize] {
-                "name" => name_node = Some(cap.node),
-                "type" => type_node = Some(cap.node),
-                _ => {}
-            }
-        }
-        if let (Some(nn), Some(tn)) = (name_node, type_node) {
-            if let Some((lo, hi)) = binding_scope(nn) {
-                let name = rope.byte_slice(nn.byte_range()).to_string();
-                let ty = rope.byte_slice(tn.byte_range()).to_string();
-                // `var` (java/ts) and `auto` (c++) are inference placeholders, not
-                // real types; skip them so value-based inference drives instead.
-                if ty == "var" || ty == "auto" {
-                    continue;
-                }
-                out.push((name, ty, lo, hi));
-            }
-        }
-    }
-    out
-}
-
-/// A function/method's declared return type: `(container, name, return_type)`,
-/// where `container` is the enclosing `impl`/class type (`None` for free
-/// functions). Container-keyed so `Config::build -> Widget` and `Other::build ->
-/// Thing` don't collide during method-chain inference.
-pub type TypedReturn = (Option<String>, String, String);
-
-/// Extract each function/method's return type with its container (`@fname` ->
-/// `@ret`, container from the enclosing `impl`/class).
-pub fn extract_typed_returns(query: &Query, tree: &Tree, rope: &Rope) -> Vec<TypedReturn> {
-    let names = query.capture_names();
-    let mut cursor = QueryCursor::new();
-    let mut out = Vec::new();
-    let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
-    while let Some(m) = it.next() {
-        let mut fname = None;
-        let mut ret = None;
-        for cap in m.captures {
-            match names[cap.index as usize] {
-                "fname" => fname = Some(cap.node),
-                "ret" => ret = Some(cap.node),
-                _ => {}
-            }
-        }
-        if let (Some(fnn), Some(rn)) = (fname, ret) {
-            out.push((
-                container_of(fnn, rope),
-                rope.byte_slice(fnn.byte_range()).to_string(),
-                rope.byte_slice(rn.byte_range()).to_string(),
-            ));
-        }
-    }
-    out
-}
-
-/// Run a language's tags query over a whole tree.
 pub fn extract(query: &Query, tree: &Tree, rope: &Rope, file: FileId, lang: Lang) -> Vec<Symbol> {
     extract_range(query, tree, rope, file, 0, usize::MAX, lang)
 }
@@ -297,6 +68,7 @@ pub fn extract_range(
     };
 
     let mut members = crate::member_refs::Collector::default();
+    let namespaces = crate::ts_ns::namespace_imports(lang, tree.root_node(), rope);
     let mut it = cursor.matches(query, tree.root_node(), RopeText { rope });
     while let Some(m) = it.next() {
         members.on_match(names, m.captures);
@@ -326,14 +98,13 @@ pub fn extract_range(
                 {
                     continue;
                 }
-                // typescript captures every identifier as a ref; skip the ones
-                // that are declaration names
-                if capture.starts_with("ref")
-                    && matches!(lang, Lang::TypeScript | Lang::Tsx)
-                    && is_declaration_name(node, rope)
-                {
-                    continue;
-                }
+                // js/ts: declaration names, variance words, namespace members
+                let ns_module = match crate::ts_ns::filter_capture(
+                    lang, capture, node, rope, &namespaces,
+                ) {
+                    crate::ts_ns::Capture::Skip => continue,
+                    crate::ts_ns::Capture::Keep(module) => module,
+                };
                 // go: the type after a package qualifier (`http.Client`) belongs to
                 // the package, not to this file's scope, so it is never a bare type
                 if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(node) {
@@ -368,7 +139,11 @@ pub fn extract_range(
                 {
                     continue;
                 }
-                let mut kind = SymbolKind::from_capture(capture);
+                let mut kind = if capture == "ref.nstype" {
+                    SymbolKind::TypeRef
+                } else {
+                    SymbolKind::from_capture(capture)
+                };
                 let role = if capture.starts_with("def") {
                     SymbolRole::Def
                 } else if capture.starts_with("import") {
@@ -390,7 +165,9 @@ pub fn extract_range(
                 // a rust `use` item (and its groups) is walked once for both
                 // the module path and the block scope
                 let mut use_decl = None;
-                let module = if capture == "def.module" {
+                let module = if ns_module.is_some() {
+                    ns_module
+                } else if capture == "def.module" {
                     crate::rust_paths::mod_path_attr(node, rope)
                 } else if capture == "import.glob" {
                     let own = crate::rust_paths::glob_path(node, rope);
@@ -513,7 +290,7 @@ pub fn extract_range(
         .map(|s| (s.start_byte, s.end_byte))
         .collect();
     out.retain(|s| !s.quiet || !strong_refs.contains(&(s.start_byte, s.end_byte)));
-    if matches!(lang, Lang::TypeScript | Lang::Tsx) {
+    if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
         dedupe_refs(&mut out);
     }
     // a declarator can be both a function/component def and a local binding;
