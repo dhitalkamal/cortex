@@ -82,6 +82,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             SymbolRole::Def
                 if s.scope.is_some()
                     && s.kind != SymbolKind::Binding
+                    && !s.attributed
                     && res.usage_count(s) == 0 =>
             {
                 out.push(diag(
@@ -123,6 +124,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             }
             SymbolRole::Import
                 if !res.import_is_used(s)
+                    && !s.attributed
                     && !is_builtin(g, s)
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)

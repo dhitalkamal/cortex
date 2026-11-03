@@ -170,15 +170,20 @@ fn java_is_private(node: Node) -> bool {
 
 /// Whether a definition (`node` is its name) carries an attribute. Rust
 /// attributes are `attribute_item` nodes preceding the item as siblings, so we
-/// check the item's previous sibling. Other languages: not modeled (false).
+/// check the item's previous sibling. A python decorator wraps the def in a
+/// `decorated_definition`; it registers the def with something cortex cannot
+/// see (a router, a fixture registry), so the def counts the same way.
 pub(crate) fn is_attributed(node: Node, lang: Lang) -> bool {
-    if lang != Lang::Rust {
-        return false;
+    let item = node.parent();
+    match lang {
+        Lang::Rust => item
+            .and_then(|item| item.prev_sibling())
+            .is_some_and(|s| s.kind() == "attribute_item"),
+        Lang::Python => item
+            .and_then(|item| item.parent())
+            .is_some_and(|p| p.kind() == "decorated_definition"),
+        _ => false,
     }
-    // the item is the name's parent (function_item, struct_item, ...).
-    node.parent()
-        .and_then(|item| item.prev_sibling())
-        .is_some_and(|s| s.kind() == "attribute_item")
 }
 
 /// The first child of `node` (named or anonymous) with the given kind.

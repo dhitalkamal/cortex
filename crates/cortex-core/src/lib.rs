@@ -21,6 +21,8 @@ pub mod module;
 pub mod parse;
 pub mod quickfix;
 pub mod refgraph;
+mod python_locals;
+mod python_refs;
 mod rust_format;
 mod rust_locals;
 mod rust_paths;
