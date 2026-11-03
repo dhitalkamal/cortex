@@ -294,7 +294,10 @@ impl<'g> Index<'g> {
             && imports.iter().all(|imp| {
                 imp.module
                     .as_deref()
-                    .is_some_and(crate::module::is_bare_package_specifier)
+                    .is_some_and(|m| {
+                        crate::module::is_bare_package_specifier(m)
+                            && !self.graph.packages().is_workspace(m)
+                    })
             })
         {
             return imports.to_vec();
@@ -360,6 +363,16 @@ impl<'g> Index<'g> {
         if matches!(lang, Lang::TypeScript | Lang::Tsx) {
             if let Some(t) = g.ts_aliases().resolve(prefix) {
                 return Some(t);
+            }
+        }
+        // a workspace package named by a bare specifier: its exports map
+        if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
+            if let Some(cands) = g.packages().resolve(prefix) {
+                return cands
+                    .iter()
+                    .find(|c| self.modules.contains_key(*c))
+                    .or(cands.first())
+                    .cloned();
             }
         }
         crate::module::resolve_import(self.module_of(file), g.dir_of(file), prefix, lang)

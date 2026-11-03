@@ -311,6 +311,9 @@ pub(crate) fn reach_note(g: &Graph, s: &Symbol) -> Option<&'static str> {
             && s.exported
             && if top {
                 flaggable_toplevel(s.kind)
+            } else if is_ts_namespace_member(lang, s) {
+                // an exported namespace member or `declare` augmentation
+                flaggable_toplevel(s.kind)
             } else {
                 s.kind == SymbolKind::Method && container_is_exported(g, s, lang)
             };
@@ -323,6 +326,14 @@ pub(crate) fn reach_note(g: &Graph, s: &Symbol) -> Option<&'static str> {
         Lang::Python => "decorated",
         _ => "attribute",
     })
+}
+
+/// A ts/js export that is not at the top level of its file: a member of an
+/// exported namespace, or something declared under `declare`.
+fn is_ts_namespace_member(lang: Lang, s: &Symbol) -> bool {
+    matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
+        && s.scope.is_some()
+        && s.kind != SymbolKind::Method
 }
 
 /// Whether the type a method belongs to is public API too. The name decides
