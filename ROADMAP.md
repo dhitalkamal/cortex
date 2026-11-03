@@ -76,10 +76,9 @@ unused, since telling their uses apart needs types.
 
 - **TS `tsconfig` path aliases** and non-relative (bare) resolution: relative
   specifiers work, but `paths`/`baseUrl` mappings and node_modules are not read.
-- **Explicit `mod` declarations**: the derivation assumes filesystem convention;
-  it doesn't yet read `mod foo;` / `#[path]` overrides. Visible on cortex itself:
-  the `#[path = "server_tests_*.rs"]` modules of `server.rs` get `super` wrong, so
-  their `use super::*` misses `Value` and `pretty`.
+- **Explicit `mod` declarations**: `#[path = ".."] mod name;` is read (the file
+  becomes `declaring::name`, so `super` and `use super::*` work); a plain
+  `mod foo;` still relies on the filesystem convention, which matches it.
 
 (The visibility model that decides what a module exposes is done; see Recently
 delivered. Making unused-detection safe for top-level items is separate: it needs
