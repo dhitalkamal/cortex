@@ -146,3 +146,30 @@ fn aliased_import_call_is_a_use_of_the_func() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn dependencies_link_the_importing_package_to_the_imported_one() {
+    let root = fixture("deps");
+    let mut agent = Agent::new();
+    agent.load_project(root.to_str().unwrap());
+
+    let strip = |v: Vec<String>| -> Vec<String> {
+        v.into_iter()
+            .map(|p| p.replace(root.to_str().unwrap(), ""))
+            .collect()
+    };
+    let b = agent
+        .id_of(root.join("internal/b/b.go").to_str().unwrap())
+        .unwrap();
+    let a = agent
+        .id_of(root.join("internal/a/a.go").to_str().unwrap())
+        .unwrap();
+    let on_b = agent.dependencies(b);
+    assert_eq!(strip(on_b.depends_on), vec!["/internal/a/a.go".to_string()]);
+    let on_a = agent.dependencies(a);
+    assert_eq!(
+        strip(on_a.depended_by),
+        vec!["/internal/b/b.go".to_string()]
+    );
+    let _ = fs::remove_dir_all(&root);
+}

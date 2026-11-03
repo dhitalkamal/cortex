@@ -127,6 +127,10 @@ impl<'g> Index<'g> {
         {
             let (precise, possible) = self.member_fanout(m);
             for d in precise {
+                if d.file != m.file {
+                    res.depends_on.entry(m.file).or_default().insert(d.file);
+                    res.depended_by.entry(d.file).or_default().insert(m.file);
+                }
                 res.usages
                     .entry((d.file, d.start_byte))
                     .or_default()
