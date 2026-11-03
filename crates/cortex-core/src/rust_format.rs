@@ -3,7 +3,7 @@
 //! parse. Each capture becomes a quiet reference at its exact byte range.
 
 use ropey::Rope;
-use tree_sitter::{Node, Tree};
+use tree_sitter::{Node, Tree, TreeCursor};
 
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
@@ -43,7 +43,8 @@ pub(crate) fn captures(text: &str) -> Vec<(usize, &str)> {
 }
 
 /// Quiet references for the format captures in every string literal that is a
-/// macro argument and overlaps `[lo, hi)`.
+/// macro argument and overlaps `[lo, hi)`. A cursor jumps to the first child at
+/// `lo`, so an edit near the end of a big file does not visit every item.
 pub(crate) fn format_refs(
     tree: &Tree,
     rope: &Rope,
@@ -52,36 +53,58 @@ pub(crate) fn format_refs(
     hi: usize,
 ) -> Vec<Symbol> {
     let mut out = Vec::new();
-    let mut stack = vec![tree.root_node()];
-    while let Some(node) = stack.pop() {
-        if node.end_byte() <= lo || node.start_byte() >= hi {
-            continue;
-        }
-        if node.kind() == "string_literal" && in_macro_args(node) {
-            let text = rope.byte_slice(node.byte_range()).to_string();
-            for (offset, name) in captures(&text) {
-                let start = node.start_byte() + offset;
-                out.push(Symbol {
-                    name: name.to_string(),
-                    role: SymbolRole::Ref,
-                    file,
-                    start_byte: start,
-                    end_byte: start + name.len(),
-                    scope: None,
-                    kind: SymbolKind::Reference,
-                    module: None,
-                    container: None,
-                    exported: true,
-                    attributed: false,
-                    quiet: true,
-                });
-            }
-            continue;
-        }
-        let mut cursor = node.walk();
-        stack.extend(node.children(&mut cursor));
-    }
+    let mut cursor = tree.walk();
+    visit(&mut cursor, rope, file, lo, hi, &mut out);
     out
+}
+
+fn visit(
+    cursor: &mut TreeCursor,
+    rope: &Rope,
+    file: FileId,
+    lo: usize,
+    hi: usize,
+    out: &mut Vec<Symbol>,
+) {
+    let node = cursor.node();
+    if node.kind() == "string_literal" && in_macro_args(node) {
+        push_captures(node, rope, file, out);
+        return;
+    }
+    if cursor.goto_first_child_for_byte(lo).is_none() {
+        return;
+    }
+    loop {
+        if cursor.node().start_byte() >= hi {
+            break;
+        }
+        visit(cursor, rope, file, lo, hi, out);
+        if !cursor.goto_next_sibling() {
+            break;
+        }
+    }
+    cursor.goto_parent();
+}
+
+fn push_captures(node: Node, rope: &Rope, file: FileId, out: &mut Vec<Symbol>) {
+    let text = rope.byte_slice(node.byte_range()).to_string();
+    for (offset, name) in captures(&text) {
+        let start = node.start_byte() + offset;
+        out.push(Symbol {
+            name: name.to_string(),
+            role: SymbolRole::Ref,
+            file,
+            start_byte: start,
+            end_byte: start + name.len(),
+            scope: None,
+            kind: SymbolKind::Reference,
+            module: None,
+            container: None,
+            exported: true,
+            attributed: false,
+            quiet: true,
+        });
+    }
 }
 
 fn in_macro_args(node: Node) -> bool {
