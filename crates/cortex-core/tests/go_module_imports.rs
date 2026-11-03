@@ -2,8 +2,8 @@
 // import path like `example.com/m/internal/a` onto the loaded package in
 // that directory. a nested go.mod owns its own subtree. stdlib and
 // external paths map to no project package.
-use cortex_core::Engine;
 use cortex_core::index::Index;
+use cortex_core::Engine;
 
 fn load(files: &[(&str, &str)]) -> Engine {
     let mut engine = Engine::new();

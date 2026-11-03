@@ -131,7 +131,8 @@ impl Graph {
     /// module path map to packages in the loaded files.
     pub fn add_go_mod(&mut self, dir: &str, text: &str) {
         if let Some(module) = crate::module::go_mod_module(text) {
-            self.go_mods.push((crate::module::raw_path_key(dir), module));
+            self.go_mods
+                .push((crate::module::raw_path_key(dir), module));
         }
     }
 
@@ -143,7 +144,9 @@ impl Graph {
             .filter(|(d, _)| {
                 d.is_empty()
                     || raw_dir == d
-                    || raw_dir.strip_prefix(d.as_str()).is_some_and(|r| r.starts_with('/'))
+                    || raw_dir
+                        .strip_prefix(d.as_str())
+                        .is_some_and(|r| r.starts_with('/'))
             })
             .max_by_key(|(d, _)| d.len())
             .map(|(d, m)| (d.as_str(), m.as_str()))
