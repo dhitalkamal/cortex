@@ -258,7 +258,8 @@ fn flaggable_toplevel(kind: SymbolKind) -> bool {
 /// redefinition. Rust-only for now: it is an unambiguous compile error there,
 /// whereas Python/JS permit redefinition (later wins).
 fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
-    let mut groups: HashMap<(FileId, Option<usize>, bool, Option<&str>, &str), Vec<&Symbol>> = HashMap::new();
+    type Key<'a> = (FileId, Option<usize>, bool, Option<&'a str>, &'a str);
+    let mut groups: HashMap<Key, Vec<&Symbol>> = HashMap::new();
     for s in g
         .symbols()
         .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
