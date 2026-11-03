@@ -118,7 +118,23 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_spec name: (type_identifier) @def.struct)\n\
              (call_expression function: (identifier) @ref)\n\
              (selector_expression operand: (identifier) @ref)\n\
-             (return_statement (expression_list (identifier) @ref))\n\
+             (expression_list (identifier) @ref)\n\
+             (argument_list (identifier) @ref)\n\
+             (literal_value (literal_element (identifier) @ref))\n\
+             (keyed_element value: (literal_element (identifier) @ref))\n\
+             (binary_expression left: (identifier) @ref)\n\
+             (binary_expression right: (identifier) @ref)\n\
+             (unary_expression operand: (identifier) @ref)\n\
+             (parenthesized_expression (identifier) @ref)\n\
+             (index_expression operand: (identifier) @ref)\n\
+             (index_expression index: (identifier) @ref)\n\
+             (type_assertion_expression operand: (identifier) @ref)\n\
+             (type_conversion_expression operand: (identifier) @ref)\n\
+             (type_alias name: (type_identifier) @def.struct)\n\
+             (type_parameter_declaration name: (identifier) @def.binding)\n\
+             (method_declaration receiver: (parameter_list (parameter_declaration \
+                type: [(generic_type type_arguments: (type_arguments (type_elem (type_identifier) @def.binding))) \
+                       (pointer_type (generic_type type_arguments: (type_arguments (type_elem (type_identifier) @def.binding))))])))\n\
              (parameter_declaration name: (identifier) @def.binding)\n\
              (variadic_parameter_declaration name: (identifier) @def.binding)\n\
              (short_var_declaration left: (expression_list (identifier) @def.binding))\n\
