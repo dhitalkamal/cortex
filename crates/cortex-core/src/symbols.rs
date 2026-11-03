@@ -202,7 +202,7 @@ pub fn extract_range(
                 .flat_map(|(n, c)| crate::python_locals::expand(lang, c, n));
             for (node, capture) in expanded {
                 if lang == Lang::Python && capture.starts_with("ref.string") {
-                    if capture == "ref.string" || crate::python_refs::in_annotation(node) {
+                    if capture == "ref.string" || crate::python_refs::in_annotation(node, rope) {
                         out.extend(crate::python_refs::string_refs(node, rope, file));
                     }
                     continue;
@@ -257,7 +257,7 @@ pub fn extract_range(
                 let scope = if kind == SymbolKind::Binding {
                     local_binding_scope(node, lang)
                 } else if role == SymbolRole::Def {
-                    enclosing_scope(node)
+                    enclosing_scope(node, lang)
                 } else {
                     None
                 };
@@ -291,11 +291,13 @@ pub fn extract_range(
                 } else {
                     role != SymbolRole::Def || is_exported(node, lang, &name)
                 };
-                // a python import with a redundant alias is an explicit re-export
+                // a python import with a redundant alias or a noqa is an explicit re-export
                 let attributed = match role {
-                    SymbolRole::Def => is_attributed(node, lang),
+                    SymbolRole::Def => is_attributed(node, lang, rope),
                     SymbolRole::Import => {
-                        lang == Lang::Python && crate::python_refs::is_redundant_alias(node, rope)
+                        lang == Lang::Python
+                            && (crate::python_refs::is_redundant_alias(node, rope)
+                                || crate::python_refs::has_noqa(node, rope))
                     }
                     SymbolRole::Ref => false,
                 };

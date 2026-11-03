@@ -172,16 +172,19 @@ fn java_is_private(node: Node) -> bool {
 /// attributes are `attribute_item` nodes preceding the item as siblings, so we
 /// check the item's previous sibling. A python decorator wraps the def in a
 /// `decorated_definition`; it registers the def with something cortex cannot
-/// see (a router, a fixture registry), so the def counts the same way.
-pub(crate) fn is_attributed(node: Node, lang: Lang) -> bool {
+/// see (a router, a fixture registry), so the def counts the same way, and so
+/// does a python protocol or test hook (see `python_refs::is_hook`).
+pub(crate) fn is_attributed(node: Node, lang: Lang, rope: &Rope) -> bool {
     let item = node.parent();
     match lang {
         Lang::Rust => item
             .and_then(|item| item.prev_sibling())
             .is_some_and(|s| s.kind() == "attribute_item"),
-        Lang::Python => item
-            .and_then(|item| item.parent())
-            .is_some_and(|p| p.kind() == "decorated_definition"),
+        Lang::Python => {
+            item.and_then(|item| item.parent())
+                .is_some_and(|p| p.kind() == "decorated_definition")
+                || crate::python_refs::is_hook(node, rope)
+        }
         _ => false,
     }
 }

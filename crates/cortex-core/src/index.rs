@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::graph::Graph;
 use crate::lang::Lang;
-use crate::types::{FileId, Symbol, SymbolRole};
+use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 mod rust_mods;
 mod rust_qualified;
@@ -126,12 +126,24 @@ impl<'g> Index<'g> {
             .get(&(reference.file, reference.name.as_str()))
             .map(Vec::as_slice)
             .unwrap_or(&[]);
+        let python = lang == Some(Lang::Python);
         let innermost = same_file
             .iter()
             .copied()
+            // python: a method is reached through an object, never by bare name
+            .filter(|d| !(python && d.kind == SymbolKind::Method))
             .filter_map(|d| d.scope.map(|(lo, hi)| (d, lo, hi)))
             .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
-            .min_by_key(|(_, lo, hi)| hi - lo);
+            // python: a later def of the same name in one scope rebinds it, so
+            // among equals the nearest def before the reference wins
+            .min_by_key(|(d, lo, hi)| {
+                let rebind = if python && d.start_byte <= reference.start_byte {
+                    usize::MAX - d.start_byte
+                } else {
+                    usize::MAX
+                };
+                (hi - lo, rebind)
+            });
         if let Some((def, _, _)) = innermost {
             return vec![def];
         }
@@ -304,6 +316,24 @@ impl<'g> Index<'g> {
                     }
                     res.depends_on.entry(r.file).or_default().insert(d.file);
                     res.depended_by.entry(d.file).or_default().insert(r.file);
+                } else if d.role == SymbolRole::Def
+                    && d.kind == SymbolKind::Binding
+                    && self.graph.lang_of(d.file) == Some(Lang::Python)
+                {
+                    // python: `from m import x as cls` inside the function that
+                    // also assigns `cls` rebinds that local, so reading it uses
+                    // the import
+                    if let Some((lo, hi)) = d.scope {
+                        for imp in self
+                            .imports
+                            .get(&(r.file, r.name.as_str()))
+                            .into_iter()
+                            .flatten()
+                            .filter(|i| i.start_byte >= lo && i.start_byte < hi)
+                        {
+                            res.used_imports.insert((imp.file, imp.start_byte));
+                        }
+                    }
                 } else if d.role == SymbolRole::Import && !at_import_site {
                     res.used_imports.insert((d.file, d.start_byte));
                 } else if r.inline_mod.is_some() && d.inline_mod != r.inline_mod {

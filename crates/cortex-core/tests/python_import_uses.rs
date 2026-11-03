@@ -117,3 +117,27 @@ fn undefined_annotation_name_is_not_a_new_error() {
     );
     assert_eq!(load(&[LIB, user]), Vec::<String>::new());
 }
+
+#[test]
+fn string_in_a_typing_subscript_value_uses_the_import() {
+    let user = (
+        "pkg/user.py",
+        "import typing as t\nfrom .lib import Foo\nfrom .lib import Err\n\nHook = t.Callable[[\"Foo\"], t.Any]\nCfg = {\"Err\": 1}\n",
+    );
+    assert_eq!(
+        load(&[LIB, user]),
+        vec!["unused import `Err`".to_string()]
+    );
+}
+
+#[test]
+fn noqa_comment_keeps_an_import() {
+    let user = (
+        "pkg/user.py",
+        "from .lib import Foo  # noqa: F401\nfrom .lib import Err  # noqa\nfrom .lib import Base  # noqa: E501\nfrom .lib import (\n    Foo as Foo2,  # noqa: F401\n)\n",
+    );
+    assert_eq!(
+        load(&[LIB, user]),
+        vec!["unused import `Base`".to_string()]
+    );
+}
