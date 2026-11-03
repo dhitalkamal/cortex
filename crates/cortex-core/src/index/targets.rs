@@ -57,7 +57,25 @@ impl<'g> Index<'g> {
                     .cloned();
             }
         }
+        if lang == Lang::Go {
+            return self.go_package_module(file, prefix);
+        }
         crate::module::resolve_import(self.module_of(file), g.dir_of(file), prefix, lang)
+    }
+
+    /// A go import path as the module path of a file in the package it names:
+    /// the path under the owning go.mod's module, joined onto its directory.
+    /// Stdlib and external paths have no such prefix and give `None`.
+    fn go_package_module(&self, file: FileId, import: &str) -> Option<Vec<String>> {
+        let (mod_dir, module) = self.graph.go_mod_of(self.graph.raw_dir_of(file))?;
+        let rest = import.strip_prefix(module)?;
+        let rest = if rest.is_empty() {
+            rest
+        } else {
+            rest.strip_prefix('/')?
+        };
+        let dir = crate::module::raw_path_key(&format!("{mod_dir}/{rest}"));
+        self.go_pkgs.get(&dir).cloned()
     }
 
     /// Whether a qualified import names a module that is one of the loaded

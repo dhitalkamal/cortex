@@ -25,6 +25,17 @@ fn tsconfig_dir(path: &str) -> Option<String> {
     Some(dir.trim_start_matches("./").to_string())
 }
 
+/// The directory of a go.mod path ("" at the root), `/` separated.
+fn go_mod_dir(path: &str) -> Option<String> {
+    let norm = path.replace('\\', "/");
+    let dir = match norm.rsplit_once('/') {
+        Some((dir, "go.mod")) => dir,
+        None if norm == "go.mod" => "",
+        _ => return None,
+    };
+    Some(dir.trim_start_matches("./").to_string())
+}
+
 /// The directory of a package.json path ("" at the root), `/` separated.
 fn package_json_dir(path: &str) -> Option<String> {
     let norm = path.replace('\\', "/");
@@ -206,6 +217,10 @@ impl Engine {
             // tsconfig.json has no language but carries ts path aliases
             if let Some(dir) = tsconfig_dir(&path) {
                 self.graph.add_tsconfig(&dir, &text);
+                continue;
+            }
+            if let Some(dir) = go_mod_dir(&path) {
+                self.graph.add_go_mod(&dir, &text);
                 continue;
             }
             if let Some(dir) = package_json_dir(&path) {

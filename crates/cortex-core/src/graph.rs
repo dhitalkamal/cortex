@@ -24,6 +24,8 @@ pub struct Graph {
     /// True once a whole project has been loaded (not just hand-opened files).
     /// Top-level unused-detection is only sound in this closed-world mode.
     whole_program: bool,
+    /// go.mod files as (raw dir, declared module path)
+    go_mods: Vec<(String, String)>,
     /// ts path aliases from tsconfig.json files
     ts_aliases: PathAliases,
     /// test runners declared by package.json files
@@ -123,6 +125,28 @@ impl Graph {
     /// makes top-level unused-detection sound.
     pub fn set_whole_program(&mut self, yes: bool) {
         self.whole_program = yes;
+    }
+
+    /// Register a go.mod (its directory and text) so import paths under its
+    /// module path map to packages in the loaded files.
+    pub fn add_go_mod(&mut self, dir: &str, text: &str) {
+        if let Some(module) = crate::module::go_mod_module(text) {
+            self.go_mods.push((crate::module::raw_path_key(dir), module));
+        }
+    }
+
+    /// The go.mod owning a raw directory: the deepest one at or above it, so
+    /// a nested module shadows its parent. Returns (go.mod dir, module path).
+    pub(crate) fn go_mod_of(&self, raw_dir: &str) -> Option<(&str, &str)> {
+        self.go_mods
+            .iter()
+            .filter(|(d, _)| {
+                d.is_empty()
+                    || raw_dir == d
+                    || raw_dir.strip_prefix(d.as_str()).is_some_and(|r| r.starts_with('/'))
+            })
+            .max_by_key(|(d, _)| d.len())
+            .map(|(d, m)| (d.as_str(), m.as_str()))
     }
 
     /// Register a tsconfig.json (its directory and text) so `@/` style path

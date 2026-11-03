@@ -74,6 +74,21 @@ pub fn raw_path_key(path: &str) -> String {
     segs.join("/")
 }
 
+/// The module path a go.mod declares: its `module` line, unquoted, with
+/// `//` comments dropped. `None` when there is no such line.
+pub fn go_mod_module(text: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let line = line.split("//").next().unwrap_or("").trim();
+        let rest = line.strip_prefix("module")?;
+        // `modulefoo` is not a directive: it needs whitespace or a quote after
+        if !rest.starts_with(|c: char| c.is_whitespace() || c == '"' || c == '`') {
+            return None;
+        }
+        let path = rest.trim().trim_matches(|c| c == '"' || c == '`');
+        (!path.is_empty()).then(|| path.to_string())
+    })
+}
+
 /// Resolve an import to a target module path, dispatching on language. Rust uses
 /// `::` paths (`crate`/`super`/`self`); Python uses dotted and dot-relative
 /// packages; TypeScript uses relative specifiers. Languages without a module

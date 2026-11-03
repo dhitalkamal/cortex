@@ -36,6 +36,9 @@ pub struct Index<'g> {
     imports: FastMap<(FileId, &'g str), Vec<&'g Symbol>>,
     /// files by module path
     modules: HashMap<Vec<String>, Vec<FileId>>,
+    /// go: one file's module path per package directory (raw dir key), so an
+    /// import path that names a directory can hit `modules`
+    go_pkgs: HashMap<String, Vec<String>>,
     /// module paths set by rust `#[path]` mod declarations, over the file path
     module_overrides: HashMap<FileId, Vec<String>>,
     /// memo tables for lookups every reference in a file repeats (an import
@@ -128,9 +131,17 @@ impl<'g> Index<'g> {
         }
         let module_overrides = rust_mods::path_overrides(graph);
         let mut modules: HashMap<Vec<String>, Vec<FileId>> = HashMap::new();
+        let mut go_pkgs: HashMap<String, Vec<String>> = HashMap::new();
         for (f, mp) in graph.modules() {
             let mp = module_overrides.get(f).unwrap_or(mp);
             modules.entry(mp.clone()).or_default().push(*f);
+            if graph.lang_of(*f) == Some(Lang::Go) {
+                // smallest path wins so the pick does not depend on hash order
+                let rep = go_pkgs.entry(graph.raw_dir_of(*f).to_string()).or_default();
+                if rep.is_empty() || mp < rep {
+                    *rep = mp.clone();
+                }
+            }
         }
         Self {
             graph,
@@ -138,6 +149,7 @@ impl<'g> Index<'g> {
             file_defs,
             imports,
             modules,
+            go_pkgs,
             module_overrides,
             memo: Memo::default(),
         }
