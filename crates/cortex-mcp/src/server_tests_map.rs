@@ -31,8 +31,12 @@ fn outline_lines(agent: &Agent, root: Option<&str>) -> Vec<String> {
         .outline()
         .iter()
         .map(|d| {
+            let why = match (d.usage_count, d.reached) {
+                (0, Some(r)) => format!(", {r}"),
+                _ => String::new(),
+            };
             format!(
-                "{}:{}: {} {} ({} uses)",
+                "{}:{}: {} {} ({} uses{why})",
                 rel(root, &d.location.path),
                 d.location.line,
                 d.kind,
@@ -101,7 +105,7 @@ fn project_outline_is_relative_one_line_per_definition() {
 
     assert_eq!(sorted(lines_of(&out)), expected);
     assert!(out.lines().all(|l| !l.contains(&root)), "{out}");
-    assert!(out.lines().all(|l| l.ends_with(" uses)")), "{out}");
+    assert!(out.lines().all(|l| l.contains(" uses")), "{out}");
     assert!(!out.trim_start().starts_with('['), "{out}");
 }
 

@@ -45,7 +45,7 @@ def plain():
     assert_eq!(note("m.py", src, "__init__"), Some("hook"));
     assert_eq!(note("m.py", src, "run"), Some("decorated or override"));
     assert_eq!(note("m.py", src, "test_it"), Some("test"));
-    assert_eq!(note("m.py", src, "plain"), None);
+    assert_eq!(note("m.py", src, "plain"), Some("exported"));
 }
 
 #[test]
@@ -54,5 +54,5 @@ fn go_entry_points() {
     assert_eq!(note("p/a.go", src, "TestX"), Some("entry point"));
     assert_eq!(note("p/a.go", src, "BenchmarkY"), Some("entry point"));
     assert_eq!(note("p/a.go", src, "init"), Some("entry point"));
-    assert_eq!(note("p/a.go", src, "Helper"), None);
+    assert_eq!(note("p/a.go", src, "Helper"), Some("exported"));
 }

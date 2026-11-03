@@ -223,6 +223,15 @@ impl Graph {
         crate::inspect::reach_note(self, def)
     }
 
+    /// Every way a definition is reached from the project: its code uses
+    /// plus one per import line that brings it into another file. Matches
+    /// what find_usages lists (usages, then `[import]` lines), so a name
+    /// re-exported through `from .m import x as x` is not shown as unused,
+    /// and an import beside calls counts once more, not instead of them.
+    pub fn total_uses(&self, def: &Symbol) -> usize {
+        self.use_count(def) + self.importers(def).len()
+    }
+
     /// Exact plus possible uses of a definition.
     pub fn use_count(&self, def: &Symbol) -> usize {
         self.usages(def).len() + self.possible_usages(def).len()

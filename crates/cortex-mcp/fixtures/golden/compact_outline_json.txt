@@ -9,7 +9,8 @@
       "snippet": "pub fn run_a() -> i32 {"
     },
     "usage_count": 0,
-    "public": true
+    "public": true,
+    "reached": "exported"
   },
   {
     "name": "run_b",
@@ -21,7 +22,8 @@
       "snippet": "pub fn run_b() -> i32 {"
     },
     "usage_count": 0,
-    "public": true
+    "public": true,
+    "reached": "exported"
   },
   {
     "name": "helper",
@@ -32,8 +34,9 @@
       "column": 8,
       "snippet": "pub fn helper(x: i32) -> i32 {"
     },
-    "usage_count": 2,
-    "public": true
+    "usage_count": 4,
+    "public": true,
+    "reached": "exported"
   },
   {
     "name": "lonely",
@@ -45,6 +48,7 @@
       "snippet": "pub fn lonely() -> i32 {"
     },
     "usage_count": 0,
-    "public": true
+    "public": true,
+    "reached": "exported"
   }
 ]

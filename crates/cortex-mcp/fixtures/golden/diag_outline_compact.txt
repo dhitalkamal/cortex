@@ -1,2 +1,2 @@
-src/bad.rs:1: function broken (0 uses)
-src/good.rs:1: function fine (0 uses)
+src/bad.rs:1: function broken (0 uses, exported)
+src/good.rs:1: function fine (0 uses, exported)

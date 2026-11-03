@@ -62,11 +62,17 @@ impl Agent {
     pub fn outline(&self) -> Vec<DefInfo> {
         // one index and one resolution pass for the whole outline, not one per def
         let graph = self.engine.graph();
-        let resolution = Index::new(graph).resolve_all();
+        let index = Index::new(graph);
+        let resolution = index.resolve_all();
+        // an import line is a use too, the same way find_usages lists it
+        let imports = index.import_counts();
         graph
             .definitions()
             .into_iter()
-            .map(|d| self.def_info_with(&d, resolution.use_count(&d)))
+            .map(|d| {
+                let imported = imports.get(&(d.file, d.start_byte)).copied().unwrap_or(0);
+                self.def_info_with(&d, resolution.use_count(&d) + imported)
+            })
             .collect()
     }
 
@@ -81,7 +87,17 @@ impl Agent {
     pub fn context(&self, file: FileId, byte: usize) -> Option<SymbolContext> {
         let def = self.def_at(file, byte)?;
         let defined_at = self.location(&def);
-        let usages = self.usage_locations(&def);
+        // code uses first, then the import lines, as find_usages lists them
+        let imports = self
+            .engine
+            .graph()
+            .importers(&def)
+            .into_iter()
+            .map(|i| Location {
+                kind: Some("import"),
+                ..self.location(&i)
+            });
+        let usages: Vec<Location> = self.usage_locations(&def).into_iter().chain(imports).collect();
         Some(SymbolContext {
             name: def.name.clone(),
             kind: def.kind.label().into(),
@@ -219,7 +235,7 @@ impl Agent {
     }
 
     fn def_info(&self, d: &Symbol) -> DefInfo {
-        self.def_info_with(d, self.engine.graph().use_count(d))
+        self.def_info_with(d, self.engine.graph().total_uses(d))
     }
 
     fn def_info_with(&self, d: &Symbol, usage_count: usize) -> DefInfo {

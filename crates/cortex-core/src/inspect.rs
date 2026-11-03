@@ -176,7 +176,9 @@ pub(crate) fn reach_note(g: &Graph, s: &Symbol) -> Option<&'static str> {
         return Some("test");
     }
     if !s.attributed {
-        return None;
+        // public API of a whole program: callers may live outside the project
+        let api = s.exported && top && g.is_whole_program() && flaggable_toplevel(s.kind);
+        return api.then_some("exported");
     }
     Some(match lang {
         Lang::Python if s.name.starts_with("__") && s.name.ends_with("__") => "hook",
