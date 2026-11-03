@@ -133,15 +133,28 @@ impl<'g> Index<'g> {
             .filter_map(|d| d.scope.map(|(lo, hi)| (d, lo, hi)))
             .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
             .min_by_key(|(_, lo, hi)| hi - lo);
-        if let Some((def, _, _)) = innermost {
+        if let Some((def, lo, hi)) = innermost {
+            // `#[cfg]` twins declared in one block are alternatives: all of
+            // them are what the reference means
+            if def.attributed {
+                return same_file
+                    .iter()
+                    .copied()
+                    .filter(|d| d.attributed && d.scope == Some((lo, hi)))
+                    .collect();
+            }
             return vec![def];
         }
 
         // a module-level def in the reference's own file wins next.
+        // (a rust impl member is not a module-level name, so it never hides an
+        // import of the same name: `use std::fmt;` next to `fn fmt`)
+        let imported_here = self.imports.contains_key(&(reference.file, reference.name.as_str()));
+        let skip_members = lang == Some(Lang::Rust) && imported_here;
         let local: Vec<&Symbol> = same_file
             .iter()
             .copied()
-            .filter(|d| d.scope.is_none())
+            .filter(|d| d.scope.is_none() && !(skip_members && d.container.is_some()))
             .collect();
         if !local.is_empty() {
             return local;

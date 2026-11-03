@@ -101,7 +101,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
     // keyed by inline mod too: `use super::f` in `mod tests` is not a clash
     let module_defs: HashSet<(FileId, Option<usize>, &str)> = g
         .symbols()
-        .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
+        .filter(|s| s.role == SymbolRole::Def && s.scope.is_none() && s.container.is_none())
         .map(|s| (s.file, s.inline_mod, s.name.as_str()))
         .collect();
 
@@ -130,8 +130,10 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 ));
             }
             // A scoped (nested/local) definition nobody uses.
+            // (impl members inside a fn body may satisfy a trait)
             SymbolRole::Def
                 if s.scope.is_some()
+                    && s.container.is_none()
                     && s.kind != SymbolKind::Binding
                     && res.usage_count(s) == 0 =>
             {
@@ -235,6 +237,8 @@ fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
         .symbols()
         .filter(|s| s.role == SymbolRole::Def && s.scope.is_none())
         .filter(|s| g.lang_of(s.file) == Some(Lang::Rust))
+        // members of separate impl blocks repeat names (`fn from`, `type Output`)
+        .filter(|s| s.container.is_none())
     {
         groups
             .entry((s.file, s.container.as_deref(), s.name.as_str()))
