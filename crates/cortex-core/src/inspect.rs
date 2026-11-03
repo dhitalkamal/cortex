@@ -313,6 +313,10 @@ pub(crate) fn reach_note(g: &Graph, s: &Symbol) -> Option<&'static str> {
     if lang == Lang::Python && top && s.name.starts_with("test_") {
         return Some("test");
     }
+    // a rust `mod x;` is always compiled, whatever reaches its items
+    if lang == Lang::Rust && s.kind == SymbolKind::Module && !s.attributed {
+        return Some("declared");
+    }
     if !s.attributed {
         // public API of a whole program: callers may live outside the project
         let api = g.is_whole_program()

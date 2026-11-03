@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::Index;
-use crate::types::{FileId, Symbol};
+use crate::types::{FileId, Symbol, SymbolKind};
 
 impl<'g> Index<'g> {
     /// A rust path-qualified reference: the module-level defs named like it in
@@ -27,7 +27,45 @@ impl<'g> Index<'g> {
         if !found.is_empty() {
             return found;
         }
-        self.resolve_type_qualified(reference.file, prefix, candidates)
+        let typed = self.resolve_type_qualified(reference.file, prefix, candidates);
+        if typed.is_empty() {
+            return self.resolve_via_bound(reference, prefix, candidates);
+        }
+        typed
+    }
+
+    /// `T::make()` / `S::Error::error_io`: the path starts at a type parameter
+    /// in scope, so the member (or the associated type's member) is one a
+    /// trait bound promises. Any trait member of that name is what it can mean.
+    fn resolve_via_bound(
+        &self,
+        reference: &Symbol,
+        prefix: &str,
+        candidates: &[&'g Symbol],
+    ) -> Vec<&'g Symbol> {
+        let head = prefix.split("::").next().unwrap_or(prefix);
+        let in_scope = |d: &&Symbol| {
+            d.kind == SymbolKind::Binding
+                && d.scope.is_some_and(|(lo, hi)| reference.start_byte >= lo && reference.start_byte < hi)
+        };
+        let type_param = self
+            .file_defs
+            .get(&(reference.file, head))
+            .is_some_and(|v| v.iter().any(in_scope));
+        if !type_param {
+            return vec![];
+        }
+        candidates
+            .iter()
+            .copied()
+            .filter(|d| {
+                d.container.as_deref().is_some_and(|c| {
+                    self.defs
+                        .get(&(Some(crate::lang::Lang::Rust), c))
+                        .is_some_and(|v| v.iter().any(|t| t.kind == SymbolKind::Trait))
+                })
+            })
+            .collect()
     }
 
     /// `Config::new` / `crate::cfg::Config::new`: the last qualifier segment is

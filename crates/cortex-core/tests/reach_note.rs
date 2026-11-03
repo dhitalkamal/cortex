@@ -56,3 +56,9 @@ fn go_entry_points() {
     assert_eq!(note("p/a.go", src, "init"), Some("entry point"));
     assert_eq!(note("p/a.go", src, "Helper"), Some("exported"));
 }
+
+#[test]
+fn rust_declared_module_is_noted() {
+    let src = "mod request_parts;\nfn main() {}\n";
+    assert_eq!(note("src/main.rs", src, "request_parts"), Some("declared"));
+}
