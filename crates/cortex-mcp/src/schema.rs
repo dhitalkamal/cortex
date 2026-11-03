@@ -66,7 +66,7 @@ pub fn tool_schemas() -> Vec<Value> {
     vec![
         tool(
             "open_file",
-            "Register a source file (.rs or .py) in the engine so it can be queried and edited.",
+            "Register a source file (Rust, Python, TypeScript/TSX, JavaScript, Go, Java, C/C++, Ruby, Kotlin) in the engine so it can be queried and edited.",
             json!({
                 "type": "object",
                 "properties": {
@@ -161,7 +161,7 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "diagnostics",
-            "On-the-fly analysis: all unresolved-reference problems across open files. Output is compact by default: one line per problem (format=\"json\" for full JSON).",
+            "On-the-fly analysis across open files: unresolved references, unused definitions and imports, shadowed imports, duplicate definitions. Output is compact by default: one line per problem (format=\"json\" for full JSON).",
             with_scope(with_format(json!({ "type": "object", "properties": {} }))),
         ),
         tool(

@@ -189,6 +189,27 @@ impl Engine {
                 }
             }
         }
+        // cursor on a use instead: the nearest earlier binding of that name
+        // whose scope covers the use
+        if chosen.is_none() {
+            let at = root
+                .descendant_for_byte_range(byte, byte)
+                .filter(|n| n.kind() == "identifier");
+            if let Some(at) = at {
+                let used = state.rope.byte_slice(at.byte_range()).to_string();
+                chosen = bindings
+                    .iter()
+                    .filter(|(name, nn, _)| *name == used && nn.start_byte() < byte)
+                    .filter(|(_, nn, _)| {
+                        crate::symbols::binding_scope(*nn)
+                            .is_some_and(|(lo, hi)| byte >= lo && byte < hi)
+                    })
+                    .max_by_key(|(_, nn, _)| nn.start_byte())
+                    .and_then(|(name, nn, vn)| {
+                        enclosing_statement(*nn).map(|s| (name.clone(), *nn, *vn, s))
+                    });
+            }
+        }
         let Some((name, name_node, value_node, stmt)) = chosen else {
             return IntentResult::default();
         };

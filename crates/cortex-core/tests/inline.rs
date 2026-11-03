@@ -77,3 +77,43 @@ fn inline_is_a_noop_when_the_name_is_shadowed() {
     // unchanged: the outer declaration is still present.
     assert!(out.contains("let x = 1"), "should be a no-op: {out}");
 }
+
+// the cursor may sit on a use of the variable, not only on its declaration
+fn inline_at_last(engine: &mut Engine, file: u32, src: &str, needle: &str) {
+    let byte = src.rfind(needle).unwrap();
+    engine.apply(Intent::InlineVariable { file, byte });
+}
+
+#[test]
+fn rust_inlines_from_a_use_of_the_variable() {
+    let src = "fn f(x: i32) -> i32 {\n    let y = x + 1;\n    y * 2\n}\n";
+    let mut engine = Engine::new();
+    let file = engine.open("t.rs", src);
+    inline_at_last(&mut engine, file, src, "y * 2");
+    let out = engine.text(file);
+    assert!(!out.contains("let y"), "declaration should be removed: {out}");
+    assert!(out.contains("(x + 1) * 2"), "use inlined: {out}");
+}
+
+#[test]
+fn python_inlines_from_a_use_of_the_variable() {
+    let src = "def f(a):\n    total = a * 3\n    return total\n";
+    let mut engine = Engine::new();
+    let file = engine.open("t.py", src);
+    inline_at_last(&mut engine, file, src, "total");
+    let out = engine.text(file);
+    assert!(!out.contains("total ="), "assignment should be removed: {out}");
+    assert!(out.contains("return (a * 3)"), "use inlined: {out}");
+}
+
+#[test]
+fn inline_from_a_use_picks_the_binding_in_scope() {
+    // two functions bind `v`; the cursor is on the second one's use
+    let src = "fn a() -> i32 {\n    let v = 1;\n    v\n}\nfn b() -> i32 {\n    let v = 2;\n    v\n}\n";
+    let mut engine = Engine::new();
+    let file = engine.open("t.rs", src);
+    inline_at_last(&mut engine, file, src, "v\n}");
+    let out = engine.text(file);
+    assert!(out.contains("let v = 1;\n    v\n"), "first fn untouched: {out}");
+    assert!(out.contains("(2)") && !out.contains("let v = 2"), "second fn inlined: {out}");
+}
