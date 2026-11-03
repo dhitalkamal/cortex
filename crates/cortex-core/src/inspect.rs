@@ -82,7 +82,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             SymbolRole::Def
                 if s.scope.is_some()
                     && s.kind != SymbolKind::Binding
-                    && !is_implicit_method(g, s)
+                    && !s.attributed
                     && res.use_count(s) == 0 =>
             {
                 out.push(diag(
@@ -124,6 +124,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             }
             SymbolRole::Import
                 if !res.import_is_used(s)
+                    && !s.attributed
                     && !is_builtin(g, s)
                     && !is_plain_module_import(g, &index, s)
                     && !is_rust_reexport(g, s)
@@ -138,38 +139,6 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             }
             _ => {}
         }
-    }
-}
-
-/// A method something outside the program's own call sites invokes: a python
-/// dunder (the interpreter calls it), a pytest/unittest test or fixture hook,
-/// a method of an object literal (a ts/js property any consumer reads, with
-/// no class to key it by), or a rust method reached by an attribute or its trait.
-fn is_implicit_method(g: &Graph, s: &Symbol) -> bool {
-    if s.kind != SymbolKind::Method {
-        return false;
-    }
-    match g.lang_of(s.file) {
-        Some(Lang::Python) => {
-            let n = s.name.as_str();
-            (n.starts_with("__") && n.ends_with("__"))
-                || n.starts_with("test_")
-                || matches!(
-                    n,
-                    "setUp"
-                        | "tearDown"
-                        | "setUpClass"
-                        | "tearDownClass"
-                        | "setup_method"
-                        | "teardown_method"
-                        | "setup"
-                        | "teardown"
-                )
-        }
-        Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript) => s.container.is_none(),
-        // rust: an attribute or a trait impl (`attributed`, see is_attributed)
-        Some(Lang::Rust) => s.attributed,
-        _ => false,
     }
 }
 

@@ -89,7 +89,28 @@ fn is_qualified_type_name(node: Node) -> bool {
 /// the quoted path (`"net/http"` -> `http`).
 fn go_import_name(literal: &str) -> String {
     let path = literal.trim_matches(|c| c == '"' || c == '`');
-    path.rsplit('/').next().unwrap_or(path).to_string()
+    let mut segs = path.rsplit('/');
+    let mut last = segs.next().unwrap_or(path);
+    // a major-version directory (/v2) is not the package name
+    if is_major_version(last) {
+        last = segs.next().unwrap_or(last);
+    }
+    // gopkg.in style suffix: yaml.v3 -> yaml
+    if let Some((base, ver)) = last.rsplit_once('.') {
+        if is_major_version(ver) {
+            last = base;
+        }
+    }
+    // go-foo / foo-go name the package foo by convention
+    let last = last.strip_prefix("go-").unwrap_or(last);
+    let last = last.strip_suffix("-go").unwrap_or(last);
+    last.to_string()
+}
+
+/// `v2`, `v10`: a go module major-version path element.
+fn is_major_version(seg: &str) -> bool {
+    seg.strip_prefix('v')
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// A local variable/parameter and its inferred type, visible within a byte
@@ -202,7 +223,20 @@ pub fn extract_range(
             // a rust pattern root expands to the local names it binds
             let expanded =
                 crate::rust_locals::expand(lang, names[cap.index as usize], cap.node, rope);
+            let expanded = expanded
+                .into_iter()
+                .flat_map(|(n, c)| crate::python_locals::expand(lang, c, n));
             for (node, capture) in expanded {
+                if lang == Lang::Python && capture.starts_with("ref.string") {
+                    if capture == "ref.string" || crate::python_refs::in_annotation(node, rope) {
+                        out.extend(crate::python_refs::string_refs(node, rope, file));
+                    }
+                    continue;
+                }
+                if lang == Lang::Python && capture == "ref.use" && crate::python_refs::skip_use(node)
+                {
+                    continue;
+                }
                 // typescript captures every identifier as a ref; skip the ones
                 // that are declaration names
                 if capture.starts_with("ref")
@@ -214,6 +248,14 @@ pub fn extract_range(
                 // go: the type after a package qualifier (`http.Client`) belongs to
                 // the package, not to this file's scope, so it is never a bare type
                 if lang == Lang::Go && capture == "ref.type" && is_qualified_type_name(node) {
+                    continue;
+                }
+                // go: the blank identifier is a write-only sink, never a reference
+                if lang == Lang::Go
+                    && capture == "ref"
+                    && node.kind() == "identifier"
+                    && rope.byte_slice(node.byte_range()) == "_"
+                {
                     continue;
                 }
                 if lang == Lang::Rust && capture == "ref.use" && crate::rust_paths::skip_use(node) {
@@ -249,7 +291,7 @@ pub fn extract_range(
                 let scope = if kind == SymbolKind::Binding {
                     local_binding_scope(node, lang)
                 } else if role == SymbolRole::Def {
-                    enclosing_scope(node)
+                    enclosing_scope(node, lang)
                 } else {
                     None
                 };
@@ -283,10 +325,22 @@ pub fn extract_range(
                 } else {
                     role != SymbolRole::Def || is_exported(node, lang, &name)
                 };
-                let attributed = role == SymbolRole::Def && is_attributed(node, lang);
-                let quiet = lang == Lang::Rust
-                    && role == SymbolRole::Ref
-                    && (capture == "ref.use" || crate::rust_paths::is_path_head(node));
+                // a python import with a redundant alias or a noqa is an explicit re-export
+                let attributed = match role {
+                    SymbolRole::Def => is_attributed(node, lang, rope),
+                    SymbolRole::Import => {
+                        lang == Lang::Python
+                            && (crate::python_refs::is_redundant_alias(node, rope)
+                                || crate::python_refs::has_noqa(node, rope))
+                    }
+                    SymbolRole::Ref | SymbolRole::MemberRef => false,
+                };
+                let quiet = role == SymbolRole::Ref
+                    && match lang {
+                        Lang::Rust => capture == "ref.use" || crate::rust_paths::is_path_head(node),
+                        Lang::Python => capture == "ref.use",
+                        _ => false,
+                    };
                 out.push(Symbol {
                     name,
                     role,
@@ -300,7 +354,11 @@ pub fn extract_range(
                     exported,
                     attributed,
                     quiet,
-                    inline_mod: crate::symbol_meta::inline_mod_at(&mod_bodies, range.start),
+                    inline_mod: if lang == Lang::Python && role != SymbolRole::Ref {
+                        crate::python_refs::conditional_block(node)
+                    } else {
+                        crate::symbol_meta::inline_mod_at(&mod_bodies, range.start)
+                    },
                 });
             }
         }

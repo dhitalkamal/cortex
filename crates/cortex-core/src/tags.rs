@@ -83,24 +83,16 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (lambda_parameters (dictionary_splat_pattern (identifier) @def.binding))\n\
              (lambda_parameters (typed_parameter (list_splat_pattern (identifier) @def.binding)))\n\
              (lambda_parameters (typed_parameter (dictionary_splat_pattern (identifier) @def.binding)))\n\
-             (with_item value: (as_pattern alias: (as_pattern_target (identifier) @def.binding)))\n\
-             (with_item value: (as_pattern alias: (as_pattern_target (tuple (identifier) @def.binding))))\n\
-             (with_item value: (as_pattern alias: (as_pattern_target (list (identifier) @def.binding))))\n\
-             (for_statement left: (identifier) @def.binding)\n\
-             (for_statement left: (pattern_list (identifier) @def.binding))\n\
-             (for_statement left: (tuple_pattern (identifier) @def.binding))\n\
-             (for_in_clause left: (identifier) @def.binding)\n\
-             (for_in_clause left: (pattern_list (identifier) @def.binding))\n\
-             (for_in_clause left: (tuple_pattern (identifier) @def.binding))\n\
              (except_clause value: (as_pattern alias: (as_pattern_target (identifier) @def.binding)))\n\
+             (with_item value: (as_pattern alias: (as_pattern_target) @def.pattern))\n\
+             (for_statement left: (_) @def.pattern)\n\
+             (for_in_clause left: (_) @def.pattern)\n\
              (named_expression name: (identifier) @def.binding)\n\
-             (assignment left: (identifier) @def.binding)\n\
-             (assignment left: (pattern_list (identifier) @def.binding))\n\
-             (assignment left: (pattern_list (list_splat_pattern (identifier) @def.binding)))\n\
-             (assignment left: (tuple_pattern (identifier) @def.binding))\n\
-             (assignment left: (tuple_pattern (list_splat_pattern (identifier) @def.binding)))\n\
-             (assignment left: (list_pattern (identifier) @def.binding))\n\
-             (assignment left: (list_pattern (list_splat_pattern (identifier) @def.binding)))"
+             (assignment left: (_) @def.pattern)\n\
+             (identifier) @ref.use\n\
+             (string) @ref.string.maybe\n\
+             ((assignment left: (identifier) @_n right: [(list (string) @ref.string) (tuple (string) @ref.string)]) (#eq? @_n \"__all__\"))\n\
+             ((augmented_assignment left: (identifier) @_n right: [(list (string) @ref.string) (tuple (string) @ref.string)]) (#eq? @_n \"__all__\"))"
         }
         Lang::TypeScript => concat!(ts_tags!(), "\n", ts_params!(), "\n", ts_patterns!(), "\n", ts_locals!()),
         // the tsx grammar adds jsx nodes: opening and self-closing tags
@@ -126,7 +118,23 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (type_spec name: (type_identifier) @def.struct)\n\
              (call_expression function: (identifier) @ref)\n\
              (selector_expression operand: (identifier) @ref)\n\
-             (return_statement (expression_list (identifier) @ref))\n\
+             (expression_list (identifier) @ref)\n\
+             (argument_list (identifier) @ref)\n\
+             (literal_value (literal_element (identifier) @ref))\n\
+             (keyed_element value: (literal_element (identifier) @ref))\n\
+             (binary_expression left: (identifier) @ref)\n\
+             (binary_expression right: (identifier) @ref)\n\
+             (unary_expression operand: (identifier) @ref)\n\
+             (parenthesized_expression (identifier) @ref)\n\
+             (index_expression operand: (identifier) @ref)\n\
+             (index_expression index: (identifier) @ref)\n\
+             (type_assertion_expression operand: (identifier) @ref)\n\
+             (type_conversion_expression operand: (identifier) @ref)\n\
+             (type_alias name: (type_identifier) @def.struct)\n\
+             (type_parameter_declaration name: (identifier) @def.binding)\n\
+             (method_declaration receiver: (parameter_list (parameter_declaration \
+                type: [(generic_type type_arguments: (type_arguments (type_elem (type_identifier) @def.binding))) \
+                       (pointer_type (generic_type type_arguments: (type_arguments (type_elem (type_identifier) @def.binding))))])))\n\
              (parameter_declaration name: (identifier) @def.binding)\n\
              (variadic_parameter_declaration name: (identifier) @def.binding)\n\
              (short_var_declaration left: (expression_list (identifier) @def.binding))\n\

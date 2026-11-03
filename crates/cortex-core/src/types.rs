@@ -128,6 +128,8 @@ pub struct Symbol {
     /// Rust: the start byte of the innermost inline `mod x { .. }` body the
     /// symbol sits in, `None` at file level. An inline mod is its own
     /// namespace, so `use super::f` inside `mod tests` does not clash with `f`.
+    /// Python: the start of the conditional block (`try`, `if`, ..) a def or
+    /// import is bound in, so alternatives in sibling branches do not clash.
     pub inline_mod: Option<usize>,
 }
 

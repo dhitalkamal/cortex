@@ -283,7 +283,7 @@ fn unused_methods(engine: &Engine) -> Vec<String> {
 fn python_implicit_methods_are_never_unused() {
     let engine = load(&[(
         "m.py",
-        "class T:\n    def __eq__(self, o):\n        return True\n\
+        "class TestT:\n    def __eq__(self, o):\n        return True\n\
          \x20   def test_thing(self):\n        pass\n\
          \x20   def setUp(self):\n        pass\n\
          \x20   def helper(self):\n        pass\n",

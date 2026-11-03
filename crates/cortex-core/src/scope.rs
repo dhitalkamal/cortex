@@ -8,10 +8,15 @@ use crate::lang::Lang;
 /// The nearest enclosing block a node sits inside - a definition's lexical
 /// scope. `None` at module level. Works across languages because Rust/Python
 /// use `block` and TypeScript uses `statement_block` for function bodies.
-pub(crate) fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
+pub(crate) fn enclosing_scope(node: Node, lang: Lang) -> Option<(usize, usize)> {
     let mut current = node.parent();
     while let Some(parent) = current {
         match parent.kind() {
+            // python: only def and class bodies are scopes; the block of an
+            // `if`/`try`/`with`/loop leaves its names in the enclosing scope
+            "block" if lang == Lang::Python && !is_python_body(parent) => {
+                current = parent.parent();
+            }
             "block" | "statement_block" => {
                 return Some((parent.start_byte(), parent.end_byte()));
             }
@@ -19,6 +24,13 @@ pub(crate) fn enclosing_scope(node: Node) -> Option<(usize, usize)> {
         }
     }
     None
+}
+
+/// Whether a python `block` is the body of a def or class.
+fn is_python_body(block: Node) -> bool {
+    block
+        .parent()
+        .is_some_and(|p| matches!(p.kind(), "function_definition" | "class_definition"))
 }
 
 /// The scope of a local binding (`@def.binding`): the whole enclosing lambda,
@@ -133,6 +145,7 @@ fn is_go_local_scope(kind: &str) -> bool {
     matches!(
         kind,
         "block"
+            | "type_spec"
             | "if_statement"
             | "for_statement"
             | "expression_switch_statement"
