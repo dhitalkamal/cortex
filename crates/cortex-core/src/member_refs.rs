@@ -199,7 +199,12 @@ fn receiver_type<'t>(
         .filter(|(_, _, lo, hi)| at >= *lo && at < *hi)
         .min_by_key(|(_, _, lo, hi)| hi - lo);
     let ty = best.map(|(_, t, _, _)| rope.byte_slice(t.clone()).to_string());
-    let ns = (ty.is_none() && matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript))
-        .then(|| format!("{RECV_PREFIX}{text}"));
+    // go keeps the receiver text too: `a.Fn()` may name an imported package
+    let ns = (ty.is_none()
+        && matches!(
+            lang,
+            Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Go
+        ))
+    .then(|| format!("{RECV_PREFIX}{text}"));
     (ty, ns)
 }

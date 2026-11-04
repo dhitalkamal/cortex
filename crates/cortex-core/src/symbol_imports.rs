@@ -97,6 +97,11 @@ pub(crate) fn import_module_other(node: Node, rope: &Rope) -> Option<String> {
     let mut current = node.parent();
     while let Some(p) = current {
         match p.kind() {
+            // go: aliased or not, the module is the spec's quoted path
+            "import_spec" => {
+                let path = text(p.child_by_field_name("path")?);
+                return Some(path.trim_matches(|c| c == '"' || c == '`').to_string());
+            }
             "import_from_statement" => return p.child_by_field_name("module_name").map(text),
             // js/ts `export * from "m"`: the module is the source string
             "export_statement" => {

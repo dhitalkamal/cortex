@@ -77,6 +77,7 @@ fn walk(dir: &std::path::Path, rel: &str, stack: &mut Vec<Owned>, out: &mut Vec<
             if cortex_core::workspace::should_index(&child)
                 || name == "package.json"
                 || name == "tsconfig.json"
+                || name == "go.mod"
             {
                 if let Ok(text) = std::fs::read_to_string(&path) {
                     out.push((p.to_string(), text));
