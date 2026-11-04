@@ -6,7 +6,9 @@ use cortex_agent::{DefInfo, DiagnosticInfo, ProjectOverview};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::compact::{relativize, render_diagnostics, render_outline, render_overview};
+use crate::compact::{
+    normalize_rel, relativize, render_diagnostics, render_outline, render_overview,
+};
 use crate::format::{pretty, Format};
 
 /// Default line cap for compact output.
@@ -16,7 +18,15 @@ const DEFAULT_LIMIT: usize = 200;
 struct Scope {
     /// root-relative prefix, empty means no filter
     prefix: String,
+    /// the path climbed above the root: matches nothing
+    escaped: bool,
     limit: usize,
+}
+
+/// Rooted paths (unix, backslash, drive letter) are not root-relative, so
+/// folding them would turn them into bogus relative ones.
+fn is_rooted(p: &str) -> bool {
+    p.starts_with(['/', '\\']) || p.as_bytes().get(1) == Some(&b':')
 }
 
 impl Scope {
@@ -31,6 +41,18 @@ impl Scope {
             Some(r) if prefix == r.trim_end_matches(['/', '\\']) => String::new(),
             _ => prefix,
         };
+        // fold ./.. segments but keep a trailing '/' so `src/` stays a
+        // directory-only prefix; an escape past the root matches nothing
+        let (prefix, escaped) = if is_rooted(&prefix) {
+            (prefix, false)
+        } else {
+            match normalize_rel(&prefix) {
+                Some(n) if n.is_empty() => (n, false),
+                Some(n) if prefix.ends_with(['/', '\\']) => (format!("{n}/"), false),
+                Some(n) => (n, false),
+                None => (String::new(), true),
+            }
+        };
         let limit = match args.get("limit") {
             None => DEFAULT_LIMIT,
             Some(v) => v
@@ -39,15 +61,19 @@ impl Scope {
                 .map(|n| usize::try_from(n).unwrap_or(usize::MAX))
                 .ok_or_else(|| "limit must be a positive integer".to_string())?,
         };
-        Ok(Scope { prefix, limit })
+        Ok(Scope {
+            prefix,
+            escaped,
+            limit,
+        })
     }
 
     fn filtered(&self) -> bool {
-        !self.prefix.is_empty()
+        self.escaped || !self.prefix.is_empty()
     }
 
     fn keep(&self, root: Option<&str>, path: &str) -> bool {
-        relativize(root, path).starts_with(&self.prefix)
+        !self.escaped && relativize(root, path).starts_with(&self.prefix)
     }
 
     /// Keep the first `limit` lines and note how many were dropped.

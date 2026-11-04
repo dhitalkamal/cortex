@@ -24,6 +24,23 @@ pub(crate) fn relativize(root: Option<&str>, path: &str) -> String {
     }
 }
 
+/// Lexically fold `.` and `..` out of a relative path and join with '/'.
+/// `None` when a `..` would climb above the start. No filesystem access, so
+/// it is safe on paths that do not exist.
+pub(crate) fn normalize_rel(path: &str) -> Option<String> {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            p => parts.push(p),
+        }
+    }
+    Some(parts.join("/"))
+}
+
 /// Collapse a snippet to one trimmed line (inner newlines become spaces).
 pub(crate) fn single_line(snippet: &str) -> String {
     snippet.split_whitespace().collect::<Vec<_>>().join(" ")
