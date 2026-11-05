@@ -31,6 +31,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cortex-bench"
+version = "0.1.0"
+dependencies = [
+ "cortex-agent",
+ "serde",
+ "serde_json",
+ "tree-sitter",
+ "tree-sitter-rust",
+]
+
+[[package]]
 name = "cortex-core"
 version = "1.0.0"
 dependencies = [
