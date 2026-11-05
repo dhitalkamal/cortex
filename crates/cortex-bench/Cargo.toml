@@ -1,0 +1,19 @@
+[package]
+name = "cortex-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# accuracy harness: scores cortex goto-definition and find-usages against an
+# lsp server (rust-analyzer for now) on pinned public repos. dev tool only.
+
+[[bin]]
+name = "cortex-bench"
+path = "src/main.rs"
+
+[dependencies]
+cortex-agent = { path = "../cortex-agent" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tree-sitter = { workspace = true }
+tree-sitter-rust = { workspace = true }

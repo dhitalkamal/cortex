@@ -39,6 +39,7 @@ keystroke on a 168 KB file).
 | `cortex-spike` | Latency benchmark + a demo of the graph                             |
 | `cortex-agent` | The AI-native API over the engine                                   |
 | `cortex-mcp`   | An MCP server exposing the API as tools                             |
+| `cortex-bench` | Accuracy harness: goto-definition and find-usages vs rust-analyzer  |
 
 ## Build & test
 
@@ -46,6 +47,8 @@ keystroke on a 168 KB file).
 cargo build
 cargo test --workspace
 cargo run --release -p cortex-spike   # demo + latency benchmark
+cargo run --release -p cortex-bench -- run --out /tmp/now.json   # accuracy
+cargo run --release -p cortex-bench -- compare crates/cortex-bench/baseline.json /tmp/now.json
 ```
 
 ## Drive it as an AI (MCP)

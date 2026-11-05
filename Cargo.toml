@@ -5,6 +5,7 @@ members = [
     "crates/cortex-spike",
     "crates/cortex-agent",
     "crates/cortex-mcp",
+    "crates/cortex-bench",
 ]
 
 [workspace.dependencies]
