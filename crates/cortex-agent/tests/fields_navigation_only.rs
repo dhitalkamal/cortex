@@ -47,3 +47,15 @@ fn context_and_goto_still_see_the_field() {
     assert_eq!(defs.len(), 1, "{defs:?}");
     assert_eq!(defs[0].line, 3, "the field line, not the method: {defs:?}");
 }
+
+// enum variants follow the same rule as fields
+#[test]
+fn outline_and_overview_list_no_variants() {
+    let mut a = Agent::new();
+    a.open("src/mode.rs", "pub enum Mode { Fast, Slow }\n");
+    let kinds: Vec<String> = a.outline().into_iter().map(|d| d.kind).collect();
+    assert!(!kinds.iter().any(|k| k == "variant"), "{kinds:?}");
+    assert!(kinds.iter().any(|k| k == "enum"), "{kinds:?}");
+    let overview = serde_json::to_string(&a.overview()).unwrap();
+    assert!(!overview.contains("\"variant\""), "{overview}");
+}

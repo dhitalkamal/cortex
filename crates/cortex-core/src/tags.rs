@@ -12,6 +12,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
             "(function_item name: (identifier) @def.function)\n\
              (function_signature_item name: (identifier) @def.function)\n\
              (field_declaration name: (field_identifier) @def.field)\n\
+             (enum_variant name: (identifier) @def.variant)\n\
              (struct_item name: (type_identifier) @def.struct)\n\
              (enum_item name: (type_identifier) @def.enum)\n\
              (union_item name: (type_identifier) @def.struct)\n\

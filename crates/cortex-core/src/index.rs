@@ -38,6 +38,11 @@ pub struct Index<'g> {
     /// `file_defs` so no bare name can ever resolve to a field: fields are
     /// reached only through member uses (`x.f`, `T { f }`)
     field_defs: FastMap<(Option<Lang>, &'g str), Vec<&'g Symbol>>,
+    /// rust enum variants by (language, name). Also kept out of `defs` and
+    /// `file_defs`: a variant is reached through a qualified path
+    /// (`Enum::V`), never by bare name, so a project `Ok` variant cannot
+    /// capture prelude `Ok(..)`. Only qualified rust paths look here.
+    variant_defs: FastMap<(Option<Lang>, &'g str), Vec<&'g Symbol>>,
     /// files by module path
     modules: HashMap<Vec<String>, Vec<FileId>>,
     /// go: one file's module path per package directory (raw dir key), so an
@@ -108,8 +113,13 @@ impl<'g> Index<'g> {
         let mut file_defs: FastMap<(FileId, &str), Vec<&Symbol>> = FastMap::default();
         let mut imports: FastMap<(FileId, &str), Vec<&Symbol>> = FastMap::default();
         let mut field_defs: FastMap<(Option<Lang>, &str), Vec<&Symbol>> = FastMap::default();
+        let mut variant_defs: FastMap<(Option<Lang>, &str), Vec<&Symbol>> = FastMap::default();
         for s in graph.symbols() {
             match s.role {
+                SymbolRole::Def if s.kind == SymbolKind::Variant => variant_defs
+                    .entry((family(graph.lang_of(s.file)), s.name.as_str()))
+                    .or_default()
+                    .push(s),
                 SymbolRole::Def if s.kind == SymbolKind::Field => field_defs
                     .entry((family(graph.lang_of(s.file)), s.name.as_str()))
                     .or_default()
@@ -136,6 +146,7 @@ impl<'g> Index<'g> {
             .chain(file_defs.values_mut())
             .chain(imports.values_mut())
             .chain(field_defs.values_mut())
+            .chain(variant_defs.values_mut())
         {
             list.sort_by_key(|s| (s.file, s.start_byte));
         }
@@ -159,6 +170,7 @@ impl<'g> Index<'g> {
             file_defs,
             imports,
             field_defs,
+            variant_defs,
             modules,
             go_pkgs,
             module_overrides,
@@ -206,7 +218,19 @@ impl<'g> Index<'g> {
         // rust `crate::a::helper`: the qualifier names the module to look in
         if lang == Some(Lang::Rust) {
             if let Some(prefix) = reference.module.as_deref() {
-                return self.resolve_qualified(reference, prefix, candidates);
+                // a qualified path may name a variant (`Enum::V`); merge only
+                // when a variant of that name exists, which is rare
+                return match self
+                    .variant_defs
+                    .get(&(family(lang), reference.name.as_str()))
+                {
+                    Some(variants) => {
+                        let merged: Vec<&'g Symbol> =
+                            candidates.iter().chain(variants).copied().collect();
+                        self.resolve_qualified(reference, prefix, &merged)
+                    }
+                    None => self.resolve_qualified(reference, prefix, candidates),
+                };
             }
         }
 

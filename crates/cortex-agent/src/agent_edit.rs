@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use cortex_core::{FileId, Intent, SymbolKind};
+use cortex_core::{FileId, Intent};
 
 use crate::agent::Agent;
 use crate::types::EditReport;
@@ -95,7 +95,7 @@ impl Agent {
                     .definitions()
                     .into_iter()
                     .filter(|d| d.file == file && d.name == name)
-                    .min_by_key(|d| d.kind == SymbolKind::Field)
+                    .min_by_key(|d| d.kind.is_navigation_only())
                     .map(|d| d.start_byte)
             })
             .or_else(|| {

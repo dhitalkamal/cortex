@@ -91,7 +91,8 @@ pub(crate) fn container_of<'t>(node: Node<'t>, rope: &Rope, up: &impl Up<'t>) ->
             // a named struct field belongs to its struct; a field of a
             // struct-like enum variant belongs to the variant, which is also
             // what a literal or pattern names (`E::Parse { value }`)
-            "struct_item" | "union_item" | "enum_variant" => {
+            // a variant belongs to its enum
+            "struct_item" | "union_item" | "enum_variant" | "enum_item" => {
                 let name = parent.child_by_field_name("name")?;
                 if name.id() == node.id() {
                     current = up.up(parent);

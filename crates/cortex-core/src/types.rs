@@ -40,6 +40,9 @@ pub enum SymbolKind {
     /// A named struct field; its container is the struct. Navigation only:
     /// kept out of outlines and never reported unused.
     Field,
+    /// A rust enum variant; its container is the enum. Navigation only, and
+    /// reached through qualified paths (`Enum::V`), never by bare name.
+    Variant,
 }
 
 impl SymbolKind {
@@ -58,9 +61,17 @@ impl SymbolKind {
             "def.const" => SymbolKind::Const,
             "def.module" => SymbolKind::Module,
             "def.field" => SymbolKind::Field,
+            "def.variant" => SymbolKind::Variant,
             c if c.starts_with("def") => SymbolKind::Function,
             _ => SymbolKind::Reference,
         }
+    }
+
+    /// Kinds kept out of the compact project views (outline, overview,
+    /// codemap): they are for navigation, and a type with many of them would
+    /// add a row each.
+    pub fn is_navigation_only(&self) -> bool {
+        matches!(self, SymbolKind::Field | SymbolKind::Variant)
     }
 
     pub fn label(&self) -> &'static str {
@@ -79,6 +90,7 @@ impl SymbolKind {
             SymbolKind::Const => "constant",
             SymbolKind::Module => "module",
             SymbolKind::Field => "field",
+            SymbolKind::Variant => "variant",
         }
     }
 
@@ -93,6 +105,7 @@ impl SymbolKind {
             SymbolKind::Const => "c",
             SymbolKind::Module => "m",
             SymbolKind::Field => "f",
+            SymbolKind::Variant => "v",
         }
     }
 }

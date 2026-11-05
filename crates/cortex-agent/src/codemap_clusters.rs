@@ -73,7 +73,7 @@ impl Agent {
         // usage count per defined name, per member file index
         let mut uses: BTreeMap<usize, BTreeMap<String, usize>> = BTreeMap::new();
         for def in graph.definitions() {
-            if def.kind == cortex_core::SymbolKind::Field {
+            if def.kind.is_navigation_only() {
                 continue;
             }
             let Some(path) = engine.path_of(def.file) else {

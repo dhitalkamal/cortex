@@ -211,7 +211,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && s.kind != SymbolKind::Binding
                     // fields of a local struct: rustc reports dead fields with
                     // full type information, a name-based guess would not
-                    && s.kind != SymbolKind::Field
+                    && !s.kind.is_navigation_only()
                     && !is_ts_exempt_scoped(g, s)
                     && !is_underscore_ignored(g, s)
                     && !s.attributed
