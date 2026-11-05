@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use ropey::Rope;
 use tree_sitter::{Language, Parser, Query, Tree};
@@ -73,7 +73,9 @@ struct FileState {
 pub struct Engine {
     parser: Parser,
     langs: HashMap<Lang, LangState>,
-    files: HashMap<FileId, FileState>,
+    // ordered: walks over files must not depend on per-engine hash seeds,
+    // or "first match" lookups answer differently on every load
+    files: BTreeMap<FileId, FileState>,
     ids: HashMap<String, FileId>,
     next_id: FileId,
     graph: Graph,
@@ -84,7 +86,7 @@ impl Engine {
         Self {
             parser: Parser::new(),
             langs: HashMap::new(),
-            files: HashMap::new(),
+            files: BTreeMap::new(),
             ids: HashMap::new(),
             next_id: 0,
             graph: Graph::new(),

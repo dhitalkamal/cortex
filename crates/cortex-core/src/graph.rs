@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::lang::Lang;
 use crate::pkg_exports::Packages;
@@ -12,7 +12,9 @@ use crate::types::{Diagnostic, FileId, Symbol, SymbolKind, SymbolRole};
 /// later layer.
 #[derive(Default)]
 pub struct Graph {
-    files: HashMap<FileId, Vec<Symbol>>,
+    // ordered for the same reason as Engine::files: symbols() is walked by
+    // callers that take the first hit
+    files: BTreeMap<FileId, Vec<Symbol>>,
     langs: HashMap<FileId, Lang>,
     modules: HashMap<FileId, Vec<String>>,
     dirs: HashMap<FileId, Vec<String>>,
