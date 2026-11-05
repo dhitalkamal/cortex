@@ -419,10 +419,19 @@ impl Engine {
 
         let mut by_file: HashMap<FileId, Vec<RawEdit>> = HashMap::new();
         for s in &occurrences {
+            // `Point { x }` names both the field and a local: renaming the
+            // field must keep the local, `Point { new: x }`
+            let shorthand = s.role == SymbolRole::MemberRef
+                && s.module.as_deref() == Some(crate::member_refs::SHORTHAND);
+            let new_text = if shorthand {
+                format!("{to}: {}", s.name)
+            } else {
+                to.to_string()
+            };
             by_file.entry(s.file).or_default().push(RawEdit {
                 start: s.start_byte,
                 old_end: s.end_byte,
-                new_text: to.to_string(),
+                new_text,
             });
         }
 

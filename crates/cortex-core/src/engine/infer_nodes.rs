@@ -77,3 +77,28 @@ pub(super) fn method_call_at(node: Node) -> Option<(Node, Node)> {
     }
     None
 }
+
+/// Walk up from a node to a rust field read (`recv.field` not in call
+/// position), returning the receiver and field-name nodes. A field_expression
+/// that is a call's function is a method call, handled by `method_call_at`.
+pub(super) fn field_read_at(node: Node) -> Option<(Node, Node)> {
+    let mut current = Some(node);
+    while let Some(n) = current {
+        if n.kind() == "field_expression" {
+            let called = n
+                .parent()
+                .is_some_and(|p| p.kind() == "call_expression" || p.kind() == "generic_function");
+            if called {
+                return None;
+            }
+            let field = n.child_by_field_name("field")?;
+            // tuple fields (`t.0`) have no definition to go to
+            if field.kind() != "field_identifier" {
+                return None;
+            }
+            return Some((n.child_by_field_name("value")?, field));
+        }
+        current = n.parent();
+    }
+    None
+}

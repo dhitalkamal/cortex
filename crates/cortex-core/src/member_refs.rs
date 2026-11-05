@@ -20,6 +20,11 @@ use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 /// type itself (`self`, `this`, `cls`).
 pub(crate) const SELF_RECEIVER: &str = "self";
 
+/// The `module` marker on a rust field use written in shorthand
+/// (`Point { x }`, `let Point { x, .. }`): the name is both the field and a
+/// local, so a rename must write `new: x` instead of replacing it.
+pub(crate) const SHORTHAND: &str = "shorthand";
+
 /// Prefix of the `module` marker on a ts/js member ref whose receiver is a
 /// bare identifier of unknown type: the rest is the identifier, which may
 /// name a namespace (`Std.Props`).
@@ -27,14 +32,18 @@ pub(crate) const RECV_PREFIX: &str = "recv:";
 
 /// Receiver and member name captures. Python and the ts/js family count a
 /// plain attribute read too (properties, getters, bound methods passed as
-/// values); rust and go count calls only, since a field read is not a use of a
-/// method there.
+/// values); go counts calls only. Rust takes every `recv.name`: `finish`
+/// splits method calls from field reads by position, and struct literals and
+/// patterns name their field's type directly (the receiver is the type node).
 fn member_patterns(lang: Lang) -> &'static str {
     match lang {
         Lang::Rust => {
-            "(call_expression function: (field_expression value: (_) @member.recv field: (field_identifier) @member.name))\n\
-             (call_expression function: (generic_function function: \
-                (field_expression value: (_) @member.recv field: (field_identifier) @member.name)))"
+            "(field_expression value: (_) @member.recv field: (field_identifier) @member.name)\n\
+             (struct_expression name: (_) @member.recv body: (field_initializer_list \
+                (field_initializer field: (field_identifier) @member.name)))\n\
+             (struct_expression name: (_) @member.recv body: (field_initializer_list \
+                (shorthand_field_initializer (identifier) @member.name)))\n\
+             (struct_pattern type: (_) @member.recv (field_pattern name: (_) @member.name))"
         }
         Lang::Python => {
             "(attribute object: (_) @member.recv attribute: (identifier) @member.name)"
@@ -139,7 +148,12 @@ impl<'t> Collector<'t> {
         self.members
             .into_iter()
             .map(|(recv, name)| {
-                let (container, module) = receiver_type(recv, rope, lang, &by_name, up);
+                let field = lang == Lang::Rust && is_field_use(recv, name);
+                let (container, module) = if field && is_type_node(recv) {
+                    (type_name(recv, rope, up), shorthand_marker(name))
+                } else {
+                    receiver_type(recv, rope, lang, &by_name, up)
+                };
                 let range = name.byte_range();
                 Symbol {
                     name: rope.byte_slice(range.clone()).to_string(),
@@ -148,7 +162,12 @@ impl<'t> Collector<'t> {
                     start_byte: range.start,
                     end_byte: range.end,
                     scope: None,
-                    kind: SymbolKind::Reference,
+                    // a field use only ever reaches fields, a call only methods
+                    kind: if field {
+                        SymbolKind::Field
+                    } else {
+                        SymbolKind::Reference
+                    },
                     module,
                     container,
                     exported: false,
@@ -207,4 +226,44 @@ fn receiver_type<'t>(
         ))
     .then(|| format!("{RECV_PREFIX}{text}"));
     (ty, ns)
+}
+
+/// A rust member capture that names a field rather than calling a method: a
+/// literal or pattern field, or a `recv.name` that is not a call's function.
+fn is_field_use(recv: Node, name: Node) -> bool {
+    if is_type_node(recv) {
+        return true;
+    }
+    let Some(access) = name.parent() else {
+        return false;
+    };
+    !access
+        .parent()
+        .is_some_and(|p| p.kind() == "call_expression" || p.kind() == "generic_function")
+}
+
+/// The receiver of a struct literal or pattern is its type, not a value.
+fn is_type_node(recv: Node) -> bool {
+    recv.parent()
+        .is_some_and(|p| matches!(p.kind(), "struct_expression" | "struct_pattern"))
+}
+
+/// `Point`, `geo::Point`, `Point<T>` name the type `Point`; `Self` is the
+/// enclosing impl's type.
+fn type_name<'t>(ty: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> Option<String> {
+    let text = rope.byte_slice(ty.byte_range()).to_string();
+    let bare = text.split('<').next().unwrap_or(&text);
+    let last = bare.rsplit("::").next().unwrap_or(bare).trim();
+    if last == "Self" {
+        return container_of(ty, rope, up);
+    }
+    Some(last.to_string())
+}
+
+fn shorthand_marker(name: Node) -> Option<String> {
+    let short = name.kind() == "shorthand_field_identifier"
+        || name
+            .parent()
+            .is_some_and(|p| p.kind() == "shorthand_field_initializer");
+    short.then(|| SHORTHAND.to_string())
 }

@@ -1,7 +1,7 @@
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, QueryCursor};
 
-use super::infer_nodes::{method_call_at, receiver_and_method, receiver_type};
+use super::infer_nodes::{field_read_at, method_call_at, receiver_and_method, receiver_type};
 use super::Engine;
 use crate::lang::Lang;
 use crate::symbols::{self, RopeText};
@@ -29,20 +29,27 @@ impl Engine {
         let Some(node) = state.tree.root_node().descendant_for_byte_range(byte, byte) else {
             return vec![];
         };
-        let Some((recv, method)) = method_call_at(node) else {
-            return vec![];
+        // a call reaches methods, a field read reaches fields: a type may
+        // have both under one name (`len` field and `len()` method)
+        let (recv, member, want_field) = match method_call_at(node) {
+            Some((r, m)) => (r, m, false),
+            None => match field_read_at(node) {
+                Some((r, f)) => (r, f, true),
+                None => return vec![],
+            },
         };
         let Some(ty) = self.infer_expr(file, recv, 0) else {
             return vec![];
         };
-        let method_name = state.rope.byte_slice(method.byte_range()).to_string();
+        let member_name = state.rope.byte_slice(member.byte_range()).to_string();
         let lang = state.lang;
         // a type name is not unique across languages (a python `Config` and a ts
-        // `Config` are unrelated), so constrain the method to the caller's language.
+        // `Config` are unrelated), so constrain the member to the caller's language.
         self.graph
             .methods_of(&ty)
             .into_iter()
-            .filter(|m| m.name == method_name)
+            .filter(|m| m.name == member_name)
+            .filter(|m| (m.kind == SymbolKind::Field) == want_field)
             .filter(|m| self.files.get(&m.file).map(|s| s.lang) == Some(lang))
             .collect()
     }

@@ -40,14 +40,24 @@ impl<'g> Index<'g> {
                 .collect();
             return (precise, Possible::None);
         }
+        // a field use reaches fields only, and only when its type is known:
+        // a guess would list every same-named field (`len`, `name`, `path`)
+        let field_use = m.kind == SymbolKind::Field;
         let members = || {
-            self.defs
-                .get(&(lang, m.name.as_str()))
+            let pool = if field_use {
+                &self.field_defs
+            } else {
+                &self.defs
+            };
+            pool.get(&(lang, m.name.as_str()))
                 .into_iter()
                 .flatten()
                 .copied()
-                .filter(move |d| is_member(d, lang))
+                .filter(move |d| field_use || is_member(d, lang))
         };
+        if field_use && m.container.is_none() {
+            return (vec![], Possible::None);
+        }
         let Some(ty) = m.container.as_deref() else {
             // a go package-qualified use reaches that package or nothing, never
             // a same-named method
@@ -58,8 +68,11 @@ impl<'g> Index<'g> {
             };
             return (self.namespace_members(m, lang), possible);
         };
-        let (exact, rest): (Vec<_>, Vec<_>) =
+        let (mut exact, rest): (Vec<_>, Vec<_>) =
             members().partition(|d| d.container.as_deref() == Some(ty));
+        if field_use {
+            self.narrow_to_visible_type(m, ty, &mut exact);
+        }
         if !exact.is_empty() {
             let static_dispatch = matches!(lang, Some(Lang::Rust | Lang::Go));
             let possible = if static_dispatch {
@@ -74,7 +87,46 @@ impl<'g> Index<'g> {
         if !own_type && !project_type && lang.is_some_and(|l| l.is_builtin(ty)) {
             return (vec![], Possible::None);
         }
+        if field_use {
+            return (vec![], Possible::None);
+        }
         (vec![], Possible::All)
+    }
+
+    /// Same-named types in different modules (ripgrep has eight private
+    /// `Config`s) would pool their fields. Keep the fields of the type the use
+    /// can see: resolve the type name as if written at the use, with the same
+    /// scope and import rules as any reference. Nothing visible keeps all.
+    fn narrow_to_visible_type(&self, m: &Symbol, ty: &str, exact: &mut Vec<&'g Symbol>) {
+        let first = exact.first().map(|d| d.file);
+        if exact.iter().all(|d| Some(d.file) == first) {
+            return;
+        }
+        let probe = Symbol {
+            name: ty.to_string(),
+            role: crate::types::SymbolRole::Ref,
+            file: m.file,
+            start_byte: m.start_byte,
+            end_byte: m.end_byte,
+            scope: None,
+            kind: SymbolKind::TypeRef,
+            module: None,
+            container: None,
+            exported: false,
+            attributed: false,
+            quiet: false,
+            inline_mod: m.inline_mod,
+        };
+        let seen: Vec<_> = self
+            .resolve(&probe)
+            .into_iter()
+            .filter(|d| matches!(d.kind, SymbolKind::Struct | SymbolKind::Enum))
+            .map(|d| d.file)
+            .collect();
+        if seen.is_empty() {
+            return;
+        }
+        exact.retain(|d| seen.contains(&d.file));
     }
 
     /// Where a member use `receiver.name` may point. A receiver whose type

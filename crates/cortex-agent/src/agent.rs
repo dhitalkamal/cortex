@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use cortex_core::index::Index;
-use cortex_core::{Engine, FileId, Intent, Severity, Symbol, SymbolRole};
+use cortex_core::{Engine, FileId, Intent, Severity, Symbol, SymbolKind, SymbolRole};
 
 use crate::types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
@@ -54,7 +54,9 @@ impl Agent {
             .graph()
             .definitions()
             .into_iter()
-            .find(|d| d.file == file && d.name == name)
+            .filter(|d| d.file == file && d.name == name)
+            // a method and a field may share a name: the method wins
+            .min_by_key(|d| d.kind == SymbolKind::Field)
             .map(|d| d.start_byte)
     }
 
@@ -69,6 +71,8 @@ impl Agent {
         graph
             .definitions()
             .into_iter()
+            // fields are for navigation, not for the compact views
+            .filter(|d| d.kind != SymbolKind::Field)
             .map(|d| {
                 let imported = imports.get(&(d.file, d.start_byte)).copied().unwrap_or(0);
                 self.def_info_with(&d, resolution.use_count(&d) + imported)
@@ -162,6 +166,9 @@ impl Agent {
         let mut by_file: std::collections::HashMap<FileId, Vec<SymbolSummary>> =
             std::collections::HashMap::new();
         for d in self.engine.graph().definitions() {
+            if d.kind == SymbolKind::Field {
+                continue;
+            }
             by_file.entry(d.file).or_default().push(SymbolSummary {
                 name: d.name,
                 kind: d.kind.label().into(),
@@ -392,7 +399,8 @@ impl Agent {
                     .graph()
                     .definitions()
                     .into_iter()
-                    .find(|d| d.file == file && d.name == name)
+                    .filter(|d| d.file == file && d.name == name)
+                    .min_by_key(|d| d.kind == SymbolKind::Field)
                     .map(|d| d.start_byte)
             })
             .or_else(|| {
