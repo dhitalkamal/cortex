@@ -1,7 +1,9 @@
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, QueryCursor};
 
-use super::infer_nodes::{field_read_at, method_call_at, receiver_and_method, receiver_type};
+use super::infer_nodes::{
+    deref_type_name, field_read_at, method_call_at, receiver_and_method, receiver_type,
+};
 use super::Engine;
 use crate::lang::Lang;
 use crate::symbols::{self, RopeText};
@@ -31,9 +33,12 @@ impl Engine {
         };
         // a call reaches methods, a field read reaches fields: a type may
         // have both under one name (`len` field and `len()` method)
-        let (recv, member, want_field) = match method_call_at(node) {
+        // only the member under the cursor counts: on `std` in
+        // `self.std.path()` the answer is the field, not the method above it
+        let under = |n: &Node| n.start_byte() <= byte && byte <= n.end_byte();
+        let (recv, member, want_field) = match method_call_at(node).filter(|(_, m)| under(m)) {
             Some((r, m)) => (r, m, false),
-            None => match field_read_at(node) {
+            None => match field_read_at(node).filter(|(_, f)| under(f)) {
                 Some((r, f)) => (r, f, true),
                 None => return vec![],
             },
@@ -180,6 +185,16 @@ impl Engine {
                     }
                 }
             }
+            // rust `recv.field`: the field's declared type, auto-deref'd
+            "field_expression" => {
+                let field = node.child_by_field_name("field")?;
+                if field.kind() != "field_identifier" {
+                    return None;
+                }
+                let recv_ty =
+                    self.infer_expr(file, node.child_by_field_name("value")?, depth + 1)?;
+                self.field_type(file, &recv_ty, &text(field))
+            }
             // ts `new Config()`: the constructed type is the constructor name.
             "new_expression" => node.child_by_field_name("constructor").map(text),
             // java `new Config()`: the constructed type is the `type` field.
@@ -206,6 +221,46 @@ impl Engine {
             }
             _ => None,
         }
+    }
+
+    /// The declared type of field `name` on type `ty`, auto-deref'd. Several
+    /// same-named types may declare it (ripgrep has eight `Config`s): the one
+    /// in the use's own file wins, else all must agree, else no answer.
+    fn field_type(&self, file: FileId, ty: &str, name: &str) -> Option<String> {
+        let mut types: Vec<(FileId, Option<String>)> = Vec::new();
+        for d in self.graph.methods_of(ty) {
+            if d.kind != SymbolKind::Field || d.name != name {
+                continue;
+            }
+            let st = self.files.get(&d.file)?;
+            let decl = st
+                .tree
+                .root_node()
+                .descendant_for_byte_range(d.start_byte, d.start_byte)
+                .and_then(|n| n.parent())
+                .filter(|p| p.kind() == "field_declaration");
+            let declared = decl
+                .and_then(|p| p.child_by_field_name("type"))
+                .and_then(|t| deref_type_name(&st.rope.byte_slice(t.byte_range()).to_string()))
+                .filter(|(_, head)| head.as_deref().is_none_or(|h| self.is_project_path_head(h)))
+                .map(|(name, _)| name);
+            types.push((d.file, declared));
+        }
+        if let Some((_, t)) = types.iter().find(|(f, _)| *f == file) {
+            return t.clone();
+        }
+        let first = types.first()?.1.clone();
+        types.iter().all(|(_, t)| *t == first).then_some(first)?
+    }
+
+    /// Whether a path head names something in this project: `crate`,
+    /// `self`, `super`, or a module somewhere in the project's module tree.
+    fn is_project_path_head(&self, head: &str) -> bool {
+        matches!(head, "crate" | "self" | "super")
+            || self
+                .graph
+                .modules()
+                .any(|(_, path)| path.iter().any(|seg| seg == head))
     }
 
     /// A call to a bare name that is not a typed function may be a constructor:
