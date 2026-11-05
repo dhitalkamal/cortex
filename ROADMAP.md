@@ -6,6 +6,16 @@ about what each requires so they aren't mistaken for quick wins.
 
 ## Recently delivered (were on this list)
 
+- **Rust struct fields**: named fields (and struct-like enum variant fields)
+  are definitions contained by their struct or variant. `self.f`, reads on a
+  typed or inferred receiver, struct literals (shorthand too) and patterns
+  resolve to them; goto, find-usages and rename see them, outline, overview
+  and codemap do not. A field use reaches fields only (a `len` field and a
+  `len()` method stay apart), never by bare name, and same-named structs in
+  other modules are told apart by resolving the type name at the use. Reads
+  on a receiver of unknown type are omitted rather than guessed. Rename
+  expands shorthand (`Point { x }` becomes `Point { col: x }`).
+
 - **Type awareness** — a shallow recursive expression typer: typed params,
   typed/struct-literal lets, call/associated-fn return types, and method-chain
   returns (`a.b().c()`), container-keyed and cross-file. It powers method-call
@@ -122,6 +132,8 @@ functions.
   constructor-only JS are done; C/C++ next, plus annotation-free inference for JS
   beyond construction).
 - Field-access types (`x.field` where `field`'s type is declared on the struct).
+  Fields resolve now (see Recently delivered); what remains is typing the
+  read itself, so `self.config.hyperlink` resolves `.hyperlink` on `Config`.
 - Deepen Python/TS inference beyond the explicit cases: TS generics and union
   types, Python typing generics, and field/attribute-access types.
 

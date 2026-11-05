@@ -37,6 +37,9 @@ pub enum SymbolKind {
     Const,
     /// A Rust `mod name;` declaration; its `module` holds a `#[path]` value.
     Module,
+    /// A named struct field; its container is the struct. Navigation only:
+    /// kept out of outlines and never reported unused.
+    Field,
 }
 
 impl SymbolKind {
@@ -54,6 +57,7 @@ impl SymbolKind {
             "def.binding" => SymbolKind::Binding,
             "def.const" => SymbolKind::Const,
             "def.module" => SymbolKind::Module,
+            "def.field" => SymbolKind::Field,
             c if c.starts_with("def") => SymbolKind::Function,
             _ => SymbolKind::Reference,
         }
@@ -74,6 +78,7 @@ impl SymbolKind {
             SymbolKind::Binding => "binding",
             SymbolKind::Const => "constant",
             SymbolKind::Module => "module",
+            SymbolKind::Field => "field",
         }
     }
 
@@ -87,6 +92,7 @@ impl SymbolKind {
             SymbolKind::Binding => "-",
             SymbolKind::Const => "c",
             SymbolKind::Module => "m",
+            SymbolKind::Field => "f",
         }
     }
 }

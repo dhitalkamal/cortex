@@ -34,6 +34,10 @@ pub struct Index<'g> {
     file_defs: FastMap<(FileId, &'g str), Vec<&'g Symbol>>,
     /// imports by (file, bound name)
     imports: FastMap<(FileId, &'g str), Vec<&'g Symbol>>,
+    /// struct fields by (language, name). Kept apart from `defs` and
+    /// `file_defs` so no bare name can ever resolve to a field: fields are
+    /// reached only through member uses (`x.f`, `T { f }`)
+    field_defs: FastMap<(Option<Lang>, &'g str), Vec<&'g Symbol>>,
     /// files by module path
     modules: HashMap<Vec<String>, Vec<FileId>>,
     /// go: one file's module path per package directory (raw dir key), so an
@@ -103,8 +107,13 @@ impl<'g> Index<'g> {
         let mut defs: FastMap<(Option<Lang>, &str), Vec<&Symbol>> = FastMap::default();
         let mut file_defs: FastMap<(FileId, &str), Vec<&Symbol>> = FastMap::default();
         let mut imports: FastMap<(FileId, &str), Vec<&Symbol>> = FastMap::default();
+        let mut field_defs: FastMap<(Option<Lang>, &str), Vec<&Symbol>> = FastMap::default();
         for s in graph.symbols() {
             match s.role {
+                SymbolRole::Def if s.kind == SymbolKind::Field => field_defs
+                    .entry((family(graph.lang_of(s.file)), s.name.as_str()))
+                    .or_default()
+                    .push(s),
                 SymbolRole::Def => {
                     defs.entry((family(graph.lang_of(s.file)), s.name.as_str()))
                         .or_default()
@@ -126,6 +135,7 @@ impl<'g> Index<'g> {
             .values_mut()
             .chain(file_defs.values_mut())
             .chain(imports.values_mut())
+            .chain(field_defs.values_mut())
         {
             list.sort_by_key(|s| (s.file, s.start_byte));
         }
@@ -148,6 +158,7 @@ impl<'g> Index<'g> {
             defs,
             file_defs,
             imports,
+            field_defs,
             modules,
             go_pkgs,
             module_overrides,

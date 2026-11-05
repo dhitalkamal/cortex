@@ -209,6 +209,9 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                 if s.scope.is_some()
                     && !is_underscore_item(g, s)
                     && s.kind != SymbolKind::Binding
+                    // fields of a local struct: rustc reports dead fields with
+                    // full type information, a name-based guess would not
+                    && s.kind != SymbolKind::Field
                     && !is_ts_exempt_scoped(g, s)
                     && !is_underscore_ignored(g, s)
                     && !s.attributed
@@ -408,6 +411,11 @@ fn duplicate_defs(g: &Graph, out: &mut Vec<Diagnostic>) {
         // members of `impl Trait for X` repeat names across traits and
         // generic arguments (`impl From<A> for X`, `impl From<B> for X`)
         .filter(|s| !(s.attributed && s.container.is_some()))
+        // fields: a same-named method is another namespace, and variant or
+        // struct names repeat within a file (axum has a struct and an enum
+        // variant both named InvalidUtf8InPathParam); rustc reports real
+        // duplicate fields itself
+        .filter(|s| s.kind != SymbolKind::Field)
     {
         groups
             .entry((

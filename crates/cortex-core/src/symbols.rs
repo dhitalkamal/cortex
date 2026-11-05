@@ -310,7 +310,17 @@ pub fn extract_range(
         .filter(|s| s.role == SymbolRole::Def)
         .map(|s| (s.start_byte, s.end_byte))
         .collect();
-    out.retain(|s| s.role == SymbolRole::Def || !def_ranges.contains(&(s.start_byte, s.end_byte)));
+    // a shorthand field pattern (`let Point { x, .. }`) is a field use and a
+    // new local at the same bytes: both are real, so the use stays
+    let shorthand = |s: &Symbol| {
+        s.role == SymbolRole::MemberRef
+            && s.module.as_deref() == Some(crate::member_refs::SHORTHAND)
+    };
+    out.retain(|s| {
+        s.role == SymbolRole::Def
+            || shorthand(s)
+            || !def_ranges.contains(&(s.start_byte, s.end_byte))
+    });
     // rust: a plain identifier use already covered by a stronger ref (a call)
     // is the same occurrence, so keep only the stronger one
     let strong_refs: HashSet<(usize, usize)> = out

@@ -47,6 +47,7 @@ fn package_json_dir(path: &str) -> Option<String> {
 }
 
 mod infer;
+mod infer_nodes;
 mod lint;
 mod mutate;
 

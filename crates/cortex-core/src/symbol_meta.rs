@@ -88,6 +88,17 @@ pub(crate) fn container_of<'t>(node: Node<'t>, rope: &Rope, up: &impl Up<'t>) ->
                 let bare = text.split('<').next().unwrap_or(&text);
                 return Some(bare.rsplit("::").next().unwrap_or(bare).to_string());
             }
+            // a named struct field belongs to its struct; a field of a
+            // struct-like enum variant belongs to the variant, which is also
+            // what a literal or pattern names (`E::Parse { value }`)
+            "struct_item" | "union_item" | "enum_variant" => {
+                let name = parent.child_by_field_name("name")?;
+                if name.id() == node.id() {
+                    current = up.up(parent);
+                    continue;
+                }
+                return Some(rope.byte_slice(name.byte_range()).to_string());
+            }
             // rust trait default methods and associated items belong to the trait
             "trait_item" | "class_definition" | "class_declaration" | "abstract_class_declaration" => {
                 let name = parent.child_by_field_name("name")?;
