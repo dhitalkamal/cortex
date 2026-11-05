@@ -1,0 +1,20 @@
+[
+  {
+    "name": "ripgrep",
+    "url": "https://github.com/BurntSushi/ripgrep",
+    "sha": "91f5d22ef48bde459d90a8c7dbeab416e97d0f2b",
+    "lang": "rust"
+  },
+  {
+    "name": "axum",
+    "url": "https://github.com/tokio-rs/axum",
+    "sha": "40d061fdacd468217c7a609bede16357276b6c40",
+    "lang": "rust"
+  },
+  {
+    "name": "fd",
+    "url": "https://github.com/sharkdp/fd",
+    "sha": "193d0df1d0ad455e44506953a2cd80428203ff35",
+    "lang": "rust"
+  }
+]

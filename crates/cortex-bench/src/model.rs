@@ -59,6 +59,9 @@ pub enum DefOutcome {
     /// oracle points outside the repo (std, dependencies); cortex is silent
     /// there by design, so these never count against it
     External,
+    /// oracle points outside the repo and cortex stopped at the in-repo `use`
+    /// that names the item: the right answer for a repo-only index, not scored
+    Import,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,10 +71,30 @@ pub struct UsageCounts {
     pub fn_: usize,
 }
 
+/// Why a sampled site was left out of the score.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Exclusion {
+    /// the oracle does not analyze the file (not in its cargo workspace, or a
+    /// module behind a cfg it has not enabled)
+    OracleBlind,
+    /// under a cfg the oracle has not enabled
+    Cfg,
+    /// a usage query on a member of `impl Trait for T` (see regions.rs)
+    TraitImplMember,
+}
+
 /// One scored site, kept in the json so a regression can be traced to code.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SiteResult {
     pub site: Site,
     pub def: Option<DefOutcome>,
     pub usages: Option<UsageCounts>,
+    /// both tools' answers, kept only where they disagree so the json stays
+    /// small and every miss can be traced
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cortex: Vec<Pos>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub oracle: Vec<Pos>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excluded: Option<Exclusion>,
 }
