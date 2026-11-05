@@ -2,6 +2,7 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, QueryCursor};
 
 use super::Engine;
+use crate::lang::Lang;
 use crate::symbols::{self, RopeText};
 use crate::types::{FileId, Symbol, SymbolKind};
 
@@ -131,6 +132,11 @@ impl Engine {
         let state = self.files.get(&file)?;
         let text = |n: Node| state.rope.byte_slice(n.byte_range()).to_string();
         match node.kind() {
+            // rust `self`, ts/java `this`, python `self` (a plain identifier there)
+            "self" | "this" => receiver_type(node, &state.rope),
+            "identifier" if state.lang == Lang::Python && text(node) == "self" => {
+                receiver_type(node, &state.rope)
+            }
             "identifier" => self.type_at(file, &text(node), node.start_byte(), depth + 1),
             "struct_expression" => node.child_by_field_name("name").map(text),
             // `&x` / `&mut x` / `(x)` have the inner expression's type for
@@ -248,6 +254,25 @@ impl Engine {
         }
         exact.or(by_name)
     }
+}
+
+/// The type of `self` / `this`: the container of the nearest enclosing method,
+/// the same container its definition is recorded under. Closures are walked
+/// through (`|| self.go()` still means the method's self); ts arrow functions
+/// keep the outer `this` too, so they are walked through as well.
+fn receiver_type(node: Node, rope: &ropey::Rope) -> Option<String> {
+    let mut cur = node.parent();
+    while let Some(n) = cur {
+        if matches!(
+            n.kind(),
+            "function_item" | "function_definition" | "method_definition" | "method_declaration"
+        ) {
+            let name = n.child_by_field_name("name")?;
+            return crate::symbol_meta::container_of(name, rope, &crate::walk::Plain);
+        }
+        cur = n.parent();
+    }
+    None
 }
 
 /// Split a member-access node into its `(receiver, method-name)` nodes, across
