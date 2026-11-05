@@ -221,6 +221,8 @@ impl Engine {
         let state = self.files.get(&file)?;
         let lang = state.lang;
         let ls = self.langs.get(&lang)?;
+        // files walk in id order, and both picks keep the first hit, so the
+        // answer is the same on every load
         let mut exact = None;
         let mut by_name = None;
         for st in self.files.values().filter(|s| s.lang == lang) {
@@ -228,10 +230,20 @@ impl Engine {
                 if n != name {
                     continue;
                 }
-                if cont.as_deref() == container {
+                // `-> Self` means the type whose impl declares the function
+                let ret = match (ret.as_str(), &cont) {
+                    ("Self", Some(c)) => c.clone(),
+                    _ => ret,
+                };
+                if exact.is_none() && cont.as_deref() == container {
                     exact = Some(ret.clone());
                 }
-                by_name.get_or_insert(ret);
+                // a caller that names a type (`Arc::new`, `recv.m()`) may fall
+                // back to a free function (`util::make()` names a module), but
+                // never to a member of some other type
+                if container.is_none() || cont.is_none() {
+                    by_name.get_or_insert(ret);
+                }
             }
         }
         exact.or(by_name)
