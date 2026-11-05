@@ -37,7 +37,7 @@ impl Agent {
         let mut files: BTreeMap<String, usize> = BTreeMap::new();
         let mut symbols: BTreeMap<String, usize> = BTreeMap::new();
         for def in graph.definitions() {
-            if def.kind == cortex_core::SymbolKind::Field {
+            if def.kind.is_navigation_only() {
                 continue;
             }
             let Some(path) = engine.path_of(def.file) else {

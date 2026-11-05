@@ -6,6 +6,14 @@ about what each requires so they aren't mistaken for quick wins.
 
 ## Recently delivered (were on this list)
 
+- **Rust enum variants**: variants are definitions contained by their enum,
+  reached through qualified paths only (`Enum::V`, `m::Enum::V`, `Self::V`,
+  in expressions, tuple patterns, and struct-like literals and patterns).
+  goto, find-usages and rename see them; outline, overview and codemap do
+  not. A bare name never resolves to a variant (variants live in their own
+  index map), so a project `Ok` variant cannot capture prelude `Ok(..)`.
+  Bare variants brought in by `use E::{A, B}` or `use E::*` are a follow-up.
+
 - **Rust field-access types**: a field read is typed by the field's declared
   type, so chains resolve (`self.config.hyperlink.open()`). Rust auto-deref
   applies (`&T`, `Box`, `Rc`, `Arc` reach `T`; `Option` and `Vec` do not); a

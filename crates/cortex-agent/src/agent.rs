@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use cortex_core::index::Index;
-use cortex_core::{Engine, FileId, Severity, Symbol, SymbolKind, SymbolRole};
+use cortex_core::{Engine, FileId, Severity, Symbol, SymbolRole};
 
 use crate::types::{
     DefInfo, DependencyReport, DiagnosticInfo, FileSummary, Location, ProjectOverview,
@@ -56,7 +56,7 @@ impl Agent {
             .into_iter()
             .filter(|d| d.file == file && d.name == name)
             // a method and a field may share a name: the method wins
-            .min_by_key(|d| d.kind == SymbolKind::Field)
+            .min_by_key(|d| d.kind.is_navigation_only())
             .map(|d| d.start_byte)
     }
 
@@ -72,7 +72,7 @@ impl Agent {
             .definitions()
             .into_iter()
             // fields are for navigation, not for the compact views
-            .filter(|d| d.kind != SymbolKind::Field)
+            .filter(|d| !d.kind.is_navigation_only())
             .map(|d| {
                 let imported = imports.get(&(d.file, d.start_byte)).copied().unwrap_or(0);
                 self.def_info_with(&d, resolution.use_count(&d) + imported)
@@ -170,7 +170,7 @@ impl Agent {
         let mut by_file: std::collections::HashMap<FileId, Vec<SymbolSummary>> =
             std::collections::HashMap::new();
         for d in self.engine.graph().definitions() {
-            if d.kind == SymbolKind::Field {
+            if d.kind.is_navigation_only() {
                 continue;
             }
             by_file.entry(d.file).or_default().push(SymbolSummary {
