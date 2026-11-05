@@ -2,6 +2,8 @@
 //! human window renders, exposed as agent-callable tools. See VISION.md.
 
 pub mod agent;
+mod agent_edit;
+mod agent_nav;
 pub mod codemap;
 mod codemap_clusters;
 mod codemap_hubs;

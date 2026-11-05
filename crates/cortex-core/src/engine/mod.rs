@@ -47,9 +47,11 @@ fn package_json_dir(path: &str) -> Option<String> {
 }
 
 mod infer;
+mod infer_lookup;
 mod infer_nodes;
 mod lint;
 mod mutate;
+mod refactor;
 
 /// A language activated in this session: its grammar, tags query, and (if the
 /// grammar's highlight query is valid) a highlight configuration, built on first
