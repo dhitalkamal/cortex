@@ -6,6 +6,14 @@ about what each requires so they aren't mistaken for quick wins.
 
 ## Recently delivered (were on this list)
 
+- **Rust field-access types**: a field read is typed by the field's declared
+  type, so chains resolve (`self.config.hyperlink.open()`). Rust auto-deref
+  applies (`&T`, `Box`, `Rc`, `Arc` reach `T`; `Option` and `Vec` do not); a
+  qualified type counts only through a project path (`crate::m::T`, a project
+  module), never an external crate's same-named type; same-named structs
+  answer from the use's own file or only when they agree. Goto-definition
+  only: find-usages still counts receivers typed while indexing.
+
 - **Rust struct fields**: named fields (and struct-like enum variant fields)
   are definitions contained by their struct or variant. `self.f`, reads on a
   typed or inferred receiver, struct literals (shorthand too) and patterns
@@ -83,7 +91,6 @@ unused, since telling their uses apart needs types.
 
 **What still remains.**
 
-
 - **TS `tsconfig` path aliases** and non-relative (bare) resolution: relative
   specifiers work, but `paths`/`baseUrl` mappings and node_modules are not read.
 - **Explicit `mod` declarations**: `#[path = ".."] mod name;` is read (the file
@@ -131,9 +138,7 @@ functions.
 - Type inference for the remaining languages (Python, TS, Java, Go, and
   constructor-only JS are done; C/C++ next, plus annotation-free inference for JS
   beyond construction).
-- Field-access types (`x.field` where `field`'s type is declared on the struct).
-  Fields resolve now (see Recently delivered); what remains is typing the
-  read itself, so `self.config.hyperlink` resolves `.hyperlink` on `Config`.
+
 - Deepen Python/TS inference beyond the explicit cases: TS generics and union
   types, Python typing generics, and field/attribute-access types.
 
