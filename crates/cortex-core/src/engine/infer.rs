@@ -1,9 +1,7 @@
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, QueryCursor};
 
-use super::infer_nodes::{
-    deref_type_name, field_read_at, method_call_at, receiver_and_method, receiver_type,
-};
+use super::infer_nodes::{field_read_at, method_call_at, receiver_and_method, receiver_type};
 use super::Engine;
 use crate::lang::Lang;
 use crate::symbols::{self, RopeText};
@@ -221,100 +219,5 @@ impl Engine {
             }
             _ => None,
         }
-    }
-
-    /// The declared type of field `name` on type `ty`, auto-deref'd. Several
-    /// same-named types may declare it (ripgrep has eight `Config`s): the one
-    /// in the use's own file wins, else all must agree, else no answer.
-    fn field_type(&self, file: FileId, ty: &str, name: &str) -> Option<String> {
-        let mut types: Vec<(FileId, Option<String>)> = Vec::new();
-        for d in self.graph.methods_of(ty) {
-            if d.kind != SymbolKind::Field || d.name != name {
-                continue;
-            }
-            let st = self.files.get(&d.file)?;
-            let decl = st
-                .tree
-                .root_node()
-                .descendant_for_byte_range(d.start_byte, d.start_byte)
-                .and_then(|n| n.parent())
-                .filter(|p| p.kind() == "field_declaration");
-            let declared = decl
-                .and_then(|p| p.child_by_field_name("type"))
-                .and_then(|t| deref_type_name(&st.rope.byte_slice(t.byte_range()).to_string()))
-                .filter(|(_, head)| head.as_deref().is_none_or(|h| self.is_project_path_head(h)))
-                .map(|(name, _)| name);
-            types.push((d.file, declared));
-        }
-        if let Some((_, t)) = types.iter().find(|(f, _)| *f == file) {
-            return t.clone();
-        }
-        let first = types.first()?.1.clone();
-        types.iter().all(|(_, t)| *t == first).then_some(first)?
-    }
-
-    /// Whether a path head names something in this project: `crate`,
-    /// `self`, `super`, or a module somewhere in the project's module tree.
-    fn is_project_path_head(&self, head: &str) -> bool {
-        matches!(head, "crate" | "self" | "super")
-            || self
-                .graph
-                .modules()
-                .any(|(_, path)| path.iter().any(|seg| seg == head))
-    }
-
-    /// A call to a bare name that is not a typed function may be a constructor:
-    /// if a type/class of that name exists in the same language, the call's type
-    /// is that name. Covers Python `Config()` and any language's `Type()` form.
-    fn constructor_type(&self, file: FileId, name: &str) -> Option<String> {
-        let lang = self.files.get(&file)?.lang;
-        let is_type = self.graph.definitions().into_iter().any(|d| {
-            d.name == name
-                && matches!(
-                    d.kind,
-                    SymbolKind::Class
-                        | SymbolKind::Struct
-                        | SymbolKind::Enum
-                        | SymbolKind::Interface
-                        | SymbolKind::TypeAlias
-                )
-                && self.files.get(&d.file).map(|s| s.lang) == Some(lang)
-        });
-        is_type.then(|| name.to_string())
-    }
-
-    /// The declared return type of the function/method named `name`, gathered
-    /// across all same-language files. When `container` is given, a member of
-    /// that type is preferred; otherwise any same-named function is a fallback.
-    fn return_type(&self, file: FileId, container: Option<&str>, name: &str) -> Option<String> {
-        let state = self.files.get(&file)?;
-        let lang = state.lang;
-        let ls = self.langs.get(&lang)?;
-        // files walk in id order, and both picks keep the first hit, so the
-        // answer is the same on every load
-        let mut exact = None;
-        let mut by_name = None;
-        for st in self.files.values().filter(|s| s.lang == lang) {
-            for (cont, n, ret) in symbols::extract_typed_returns(&ls.returns, &st.tree, &st.rope) {
-                if n != name {
-                    continue;
-                }
-                // `-> Self` means the type whose impl declares the function
-                let ret = match (ret.as_str(), &cont) {
-                    ("Self", Some(c)) => c.clone(),
-                    _ => ret,
-                };
-                if exact.is_none() && cont.as_deref() == container {
-                    exact = Some(ret.clone());
-                }
-                // a caller that names a type (`Arc::new`, `recv.m()`) may fall
-                // back to a free function (`util::make()` names a module), but
-                // never to a member of some other type
-                if container.is_none() || cont.is_none() {
-                    by_name.get_or_insert(ret);
-                }
-            }
-        }
-        exact.or(by_name)
     }
 }
