@@ -190,10 +190,15 @@ impl Graph {
         out
     }
 
-    /// A trait's associated type: each impl's `type X = ..` and its uses in
-    /// that impl. Navigation only; see `Index::impl_assoc_uses`.
+    /// A trait's associated type or method: each impl's item of that name
+    /// and the uses of that item. Navigation only; see `Index::impl_items`.
     pub fn impl_assoc_uses_in(&self, index: &crate::index::Index, def: &Symbol) -> Vec<Symbol> {
-        index.impl_assoc_uses(def).into_iter().cloned().collect()
+        let mut out = Vec::new();
+        for item in index.impl_items(def) {
+            out.push(item.clone());
+            out.extend(self.usages_in(index, item));
+        }
+        out
     }
 
     pub fn symbol_count(&self) -> usize {

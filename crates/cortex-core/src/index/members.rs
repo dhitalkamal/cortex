@@ -58,6 +58,12 @@ impl<'g> Index<'g> {
         if field_use && m.container.is_none() {
             return (vec![], Possible::None);
         }
+        if lang == Some(Lang::Rust) && m.container.is_none() {
+            let blanket = self.fn_item_members(m);
+            if !blanket.is_empty() {
+                return (blanket, Possible::None);
+            }
+        }
         let Some(ty) = m.container.as_deref() else {
             // a go package-qualified use reaches that package or nothing, never
             // a same-named method
@@ -175,6 +181,10 @@ impl<'g> Index<'g> {
         };
         if lang == Some(Lang::Go) {
             return self.go_package_members(m);
+        }
+        // rust: a value receiver, not a namespace (see `fn_item_members`)
+        if lang == Some(Lang::Rust) {
+            return vec![];
         }
         self.defs
             .get(&(lang, m.name.as_str()))

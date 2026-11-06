@@ -1,6 +1,7 @@
-//! rust associated types across a trait and its impls: `Self::Rejection` in
-//! an impl is that impl's own `type Rejection = ..`, and a trait's
-//! `type Rejection;` is used by every impl of that trait.
+//! rust trait items across a trait and its impls: `Self::Rejection` in an
+//! impl is that impl's own `type Rejection = ..`, a trait's `type Rejection;`
+//! or `fn f` is used by every impl of that trait, and a method called on a fn
+//! item is a blanket impl's.
 
 use super::Index;
 use crate::lang::Lang;
@@ -37,12 +38,19 @@ impl<'g> Index<'g> {
         }
     }
 
-    /// For a trait's associated type: each impl's `type X = ..` and the uses
-    /// of it in that impl. Navigation only, so the caller lists them apart
-    /// from usages and nothing else counts them.
-    pub fn impl_assoc_uses(&self, def: &Symbol) -> Vec<&'g Symbol> {
+    /// For a trait's associated type or method: the item of that name in
+    /// each impl of the trait (`type X = ..`, `fn x`). The caller lists them
+    /// and their uses apart from usages: navigation only.
+    pub fn impl_items(&self, def: &Symbol) -> Vec<&'g Symbol> {
         let g = self.graph;
-        if def.kind != SymbolKind::TypeAlias || g.lang_of(def.file) != Some(Lang::Rust) {
+        let wanted = |k: SymbolKind| match def.kind {
+            SymbolKind::TypeAlias => k == SymbolKind::TypeAlias,
+            SymbolKind::Function | SymbolKind::Method => {
+                matches!(k, SymbolKind::Function | SymbolKind::Method)
+            }
+            _ => false,
+        };
+        if !wanted(def.kind) || g.lang_of(def.file) != Some(Lang::Rust) {
             return vec![];
         }
         let Some(trait_name) = def.container.as_deref() else {
@@ -73,11 +81,64 @@ impl<'g> Index<'g> {
                 if name != trait_name || !self.trait_ref_is(file, *at, &is_the_trait) {
                     continue;
                 }
-                out.extend(self.uses_in_block(file, b, &def.name));
+                out.extend(g.symbols_of(file).find(|s| {
+                    s.role == SymbolRole::Def
+                        && s.name == def.name
+                        && wanted(s.kind)
+                        && inside(b, s.start_byte)
+                }));
             }
         }
         out.sort_by_key(|s| (s.file, s.start_byte));
         out
+    }
+
+    /// `handler.f()` where `handler` is a fn item: a fn has no methods of its
+    /// own, so `f` is a blanket impl's (`impl<H: Handler> Ext for H`).
+    pub(super) fn fn_item_members(&self, m: &Symbol) -> Vec<&'g Symbol> {
+        let Some(recv) = m
+            .module
+            .as_deref()
+            .and_then(|x| x.strip_prefix(crate::member_refs::RECV_PREFIX))
+        else {
+            return vec![];
+        };
+        let probe = Symbol {
+            name: recv.to_string(),
+            role: SymbolRole::Ref,
+            file: m.file,
+            start_byte: m.start_byte,
+            end_byte: m.start_byte,
+            scope: None,
+            kind: SymbolKind::Reference,
+            module: None,
+            container: None,
+            exported: false,
+            attributed: false,
+            quiet: true,
+            inline_mod: None,
+        };
+        let targets = self.resolve(&probe);
+        let fn_item = !targets.is_empty()
+            && targets
+                .iter()
+                .all(|d| d.kind == SymbolKind::Function && d.container.is_none());
+        if !fn_item {
+            return vec![];
+        }
+        self.defs
+            .get(&(Some(Lang::Rust), m.name.as_str()))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|d| d.container.is_some())
+            .filter(|d| {
+                self.graph
+                    .rust_blocks_of(d.file)
+                    .iter()
+                    .any(|b| b.blanket && inside(b, d.start_byte))
+            })
+            .collect()
     }
 
     /// Whether the trait name written at `at` resolves to the trait.
@@ -91,33 +152,6 @@ impl<'g> Index<'g> {
             .symbols_of(file)
             .find(|s| s.role == SymbolRole::Ref && s.start_byte == at)
             .is_some_and(|r| self.resolve(r).iter().any(|d| is_the_trait(d)))
-    }
-
-    /// The impl's `type name = ..` and the references inside the block that
-    /// resolve to it.
-    fn uses_in_block(&self, file: FileId, b: &RustBlock, name: &str) -> Vec<&'g Symbol> {
-        let in_block = |s: &&Symbol| s.name == name && inside(b, s.start_byte);
-        let Some(item) = self
-            .graph
-            .symbols_of(file)
-            .filter(in_block)
-            .find(|s| s.role == SymbolRole::Def && s.kind == SymbolKind::TypeAlias)
-        else {
-            return vec![];
-        };
-        let mut out = vec![item];
-        out.extend(
-            self.graph
-                .symbols_of(file)
-                .filter(in_block)
-                .filter(|s| s.role == SymbolRole::Ref)
-                .filter(|r| {
-                    self.resolve(r)
-                        .iter()
-                        .any(|d| d.file == file && d.start_byte == item.start_byte)
-                }),
-        );
-        out
     }
 }
 
