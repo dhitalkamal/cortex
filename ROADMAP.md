@@ -6,13 +6,17 @@ about what each requires so they aren't mistaken for quick wins.
 
 ## Recently delivered (were on this list)
 
-- **Trait associated types (rust)**: `type X;` in a trait is a definition.
+- **Trait associated types and methods (rust)**: `type X;` in a trait is a definition.
   find-usages on it lists every impl's `type X = ..` and that impl's uses,
   tagged `impl` (navigation only: computed on demand, never renamed or
   counted). `Self::X` in an impl means that impl's own `X`, never a sibling
   impl's, and `T::X` through a bound means the bound trait's (an outside
-  bound like `S: serde::Serializer` reaches none). Still open: renaming a
-  trait's associated type across its impls.
+  bound like `S: serde::Serializer` reaches none). Trait methods work the
+  same way: a trait's `fn x` lists each impl's `fn x` and its calls, tagged
+  `impl`. A method called on a fn item (`handler.into_service()`) is an
+  exact use of a blanket impl's method (`impl<H: Handler> Ext for H`): a fn
+  has no methods of its own. Still open: renaming a trait's associated type
+  or method across its impls.
 
 - **Keyword uses (rust)**: find-usages lists `self` / `super` (in paths and in
   `pub(super)`) as uses of the module they name, and `Self` as a use of its
