@@ -106,3 +106,21 @@ fn wrapper_never_answers_for_itself() {
     assert!(lines("let o = find(); o.|build()").is_empty());
     assert!(lines("m.|is_closed() }").is_empty());
 }
+
+const BLANKET: &str = "\
+pub trait Sink { fn finish(&mut self) -> u8; }
+pub struct Real;
+impl Sink for Real { fn finish(&mut self) -> u8 { 0 } }
+impl<'a, S: Sink> Sink for &'a mut S {
+    fn finish(&mut self) -> u8 { (**self).finish() }
+}
+";
+
+#[test]
+fn double_deref_is_not_the_impl_type() {
+    let p = Proj::new(&[
+        ("Cargo.toml", "[package]\nname = \"app\"\n"),
+        ("src/lib.rs", BLANKET),
+    ]);
+    assert!(p.goto("src/lib.rs", "(**self).|finish() }").is_empty());
+}

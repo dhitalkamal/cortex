@@ -211,9 +211,14 @@ impl Engine {
                 let inner = self.infer_expr(file, node.named_child(0)?, depth + 1)?;
                 unwrap_try(&inner)
             }
-            // `*expr`: types are carried reference-free already
+            // `*expr`: types are carried reference-free, so one deref is the
+            // identity; `**expr` may reach through a reference type: unknown
             "unary_expression" if text(node).starts_with('*') => {
-                self.infer_expr(file, node.named_child(0)?, depth + 1)
+                let operand = node.named_child(0)?;
+                if operand.kind() == "unary_expression" && text(operand).starts_with('*') {
+                    return None;
+                }
+                self.infer_expr(file, operand, depth + 1)
             }
             "index_expression" => {
                 let base = self.infer_expr(file, node.named_child(0)?, depth + 1)?;
