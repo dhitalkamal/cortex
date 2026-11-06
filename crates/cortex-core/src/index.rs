@@ -207,7 +207,10 @@ impl<'g> Index<'g> {
         if reference.role == SymbolRole::MemberRef {
             return vec![];
         }
-        let found = self.resolve_names(reference);
+        let mut found = self.resolve_names(reference);
+        if matches!(reference.kind, SymbolKind::PathRef | SymbolKind::CallRef) {
+            found.retain(|d| d.kind.in_namespace_of(reference.kind));
+        }
         if !found.is_empty() || self.graph.lang_of(reference.file) != Some(Lang::Python) {
             return found;
         }
@@ -230,11 +233,27 @@ impl<'g> Index<'g> {
     fn resolve_names(&self, reference: &Symbol) -> Vec<&'g Symbol> {
         let g = self.graph;
         let lang = g.lang_of(reference.file);
-        let candidates: &[&Symbol] = self
+        let all: &[&Symbol] = self
             .defs
             .get(&(family(lang), reference.name.as_str()))
             .map(Vec::as_slice)
             .unwrap_or(&[]);
+        // a callee or a path qualifier never sees the other namespace, so a
+        // `mod x` cannot hide the `use ..::x` a glob brings in; copying only
+        // when such a def is there keeps the common case free
+        let in_ns: Vec<&Symbol>;
+        let ns_ref = matches!(reference.kind, SymbolKind::PathRef | SymbolKind::CallRef);
+        let other_ns = ns_ref && all.iter().any(|d| !d.kind.in_namespace_of(reference.kind));
+        let candidates: &[&Symbol] = if other_ns {
+            in_ns = all
+                .iter()
+                .copied()
+                .filter(|d| d.kind.in_namespace_of(reference.kind))
+                .collect();
+            &in_ns
+        } else {
+            all
+        };
 
         // rust `crate::a::helper`: the qualifier names the module to look in
         if lang == Some(Lang::Rust) {

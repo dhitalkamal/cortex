@@ -160,6 +160,13 @@ pub fn extract_range(
                 } else {
                     SymbolKind::from_capture(capture)
                 };
+                // rust namespaces: a qualifier names a module or type, a
+                // callee a value (see `Index::resolve`). Both come from the
+                // `@ref` patterns; the catch-all `ref.use` copy of a name is
+                // dropped when a `ref` one exists, so it is left alone
+                if lang == Lang::Rust && kind == SymbolKind::Reference && capture == "ref" {
+                    kind = crate::rust_paths::namespace_kind(node, &walker);
+                }
                 let role = if capture.starts_with("def") {
                     SymbolRole::Def
                 } else if capture.starts_with("import") {

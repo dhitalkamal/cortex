@@ -43,9 +43,29 @@ pub enum SymbolKind {
     /// A rust enum variant; its container is the enum. Navigation only, and
     /// reached through qualified paths (`Enum::V`), never by bare name.
     Variant,
+    /// A rust reference used as a path qualifier (`env` in `env::var`): it
+    /// names a module or type, never a function or constant.
+    PathRef,
+    /// A rust reference being called (`tempdir()`): it names a value, never a
+    /// module.
+    CallRef,
 }
 
 impl SymbolKind {
+    /// Whether a rust def of this kind is in the namespace a reference's
+    /// position reads: a path qualifier names a module or type (or a type
+    /// parameter), a callee a value; any other reference reads both.
+    pub fn in_namespace_of(self, reference: SymbolKind) -> bool {
+        match reference {
+            SymbolKind::PathRef => !matches!(
+                self,
+                SymbolKind::Function | SymbolKind::Method | SymbolKind::Const
+            ),
+            SymbolKind::CallRef => self != SymbolKind::Module,
+            _ => true,
+        }
+    }
+
     /// Maps a tags-query capture name (`def.struct`, `ref`, …) to a kind.
     pub fn from_capture(capture: &str) -> SymbolKind {
         match capture {
@@ -84,7 +104,7 @@ impl SymbolKind {
             SymbolKind::Class => "class",
             SymbolKind::Interface => "interface",
             SymbolKind::TypeAlias => "type",
-            SymbolKind::Reference => "reference",
+            SymbolKind::Reference | SymbolKind::PathRef | SymbolKind::CallRef => "reference",
             SymbolKind::TypeRef => "type reference",
             SymbolKind::Binding => "binding",
             SymbolKind::Const => "constant",
@@ -101,6 +121,7 @@ impl SymbolKind {
             SymbolKind::Enum => "▦",
             SymbolKind::Trait | SymbolKind::Interface | SymbolKind::TypeAlias => "◇",
             SymbolKind::Reference | SymbolKind::TypeRef => "·",
+            SymbolKind::PathRef | SymbolKind::CallRef => SymbolKind::Reference.glyph(),
             SymbolKind::Binding => "-",
             SymbolKind::Const => "c",
             SymbolKind::Module => "m",
