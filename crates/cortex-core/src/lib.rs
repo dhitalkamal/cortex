@@ -29,6 +29,7 @@ mod python_locals;
 mod python_refs;
 mod rust_blocks;
 mod rust_format;
+mod rust_infer_queries;
 mod rust_locals;
 mod rust_paths;
 mod scope;

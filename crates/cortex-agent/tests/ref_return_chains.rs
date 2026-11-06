@@ -58,7 +58,10 @@ fn goto_lines(needle: &str, word: &str) -> Vec<usize> {
     let lib = root.join("src/lib.rs");
     let f = a.id_of(lib.to_str().unwrap()).unwrap();
     let at = MAIN.find(needle).unwrap() + needle.find(word).unwrap();
-    a.goto_definition(f, at).into_iter().map(|l| l.line).collect()
+    a.goto_definition(f, at)
+        .into_iter()
+        .map(|l| l.line)
+        .collect()
 }
 
 #[test]

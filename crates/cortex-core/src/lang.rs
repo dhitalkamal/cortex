@@ -121,16 +121,7 @@ impl Lang {
     /// yet (an empty query matches nothing).
     pub fn bindings_query(&self) -> &'static str {
         match self {
-            Lang::Rust => {
-                "(parameter pattern: (identifier) @name type: (type_identifier) @type)\n\
-                 (parameter pattern: (identifier) @name \
-                    type: (reference_type type: (type_identifier) @type))\n\
-                 (let_declaration pattern: (identifier) @name type: (type_identifier) @type)\n\
-                 (let_declaration pattern: (identifier) @name \
-                    type: (reference_type type: (type_identifier) @type))\n\
-                 (let_declaration pattern: (identifier) @name \
-                    value: (struct_expression name: (type_identifier) @type))"
-            }
+            Lang::Rust => crate::rust_infer_queries::BINDINGS,
             // python: typed parameter `c: Config` and typed assignment `y: Config = ...`.
             // the annotation is a `(type (identifier))`, so capture the inner identifier.
             Lang::Python => {
@@ -166,11 +157,7 @@ impl Lang {
     /// (`@ret`), for `let x = f()` inference. Empty where unsupported.
     pub fn returns_query(&self) -> &'static str {
         match self {
-            Lang::Rust => {
-                "(function_item name: (identifier) @fname return_type: (type_identifier) @ret)\n\
-                 (function_item name: (identifier) @fname \
-                    return_type: (reference_type type: (type_identifier) @ret))"
-            }
+            Lang::Rust => crate::rust_infer_queries::RETURNS,
             // python: a `def` with a `-> Type` annotation. methods (defs inside a
             // class) use the same node, so container-keying falls out of container_of.
             Lang::Python => {
