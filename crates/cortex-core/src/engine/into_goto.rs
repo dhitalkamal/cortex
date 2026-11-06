@@ -36,7 +36,7 @@ impl Engine {
             .symbols()
             .filter(|s| s.role == SymbolRole::Def && s.kind == SymbolKind::Method)
             .filter(|s| s.name == "from")
-            .filter(|s| self.from_impl_source(s).as_deref() == Some(ty.as_str()))
+            .filter(|s| self.impl_source_type(s).as_deref() == Some(ty.as_str()))
             .cloned()
             .collect();
         impls.sort_by_key(|s| (s.file, s.start_byte));
@@ -50,7 +50,7 @@ impl Engine {
     /// `T` for a `from` fn declared in `impl From<T> for U`, as the last path
     /// segment of the type argument; none for a reference type, which is a
     /// different impl.
-    fn from_impl_source(&self, from: &Symbol) -> Option<String> {
+    fn impl_source_type(&self, from: &Symbol) -> Option<String> {
         let st = self.files.get(&from.file)?;
         let mut n = st
             .tree
