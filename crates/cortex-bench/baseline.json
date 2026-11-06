@@ -1,5 +1,5 @@
 {
-  "cortex_commit": "1876d7cb3818",
+  "cortex_commit": "7913f100eb77",
   "oracle": "rust-analyzer 1.97.1 (8bab26f4 2026-07-14)",
   "repos": [
     {
@@ -42,7 +42,6 @@
         {"def":"Missed","oracle":[{"col":19,"line":322,"path":"crates/searcher/src/testutil.rs"}],"site":{"byte":44256,"in_macro":false,"name":"expected_no_line_number","pos":{"col":14,"line":1340,"path":"crates/searcher/src/searcher/glue.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":8,"line":216,"path":"crates/searcher/src/sink.rs"}],"site":{"byte":11248,"in_macro":false,"name":"finish","pos":{"col":18,"line":327,"path":"crates/searcher/src/sink.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":14,"line":4304,"path":"crates/core/flags/defs.rs"}],"def":null,"oracle":[{"col":14,"line":4304,"path":"crates/core/flags/defs.rs"},{"col":12,"line":88,"path":"crates/core/flags/parse.rs"}],"site":{"byte":3011,"in_macro":false,"name":"no_config","pos":{"col":16,"line":79,"path":"crates/core/flags/lowargs.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":1}},
-        {"cortex":[{"col":14,"line":45,"path":"crates/ignore/src/dir.rs"},{"col":21,"line":52,"path":"crates/ignore/src/dir.rs"},{"col":35,"line":550,"path":"crates/ignore/src/dir.rs"}],"def":null,"oracle":[{"col":35,"line":550,"path":"crates/ignore/src/dir.rs"}],"site":{"byte":1815,"in_macro":false,"name":"overrides","pos":{"col":8,"line":52,"path":"crates/ignore/src/dir.rs"},"role":"Decl"},"usages":{"fn_":0,"fp":2,"tp":1}},
         {"def":null,"oracle":[{"col":27,"line":291,"path":"crates/ignore/src/types.rs"},{"col":62,"line":326,"path":"crates/ignore/src/types.rs"}],"site":{"byte":5652,"in_macro":false,"name":"is_negated","pos":{"col":8,"line":191,"path":"crates/ignore/src/types.rs"},"role":"Decl"},"usages":{"fn_":2,"fp":0,"tp":0}},
         {"def":null,"oracle":[{"col":14,"line":903,"path":"crates/core/flags/hiargs.rs"},{"col":17,"line":97,"path":"crates/ignore/benches/workloads.rs"},{"col":13,"line":204,"path":"crates/ignore/benches/workloads.rs"},{"col":45,"line":214,"path":"crates/ignore/benches/workloads.rs"},{"col":45,"line":226,"path":"crates/ignore/benches/workloads.rs"},{"col":13,"line":452,"path":"crates/ignore/benches/workloads.rs"}],"site":{"byte":36222,"in_macro":false,"name":"current_dir","pos":{"col":12,"line":1062,"path":"crates/ignore/src/walk.rs"},"role":"Decl"},"usages":{"fn_":6,"fp":0,"tp":0}},
         {"cortex":[{"col":13,"line":79,"path":"crates/printer/src/standard.rs"}],"def":null,"oracle":[{"col":13,"line":79,"path":"crates/printer/src/standard.rs"},{"col":21,"line":427,"path":"crates/printer/src/standard.rs"},{"col":28,"line":1554,"path":"crates/printer/src/standard.rs"}],"site":{"byte":1363,"in_macro":false,"name":"separator_field_context","pos":{"col":5,"line":54,"path":"crates/printer/src/standard.rs"},"role":"Decl"},"usages":{"fn_":2,"fp":0,"tp":1}}
@@ -66,11 +65,11 @@
         "excluded_oracle_blind": 0,
         "excluded_trait_impl": 14,
         "sites": 400,
-        "usage_precision": 0.9975698663426489,
+        "usage_precision": 1.0,
         "usage_recall": 0.9867788461538461,
         "usages": {
           "fn_": 11,
-          "fp": 2,
+          "fp": 0,
           "tp": 821
         }
       }
@@ -89,7 +88,6 @@
       "results": [
         {"def":"Missed","oracle":[{"col":31,"line":121,"path":"axum-core/src/extract/mod.rs"}],"site":{"byte":4061,"in_macro":false,"name":"Self","pos":{"col":62,"line":128,"path":"axum-core/src/extract/mod.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":10,"line":158,"path":"axum-core/src/extract/request_parts.rs"}],"def":"Wrong","oracle":[{"col":10,"line":58,"path":"axum-core/src/extract/mod.rs"}],"site":{"byte":4033,"in_macro":false,"name":"Rejection","pos":{"col":86,"line":160,"path":"axum-core/src/extract/request_parts.rs"},"role":"Ref"},"usages":null},
-        {"cortex":[{"col":8,"line":46,"path":"axum-core/src/body/unknown.rs"},{"col":8,"line":26,"path":"axum-core/src/error.rs"},{"col":8,"line":117,"path":"axum-extra/src/extract/cookie/private.rs"},{"col":8,"line":292,"path":"axum-extra/src/routing/typed.rs"},{"col":8,"line":193,"path":"axum-extra/src/typed_header.rs"},{"col":8,"line":98,"path":"axum-macros/src/debug_handler.rs"},{"col":8,"line":31,"path":"axum-macros/src/from_request/mod.rs"},{"col":8,"line":56,"path":"axum/src/boxed.rs"},{"col":8,"line":51,"path":"axum/src/error_handling/mod.rs"},{"col":8,"line":107,"path":"axum/src/error_handling/mod.rs"},{"col":8,"line":46,"path":"axum/src/extract/connect_info.rs"},{"col":8,"line":255,"path":"axum/src/extract/path/mod.rs"},{"col":8,"line":349,"path":"axum/src/extract/path/mod.rs"},{"col":8,"line":458,"path":"axum/src/extract/path/mod.rs"},{"col":8,"line":577,"path":"axum/src/extract/path/mod.rs"},{"col":8,"line":296,"path":"axum/src/handler/mod.rs"},{"col":8,"line":127,"path":"axum/src/handler/service.rs"},{"col":8,"line":131,"path":"axum/src/middleware/from_extractor.rs"},{"col":8,"line":189,"path":"axum/src/middleware/from_extractor.rs"},{"col":8,"line":219,"path":"axum/src/middleware/from_fn.rs"},{"col":8,"line":327,"path":"axum/src/middleware/from_fn.rs"},{"col":8,"line":380,"path":"axum/src/middleware/from_fn.rs"},{"col":8,"line":212,"path":"axum/src/middleware/map_request.rs"},{"col":8,"line":327,"path":"axum/src/middleware/map_request.rs"},{"col":8,"line":350,"path":"axum/src/middleware/map_request.rs"},{"col":8,"line":194,"path":"axum/src/middleware/map_response.rs"},{"col":8,"line":315,"path":"axum/src/middleware/map_response.rs"},{"col":8,"line":338,"path":"axum/src/middleware/map_response.rs"},{"col":8,"line":114,"path":"axum/src/response/sse.rs"},{"col":8,"line":83,"path":"axum/src/routing/method_filter.rs"},{"col":8,"line":599,"path":"axum/src/routing/method_routing.rs"},{"col":8,"line":1360,"path":"axum/src/routing/method_routing.rs"},{"col":8,"line":114,"path":"axum/src/routing/mod.rs"},{"col":8,"line":645,"path":"axum/src/routing/mod.rs"},{"col":8,"line":696,"path":"axum/src/routing/mod.rs"},{"col":8,"line":770,"path":"axum/src/routing/mod.rs"},{"col":8,"line":814,"path":"axum/src/routing/mod.rs"},{"col":8,"line":340,"path":"axum/src/routing/path_router.rs"},{"col":8,"line":391,"path":"axum/src/routing/path_router.rs"},{"col":8,"line":83,"path":"axum/src/routing/route.rs"},{"col":8,"line":218,"path":"axum/src/serve/listener.rs"},{"col":12,"line":945,"path":"axum/src/serve/mod.rs"}],"def":"Wrong","site":{"byte":5703,"in_macro":false,"name":"fmt","pos":{"col":8,"line":204,"path":"axum-core/src/response/into_response_parts.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":21,"line":127,"path":"axum-core/src/response/mod.rs"}],"site":{"byte":3315,"in_macro":false,"name":"Self","pos":{"col":9,"line":132,"path":"axum-core/src/response/mod.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":31,"line":150,"path":"axum-extra/src/routing/resource.rs"}],"site":{"byte":4212,"in_macro":false,"name":"Self","pos":{"col":39,"line":151,"path":"axum-extra/src/routing/resource.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":22,"line":758,"path":"axum-macros/src/lib.rs"}],"site":{"byte":21161,"in_macro":false,"name":"a","pos":{"col":26,"line":760,"path":"axum-macros/src/lib.rs"},"role":"Ref"},"usages":null},
@@ -98,12 +96,10 @@
         {"def":"Missed","oracle":[{"col":1,"line":1,"path":"axum-core/src/lib.rs"}],"site":{"byte":105,"in_macro":false,"name":"axum_core","pos":{"col":5,"line":3,"path":"axum/src/extract/matched_path.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":10,"line":346,"path":"axum/src/extract/path/de.rs"}],"def":"Wrong","site":{"byte":15724,"in_macro":false,"name":"Error","pos":{"col":33,"line":517,"path":"axum/src/extract/path/de.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":10,"line":568,"path":"axum/src/extract/path/de.rs"}],"def":"Wrong","site":{"byte":17050,"in_macro":false,"name":"Error","pos":{"col":74,"line":574,"path":"axum/src/extract/path/de.rs"},"role":"Ref"},"usages":null},
-        {"cortex":[{"col":8,"line":46,"path":"axum-core/src/body/unknown.rs"},{"col":8,"line":26,"path":"axum-core/src/error.rs"},{"col":8,"line":220,"path":"axum-core/src/response/into_response_parts.rs"},{"col":8,"line":117,"path":"axum-extra/src/extract/cookie/private.rs"},{"col":8,"line":292,"path":"axum-extra/src/routing/typed.rs"},{"col":8,"line":193,"path":"axum-extra/src/typed_header.rs"},{"col":8,"line":98,"path":"axum-macros/src/debug_handler.rs"},{"col":8,"line":31,"path":"axum-macros/src/from_request/mod.rs"},{"col":8,"line":56,"path":"axum/src/boxed.rs"},{"col":8,"line":51,"path":"axum/src/error_handling/mod.rs"},{"col":8,"line":107,"path":"axum/src/error_handling/mod.rs"},{"col":8,"line":46,"path":"axum/src/extract/connect_info.rs"},{"col":8,"line":296,"path":"axum/src/handler/mod.rs"},{"col":8,"line":127,"path":"axum/src/handler/service.rs"},{"col":8,"line":131,"path":"axum/src/middleware/from_extractor.rs"},{"col":8,"line":189,"path":"axum/src/middleware/from_extractor.rs"},{"col":8,"line":219,"path":"axum/src/middleware/from_fn.rs"},{"col":8,"line":327,"path":"axum/src/middleware/from_fn.rs"},{"col":8,"line":380,"path":"axum/src/middleware/from_fn.rs"},{"col":8,"line":212,"path":"axum/src/middleware/map_request.rs"},{"col":8,"line":327,"path":"axum/src/middleware/map_request.rs"},{"col":8,"line":350,"path":"axum/src/middleware/map_request.rs"},{"col":8,"line":194,"path":"axum/src/middleware/map_response.rs"},{"col":8,"line":315,"path":"axum/src/middleware/map_response.rs"},{"col":8,"line":338,"path":"axum/src/middleware/map_response.rs"},{"col":8,"line":114,"path":"axum/src/response/sse.rs"},{"col":8,"line":83,"path":"axum/src/routing/method_filter.rs"},{"col":8,"line":599,"path":"axum/src/routing/method_routing.rs"},{"col":8,"line":1360,"path":"axum/src/routing/method_routing.rs"},{"col":8,"line":114,"path":"axum/src/routing/mod.rs"},{"col":8,"line":645,"path":"axum/src/routing/mod.rs"},{"col":8,"line":696,"path":"axum/src/routing/mod.rs"},{"col":8,"line":770,"path":"axum/src/routing/mod.rs"},{"col":8,"line":814,"path":"axum/src/routing/mod.rs"},{"col":8,"line":340,"path":"axum/src/routing/path_router.rs"},{"col":8,"line":391,"path":"axum/src/routing/path_router.rs"},{"col":8,"line":83,"path":"axum/src/routing/route.rs"},{"col":8,"line":218,"path":"axum/src/serve/listener.rs"},{"col":12,"line":945,"path":"axum/src/serve/mod.rs"}],"def":"Wrong","site":{"byte":10101,"in_macro":false,"name":"fmt","pos":{"col":27,"line":349,"path":"axum/src/extract/path/mod.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":12,"line":30,"path":"axum/src/test_helpers/test_client.rs"}],"site":{"byte":25643,"in_macro":false,"name":"TestClient","pos":{"col":22,"line":848,"path":"axum/src/extract/path/mod.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":13,"line":248,"path":"axum/src/json.rs"}],"site":{"byte":8080,"in_macro":false,"name":"foo","pos":{"col":86,"line":251,"path":"axum/src/json.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":1,"line":519,"path":"axum-core/src/response/into_response.rs"}],"site":{"byte":10956,"in_macro":false,"name":"into_response","pos":{"col":14,"line":367,"path":"axum/src/response/mod.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":6,"line":584,"path":"axum/src/response/sse.rs"}],"site":{"byte":18296,"in_macro":false,"name":"Self","pos":{"col":29,"line":587,"path":"axum/src/response/sse.rs"},"role":"Ref"},"usages":null},
-        {"cortex":[{"col":8,"line":46,"path":"axum-core/src/body/unknown.rs"},{"col":8,"line":26,"path":"axum-core/src/error.rs"},{"col":8,"line":220,"path":"axum-core/src/response/into_response_parts.rs"},{"col":8,"line":117,"path":"axum-extra/src/extract/cookie/private.rs"},{"col":8,"line":292,"path":"axum-extra/src/routing/typed.rs"},{"col":8,"line":193,"path":"axum-extra/src/typed_header.rs"},{"col":8,"line":98,"path":"axum-macros/src/debug_handler.rs"},{"col":8,"line":31,"path":"axum-macros/src/from_request/mod.rs"},{"col":8,"line":56,"path":"axum/src/boxed.rs"},{"col":8,"line":51,"path":"axum/src/error_handling/mod.rs"},{"col":8,"line":107,"path":"axum/src/error_handling/mod.rs"},{"col":8,"line":46,"path":"axum/src/extract/connect_info.rs"},{"col":8,"line":255,"path":"axum/src/extract/path/mod.rs"},{"col":8,"line":349,"path":"axum/src/extract/path/mod.rs"},{"col":8,"line":458,"path":"axum/src/extract/path/mod.rs"},{"col":8,"line":577,"path":"axum/src/extract/path/mod.rs"},{"col":8,"line":296,"path":"axum/src/handler/mod.rs"},{"col":8,"line":127,"path":"axum/src/handler/service.rs"},{"col":8,"line":131,"path":"axum/src/middleware/from_extractor.rs"},{"col":8,"line":189,"path":"axum/src/middleware/from_extractor.rs"},{"col":8,"line":219,"path":"axum/src/middleware/from_fn.rs"},{"col":8,"line":327,"path":"axum/src/middleware/from_fn.rs"},{"col":8,"line":380,"path":"axum/src/middleware/from_fn.rs"},{"col":8,"line":212,"path":"axum/src/middleware/map_request.rs"},{"col":8,"line":327,"path":"axum/src/middleware/map_request.rs"},{"col":8,"line":350,"path":"axum/src/middleware/map_request.rs"},{"col":8,"line":194,"path":"axum/src/middleware/map_response.rs"},{"col":8,"line":315,"path":"axum/src/middleware/map_response.rs"},{"col":8,"line":338,"path":"axum/src/middleware/map_response.rs"},{"col":8,"line":114,"path":"axum/src/response/sse.rs"},{"col":8,"line":83,"path":"axum/src/routing/method_filter.rs"},{"col":8,"line":599,"path":"axum/src/routing/method_routing.rs"},{"col":8,"line":1360,"path":"axum/src/routing/method_routing.rs"},{"col":8,"line":340,"path":"axum/src/routing/path_router.rs"},{"col":8,"line":391,"path":"axum/src/routing/path_router.rs"},{"col":8,"line":83,"path":"axum/src/routing/route.rs"},{"col":8,"line":218,"path":"axum/src/serve/listener.rs"},{"col":12,"line":945,"path":"axum/src/serve/mod.rs"}],"def":"Wrong","site":{"byte":2986,"in_macro":false,"name":"fmt","pos":{"col":27,"line":114,"path":"axum/src/routing/mod.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":10,"line":188,"path":"axum-core/src/extract/default_body_limit.rs"},{"col":10,"line":282,"path":"axum-extra/src/either.rs"},{"col":10,"line":62,"path":"axum/src/error_handling/mod.rs"},{"col":10,"line":144,"path":"axum/src/extension.rs"},{"col":10,"line":212,"path":"axum/src/extract/connect_info.rs"},{"col":10,"line":143,"path":"axum/src/middleware/from_extractor.rs"},{"col":10,"line":203,"path":"axum/src/middleware/from_fn.rs"},{"col":10,"line":196,"path":"axum/src/middleware/map_request.rs"},{"col":10,"line":178,"path":"axum/src/middleware/map_response.rs"},{"col":10,"line":21,"path":"axum/src/middleware/response_axum_body.rs"}],"def":"Wrong","site":{"byte":9213,"in_macro":false,"name":"Service","pos":{"col":24,"line":295,"path":"axum/src/routing/mod.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":10,"line":29,"path":"axum-core/src/extract/mod.rs"}],"def":"Wrong","site":{"byte":818,"in_macro":false,"name":"Request","pos":{"col":30,"line":31,"path":"axum/src/routing/not_found.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":10,"line":95,"path":"axum/src/routing/route.rs"}],"def":"Wrong","site":{"byte":3088,"in_macro":false,"name":"Future","pos":{"col":50,"line":103,"path":"axum/src/routing/route.rs"},"role":"Ref"},"usages":null},
@@ -126,12 +122,12 @@
           "both_empty": 15,
           "external": 113,
           "extra": 2,
-          "import": 19,
+          "import": 22,
           "missed": 16,
-          "wrong": 10
+          "wrong": 7
         },
-        "def_precision": 0.9124087591240876,
-        "def_recall": 0.8278145695364238,
+        "def_precision": 0.9328358208955224,
+        "def_recall": 0.8445945945945946,
         "excluded_cfg": 0,
         "excluded_macro": 0,
         "excluded_oracle_blind": 0,
@@ -166,7 +162,6 @@
         {"def":"Missed","oracle":[{"col":12,"line":84,"path":"src/dir_entry.rs"}],"site":{"byte":3684,"in_macro":false,"name":"file_type","pos":{"col":36,"line":104,"path":"src/filesystem.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":8,"line":162,"path":"src/filesystem.rs"}],"site":{"byte":5529,"in_macro":false,"name":"strip_current_dir","pos":{"col":16,"line":183,"path":"src/filesystem.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":20,"line":76,"path":"src/filter/owner.rs"}],"site":{"byte":2306,"in_macro":false,"name":"Self","pos":{"col":50,"line":85,"path":"src/filter/owner.rs"},"role":"Ref"},"usages":null},
-        {"cortex":[{"col":8,"line":28,"path":"src/fmt/mod.rs"}],"def":"Wrong","site":{"byte":711,"in_macro":false,"name":"fmt","pos":{"col":41,"line":28,"path":"src/fmt/mod.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":18,"line":27,"path":"src/fmt/mod.rs"}],"site":{"byte":812,"in_macro":false,"name":"Self","pos":{"col":13,"line":31,"path":"src/fmt/mod.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":18,"line":27,"path":"src/fmt/mod.rs"}],"site":{"byte":1018,"in_macro":false,"name":"Self","pos":{"col":13,"line":35,"path":"src/fmt/mod.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":12,"line":264,"path":"tests/testenv/mod.rs"}],"site":{"byte":52179,"in_macro":false,"name":"assert_output","pos":{"col":12,"line":2048,"path":"tests/tests.rs"},"role":"Ref"},"usages":null},
@@ -185,14 +180,14 @@
         "def": {
           "agree": 150,
           "both_empty": 1,
-          "external": 113,
+          "external": 114,
           "extra": 0,
           "import": 23,
           "missed": 12,
-          "wrong": 1
+          "wrong": 0
         },
-        "def_precision": 0.9933774834437086,
-        "def_recall": 0.9202453987730062,
+        "def_precision": 1.0,
+        "def_recall": 0.9259259259259259,
         "excluded_cfg": 0,
         "excluded_macro": 0,
         "excluded_oracle_blind": 0,
