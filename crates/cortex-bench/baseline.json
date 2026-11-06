@@ -1,5 +1,5 @@
 {
-  "cortex_commit": "a121c0fac8a0",
+  "cortex_commit": "39df12e024fb",
   "oracle": "rust-analyzer 1.97.1 (8bab26f4 2026-07-14)",
   "repos": [
     {
@@ -95,7 +95,7 @@
         {"cortex":[{"col":15,"line":5,"path":"axum/benches/benches.rs"}],"def":"Extra","site":{"byte":2192,"in_macro":false,"name":"get","pos":{"col":25,"line":81,"path":"axum/benches/benches.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":1,"line":207,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":208,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":209,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":210,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":211,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":212,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":213,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":214,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":215,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":216,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":217,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":218,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":219,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":220,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":221,"path":"axum/src/error_handling/mod.rs"},{"col":1,"line":222,"path":"axum/src/error_handling/mod.rs"}],"def":"Extra","site":{"byte":6020,"in_macro":false,"name":"impl_service","pos":{"col":1,"line":218,"path":"axum/src/error_handling/mod.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":25,"line":192,"path":"axum/src/extension.rs"}],"def":"Extra","site":{"byte":5847,"in_macro":false,"name":"get","pos":{"col":37,"line":225,"path":"axum/src/extension.rs"},"role":"Ref"},"usages":null},
-        {"cortex":[{"col":1,"line":1,"path":"axum/src/extract/path/de.rs"}],"def":"Wrong","oracle":[{"col":6,"line":345,"path":"axum/src/extract/path/de.rs"}],"site":{"byte":12931,"in_macro":false,"name":"de","pos":{"col":21,"line":421,"path":"axum/src/extract/path/de.rs"},"role":"Ref"},"usages":null},
+        {"def":"Missed","oracle":[{"col":6,"line":345,"path":"axum/src/extract/path/de.rs"}],"site":{"byte":12931,"in_macro":false,"name":"de","pos":{"col":21,"line":421,"path":"axum/src/extract/path/de.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":18,"line":215,"path":"axum/src/extract/path/inner_path.rs"}],"def":"Extra","site":{"byte":21354,"in_macro":false,"name":"get","pos":{"col":13,"line":615,"path":"axum/src/extract/path/inner_path.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":6,"line":546,"path":"axum/src/extract/path/mod.rs"}],"site":{"byte":16659,"in_macro":false,"name":"a","pos":{"col":42,"line":546,"path":"axum/src/extract/path/mod.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":14,"line":590,"path":"axum/src/response/sse.rs"}],"site":{"byte":18590,"in_macro":false,"name":"bits","pos":{"col":45,"line":599,"path":"axum/src/response/sse.rs"},"role":"Ref"},"usages":null},
@@ -130,10 +130,10 @@
           "external": 92,
           "extra": 8,
           "import": 18,
-          "missed": 18,
-          "wrong": 4
+          "missed": 19,
+          "wrong": 3
         },
-        "def_precision": 0.9240506329113924,
+        "def_precision": 0.9299363057324841,
         "def_recall": 0.8690476190476191,
         "excluded_cfg": 0,
         "excluded_macro": 0,
