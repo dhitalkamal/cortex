@@ -73,9 +73,15 @@ impl Agent {
             kind: Some("import"),
             ..self.location(&i)
         });
+        // `self` / `super` / `Self` naming it: listed, never renamed or counted
+        let keywords = self.engine.keyword_uses(&d).into_iter().map(|k| Location {
+            kind: Some("keyword"),
+            ..self.location(&k)
+        });
         self.usage_locations(&d)
             .into_iter()
             .chain(imports)
+            .chain(keywords)
             .collect()
     }
     /// Exact uses first, then member uses (`x.name`) whose receiver type is

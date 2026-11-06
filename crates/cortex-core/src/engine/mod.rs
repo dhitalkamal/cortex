@@ -60,6 +60,7 @@ fn package_json_dir(path: &str) -> Option<String> {
 mod infer;
 mod infer_lookup;
 mod infer_nodes;
+mod keyword_uses;
 mod lint;
 mod mutate;
 mod refactor;
