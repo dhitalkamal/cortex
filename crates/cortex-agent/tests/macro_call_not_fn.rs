@@ -47,7 +47,13 @@ fn a_macro_call_skips_a_same_named_function() {
 fn a_plain_call_still_reaches_the_function() {
     let p = Proj::new(&[
         ("Cargo.toml", "[package]\nname = \"app\"\n"),
-        ("src/lib.rs", "fn test(x: u8) -> u8 { x }\nfn u() { test(1); }\n"),
+        (
+            "src/lib.rs",
+            "fn test(x: u8) -> u8 { x }\nfn u() { test(1); }\n",
+        ),
     ]);
-    assert_eq!(p.goto("src/lib.rs", "{ |test(1)"), vec![("src/lib.rs".to_string(), 1)]);
+    assert_eq!(
+        p.goto("src/lib.rs", "{ |test(1)"),
+        vec![("src/lib.rs".to_string(), 1)]
+    );
 }

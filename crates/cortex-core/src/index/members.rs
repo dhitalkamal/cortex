@@ -113,7 +113,10 @@ impl<'g> Index<'g> {
             return Some(container);
         };
         let project = matches!(head, "crate" | "self" | "super")
-            || self.modules.keys().any(|path| path.iter().any(|seg| seg == head));
+            || self
+                .modules
+                .keys()
+                .any(|path| path.iter().any(|seg| seg == head));
         project.then(|| container.rsplit("::").next().unwrap_or(container))
     }
 

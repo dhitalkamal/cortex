@@ -92,7 +92,11 @@ pub(crate) fn extra_patterns(lang: Lang) -> String {
         .replace("@type", "@bind.type");
     // a type written through a module path keeps its whole path as the type,
     // for the index to check the head against the project's modules
-    let scoped = if lang == Lang::Rust { SCOPED_BINDINGS } else { "" };
+    let scoped = if lang == Lang::Rust {
+        SCOPED_BINDINGS
+    } else {
+        ""
+    };
     format!("\n{members}\n{typed}\n{scoped}")
 }
 
