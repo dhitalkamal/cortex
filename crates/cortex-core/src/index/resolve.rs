@@ -51,11 +51,23 @@ impl<'g> Index<'g> {
         let in_ns: Vec<&Symbol>;
         let ns_ref = matches!(reference.kind, SymbolKind::PathRef | SymbolKind::CallRef);
         let other_ns = ns_ref && all.iter().any(|d| !d.kind.in_namespace_of(reference.kind));
+        // a macro invoked by name (`json!`) never names a module of that name
+        let macro_name = lang == Some(Lang::Rust)
+            && reference.role == SymbolRole::Ref
+            && reference.attributed
+            && all.iter().any(|d| d.kind == SymbolKind::Module);
         let candidates: &[&Symbol] = if other_ns {
             in_ns = all
                 .iter()
                 .copied()
                 .filter(|d| d.kind.in_namespace_of(reference.kind))
+                .collect();
+            &in_ns
+        } else if macro_name {
+            in_ns = all
+                .iter()
+                .copied()
+                .filter(|d| d.kind != SymbolKind::Module)
                 .collect();
             &in_ns
         } else {
