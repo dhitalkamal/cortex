@@ -17,7 +17,8 @@ macro_rules! std_heads {
 /// `Arc<Mutex<State>>`) and parsed by `canon_type`.
 macro_rules! wrap_heads {
     () => {
-        "\"Option\" \"Result\" \"Vec\" \"Mutex\" \"RwLock\" \"RefCell\" \"Box\" \"Rc\" \"Arc\""
+        "\"Option\" \"Result\" \"Vec\" \"Mutex\" \"RwLock\" \"RefCell\" \"Box\" \"Rc\" \"Arc\" \
+         \"HashMap\" \"BTreeMap\" \"HashSet\" \"BTreeSet\" \"VecDeque\""
     };
 }
 

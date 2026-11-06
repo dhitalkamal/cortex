@@ -1,17 +1,21 @@
 //! Types as the inferencer carries them. A project type is its bare name
 //! (`Builder`). A std wrapper around a project type keeps its layer in text:
 //! `Option<Builder>`, `Result<Builder>` (error type dropped), `Vec<Builder>`,
-//! `Mutex<Builder>`, `RwLock<..>`, `RefCell<..>`, plus the synthetic
-//! `Iter<Builder>` and tuples `(A,B)` where `_` marks an unknown element.
+//! `Mutex<Builder>`, `RwLock<..>`, `RefCell<..>`, `Map<K,V>` (hash and btree
+//! maps), plus the synthetic `Iter<Builder>` and tuples `(A,B)` where `_`
+//! marks an unknown element. Sets and deques are carried as `Vec`.
 //! `Box`/`Rc`/`Arc` and guards vanish at parse time, they only deref.
 //!
 //! A wrapped type never names a member lookup: only the operations below
 //! (unwrap, lock, borrow, iter, ...) move it, everything else answers nothing.
 
 /// Wrapper heads that keep a layer in the textual form.
-const LAYERS: [&str; 7] = [
-    "Option", "Result", "Vec", "Mutex", "RwLock", "RefCell", "Iter",
+const LAYERS: [&str; 8] = [
+    "Option", "Result", "Vec", "Mutex", "RwLock", "RefCell", "Iter", "Map",
 ];
+
+/// Layers a declared type can name directly (`Iter` and `Map` are ours).
+const DECLARED: [&str; 6] = ["Option", "Result", "Vec", "Mutex", "RwLock", "RefCell"];
 
 /// Heads that only deref to their first type argument.
 const TRANSPARENT: [&str; 6] = ["Box", "Rc", "Arc", "Ref", "RefMut", "MutexGuard"];
@@ -53,9 +57,27 @@ pub(super) fn canon_type(text: &str, ok_head: &dyn Fn(&str) -> bool) -> Option<S
     if TRANSPARENT.contains(&name) {
         return canon_type(first_type_arg(args?)?, ok_head);
     }
-    if LAYERS.contains(&name) && name != "Iter" {
+    if DECLARED.contains(&name) {
         let inner = canon_type(first_type_arg(args?)?, ok_head)?;
         return Some(format!("{name}<{inner}>"));
+    }
+    if matches!(name, "VecDeque" | "HashSet" | "BTreeSet" | "BinaryHeap") {
+        let inner = canon_type(first_type_arg(args?)?, ok_head)?;
+        return Some(format!("Vec<{inner}>"));
+    }
+    if matches!(name, "HashMap" | "BTreeMap") {
+        let parts: Vec<&str> = split_top(args?)
+            .into_iter()
+            .filter(|a| !a.starts_with('\''))
+            .collect();
+        let part = |i: usize| {
+            parts
+                .get(i)
+                .and_then(|a| canon_type(a, ok_head))
+                .unwrap_or_else(|| "_".into())
+        };
+        let (k, v) = (part(0), part(1));
+        return (k != "_" || v != "_").then(|| format!("Map<{k},{v}>"));
     }
     let head = base
         .split_once("::")
@@ -139,6 +161,12 @@ pub(super) fn wrapper_method(ty: &str, method: &str) -> Option<String> {
         }
         ("RefCell", "borrow" | "borrow_mut" | "into_inner") => leaf(inner),
         ("Vec", "iter" | "iter_mut" | "into_iter" | "drain") => own("Iter"),
+        ("Map", "get" | "get_mut" | "remove") => option_of(map_part(inner, 1)?),
+        ("Map", "values" | "values_mut" | "into_values") => iter_of(map_part(inner, 1)?),
+        ("Map", "keys" | "into_keys") => iter_of(map_part(inner, 0)?),
+        ("Map", "iter" | "iter_mut" | "into_iter" | "drain") => {
+            Some(format!("Iter<{}>", map_pair(inner)))
+        }
         ("Vec", "first" | "last" | "get" | "get_mut" | "pop" | "first_mut" | "last_mut") => {
             own("Option")
         }
@@ -154,6 +182,24 @@ pub(super) fn wrapper_method(ty: &str, method: &str) -> Option<String> {
     }
 }
 
+fn option_of(t: String) -> Option<String> {
+    Some(format!("Option<{t}>"))
+}
+
+fn iter_of(t: String) -> Option<String> {
+    Some(format!("Iter<{t}>"))
+}
+
+/// Key (0) or value (1) of a `Map` layer's `K,V` text, if known.
+fn map_part(inner: &str, i: usize) -> Option<String> {
+    leaf(split_top(inner).get(i)?)
+}
+
+/// The `(K,V)` tuple a map iterates.
+fn map_pair(inner: &str) -> String {
+    format!("({})", split_top(inner).join(","))
+}
+
 /// The type of tuple field `.n`.
 pub(super) fn tuple_field(ty: &str, n: usize) -> Option<String> {
     let inner = ty.strip_prefix('(')?.strip_suffix(')')?;
@@ -164,6 +210,7 @@ pub(super) fn tuple_field(ty: &str, n: usize) -> Option<String> {
 pub(super) fn loop_element(ty: &str) -> Option<String> {
     match split_layer(ty)? {
         ("Vec" | "Iter", inner) => leaf(inner),
+        ("Map", inner) => Some(map_pair(inner)),
         _ => None,
     }
 }
