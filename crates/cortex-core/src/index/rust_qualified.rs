@@ -33,7 +33,7 @@ impl<'g> Index<'g> {
         if !bound.is_empty() {
             return bound;
         }
-        self.resolve_type_qualified(reference.file, prefix, candidates)
+        self.resolve_type_qualified(reference, prefix, candidates)
     }
 
     /// `T::make()` / `S::Error::error_io`: the path starts at a type parameter
@@ -48,7 +48,8 @@ impl<'g> Index<'g> {
         let head = prefix.split("::").next().unwrap_or(prefix);
         let in_scope = |d: &&Symbol| {
             d.kind == SymbolKind::Binding
-                && d.scope.is_some_and(|(lo, hi)| reference.start_byte >= lo && reference.start_byte < hi)
+                && d.scope
+                    .is_some_and(|(lo, hi)| reference.start_byte >= lo && reference.start_byte < hi)
         };
         let type_param = self
             .file_defs
@@ -75,10 +76,11 @@ impl<'g> Index<'g> {
     /// the path, or from `use ...::Config`) narrows the files when known.
     fn resolve_type_qualified(
         &self,
-        file: FileId,
+        reference: &Symbol,
         prefix: &str,
         candidates: &[&'g Symbol],
     ) -> Vec<&'g Symbol> {
+        let (file, reference_byte) = (reference.file, reference.start_byte);
         let (module, ty) = match prefix.rsplit_once("::") {
             Some((m, t)) => (Some(m.to_string()), t),
             None => (None, prefix),
@@ -103,7 +105,56 @@ impl<'g> Index<'g> {
                 return narrowed;
             }
         }
+        // the module did not hold the type (a crate root that only re-exports
+        // it, ripgrep's two RegexMatcherBuilders): resolve the type name as
+        // written at the use, through imports and re-exports, and keep the
+        // members of the type it lands on
+        if methods.len() > 1 {
+            let seen = self.type_files_at(file, reference_byte, ty);
+            if !seen.is_empty() {
+                let narrowed: Vec<&Symbol> = methods
+                    .iter()
+                    .copied()
+                    .filter(|d| seen.contains(&d.file))
+                    .collect();
+                if !narrowed.is_empty() {
+                    return narrowed;
+                }
+            }
+        }
         methods
+    }
+
+    /// The files of the type definitions `ty` names at a byte of `file`.
+    fn type_files_at(&self, file: FileId, byte: usize, ty: &str) -> Vec<FileId> {
+        let probe = Symbol {
+            name: ty.to_string(),
+            role: crate::types::SymbolRole::Ref,
+            file,
+            start_byte: byte,
+            end_byte: byte,
+            scope: None,
+            kind: SymbolKind::TypeRef,
+            module: None,
+            container: None,
+            exported: false,
+            attributed: false,
+            quiet: true,
+            inline_mod: None,
+        };
+        self.resolve(&probe)
+            .into_iter()
+            .filter(|d| {
+                matches!(
+                    d.kind,
+                    SymbolKind::Struct
+                        | SymbolKind::Enum
+                        | SymbolKind::Trait
+                        | SymbolKind::TypeAlias
+                )
+            })
+            .map(|d| d.file)
+            .collect()
     }
 
     /// Module-level defs of `name` in `files`; when a file has none, follow its
@@ -159,13 +210,17 @@ impl<'g> Index<'g> {
             if self.imports.contains_key(&(f, "*")) || self.imports.contains_key(&(f, "!")) {
                 return true;
             }
-            self.imports.get(&(f, name)).into_iter().flatten().any(|imp| {
-                imp.module
-                    .as_deref()
-                    .and_then(|base| self.qualified_target(f, base))
-                    .and_then(|t| self.modules.get(t.as_slice()))
-                    .is_some_and(|next| self.chain_is_opaque(next, name, seen))
-            })
+            self.imports
+                .get(&(f, name))
+                .into_iter()
+                .flatten()
+                .any(|imp| {
+                    imp.module
+                        .as_deref()
+                        .and_then(|base| self.qualified_target(f, base))
+                        .and_then(|t| self.modules.get(t.as_slice()))
+                        .is_some_and(|next| self.chain_is_opaque(next, name, seen))
+                })
         })
     }
 
