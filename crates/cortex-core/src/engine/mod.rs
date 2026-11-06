@@ -63,8 +63,8 @@ mod infer_nodes;
 mod keyword_uses;
 mod lint;
 mod mutate;
-mod refactor;
 mod path_goto;
+mod refactor;
 mod self_keyword;
 mod syntax_goto;
 
