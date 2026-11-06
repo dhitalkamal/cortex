@@ -6,6 +6,18 @@ about what each requires so they aren't mistaken for quick wins.
 
 ## Recently delivered (were on this list)
 
+- **Rust crate model and module paths**: Cargo.toml files name the crates
+  of a workspace; a file under `<crate>/src/` belongs to that crate. A path
+  headed by a crate name (`axum::routing::get`) resolves into it, and
+  `crate::` never leaks into another crate (every crate's modules used to
+  share one key space). Module names inside paths are uses of their `mod`
+  declaration (`axum::routing::get`, `use axum::{routing::{get, post}}`),
+  and goto on a module opens its file. Cross-crate imports and aliases that
+  the model cannot follow (crate-root `#[macro_export]` macros, `as` renames)
+  bind locally, like external imports. Still open: facade crates that
+  re-export another crate under a new name (`pub use grep_printer as
+  printer`).
+
 - **Rust enum variants**: variants are definitions contained by their enum,
   reached through qualified paths only (`Enum::V`, `m::Enum::V`, `Self::V`,
   in expressions, tuple patterns, and struct-like literals and patterns).

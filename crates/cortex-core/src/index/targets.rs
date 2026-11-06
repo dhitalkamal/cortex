@@ -6,11 +6,14 @@ use std::collections::{HashMap, HashSet};
 
 use super::Index;
 use crate::lang::Lang;
-use crate::types::{FileId, Symbol, SymbolRole};
+use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 impl<'g> Index<'g> {
     /// A file's module path: a rust `#[path]` declaration's, else its own.
     pub(super) fn module_of(&self, file: FileId) -> &[String] {
+        if let Some(key) = self.crate_modules.get(&file) {
+            return key;
+        }
         self.module_overrides
             .get(&file)
             .map(Vec::as_slice)
@@ -60,7 +63,39 @@ impl<'g> Index<'g> {
         if lang == Lang::Go {
             return self.go_package_module(file, prefix);
         }
+        if lang == Lang::Rust {
+            return self.rust_target(file, prefix);
+        }
         crate::module::resolve_import(self.module_of(file), g.dir_of(file), prefix, lang)
+    }
+
+    /// A rust path's target module, crate aware: a head naming a workspace
+    /// crate (`my_core::routing`) is that crate's root; anything else is
+    /// resolved as before and, for a file inside a crate, kept in that crate
+    /// (`crate::a` is this crate's `a`, never another crate's).
+    fn rust_target(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
+        let g = self.graph;
+        let (head, rest) = prefix.split_once("::").unwrap_or((prefix, ""));
+        if !matches!(head, "crate" | "self" | "super") && g.is_crate(head) {
+            let rest: Vec<String> = rest
+                .split("::")
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect();
+            return Some(crate::index::crate_key(head, &rest));
+        }
+        let found = crate::module::resolve_import(
+            self.module_of(file),
+            g.dir_of(file),
+            prefix,
+            Lang::Rust,
+        )?;
+        match g.crate_of(file) {
+            Some(name) if !found.first().is_some_and(|s| s.starts_with("crate:")) => {
+                Some(crate::index::crate_key(name, &found))
+            }
+            _ => Some(found),
+        }
     }
 
     /// A go import path as the module path of a file in the package it names:
@@ -81,11 +116,31 @@ impl<'g> Index<'g> {
     /// Whether a qualified import names a module that is one of the loaded
     /// files.
     pub fn import_targets_project(&self, import: &Symbol) -> bool {
+        // an import from another crate of the workspace binds like an
+        // external one: crate-root `#[macro_export]` macros, renamed
+        // re-exports and aliases across crates are not modeled, and an
+        // external binding is what keeps them from reading as unused or
+        // unresolved. Paths outside imports still resolve across crates.
+        if self.is_cross_crate_import(import) {
+            return false;
+        }
         import
             .module
             .as_deref()
             .and_then(|prefix| self.target_module(import.file, prefix))
             .is_some_and(|t| self.modules.contains_key(t.as_slice()))
+    }
+
+    /// An import whose path starts at another crate of this workspace.
+    pub(super) fn is_cross_crate_import(&self, import: &Symbol) -> bool {
+        let Some(head) = import
+            .module
+            .as_deref()
+            .map(|m| m.split("::").next().unwrap_or(m))
+        else {
+            return false;
+        };
+        self.graph.is_crate(head) && self.graph.crate_of(import.file) != Some(head)
     }
 
     /// Imports that bring each definition into another file, keyed by the
@@ -117,5 +172,26 @@ impl<'g> Index<'g> {
             }
         }
         out
+    }
+}
+
+impl<'g> Index<'g> {
+    /// The files a `mod x;` declaration brings in (`x.rs`, `x/mod.rs`, or a
+    /// `#[path]` target), found through the same crate-aware module map
+    /// resolution uses. Empty for an inline `mod x { .. }`, which has no file
+    /// of its own, and for anything that is not a module.
+    pub fn module_decl_files(&self, decl: &Symbol) -> Vec<FileId> {
+        if decl.kind != SymbolKind::Module {
+            return vec![];
+        }
+        let mut target = self.module_of(decl.file).to_vec();
+        target.push(decl.name.clone());
+        self.modules
+            .get(&target)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|f| *f != decl.file)
+            .collect()
     }
 }

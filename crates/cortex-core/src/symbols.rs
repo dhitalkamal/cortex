@@ -265,9 +265,20 @@ pub fn extract_range(
                     SymbolRole::Ref => capture == "ref.mname",
                     SymbolRole::MemberRef => false,
                 };
-                let quiet = role == SymbolRole::Ref
+                // a rust `use a::B as C` import is quiet too: the alias cannot
+                // be followed by name, so it binds locally (see index.rs)
+                let alias_import =
+                    role == SymbolRole::Import && lang == Lang::Rust && capture == "import.alias";
+                let quiet = alias_import
+                    || role == SymbolRole::Ref
                     && match lang {
-                        Lang::Rust => capture == "ref.use" || capture == "ref.mname" || crate::rust_paths::is_path_head(node),
+                        Lang::Rust => {
+                            capture == "ref.use"
+                                || capture == "ref.mname"
+                                || crate::rust_paths::is_path_head(node)
+                                || crate::rust_paths::is_inner_segment(node)
+                                || crate::rust_paths::is_group_head(node)
+                        }
                         Lang::Python => capture == "ref.use",
                         Lang::Ruby => ruby_call_is_open(node),
                         _ => false,

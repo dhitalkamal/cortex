@@ -2,6 +2,7 @@
 //! Tree-sitter, mutated through an intent protocol. See VISION.md.
 
 pub mod builtins;
+mod cargo;
 pub mod engine;
 pub mod gitignore;
 pub mod graph;

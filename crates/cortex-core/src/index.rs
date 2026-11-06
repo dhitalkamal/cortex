@@ -14,6 +14,7 @@ use crate::lang::Lang;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 mod fxmap;
+mod imported;
 mod members;
 mod resolve_all;
 mod rust_local;
@@ -43,8 +44,12 @@ pub struct Index<'g> {
     /// (`Enum::V`), never by bare name, so a project `Ok` variant cannot
     /// capture prelude `Ok(..)`. Only qualified rust paths look here.
     variant_defs: FastMap<(Option<Lang>, &'g str), Vec<&'g Symbol>>,
-    /// files by module path
+    /// files by module path. A rust file inside a crate (see
+    /// `Graph::crate_of`) has its path prefixed with `crate:<name>`, so two
+    /// crates' `routing` modules are different keys
     modules: HashMap<Vec<String>, Vec<FileId>>,
+    /// crate-prefixed module paths, for the rust files that have a crate
+    crate_modules: HashMap<FileId, Vec<String>>,
     /// go: one file's module path per package directory (raw dir key), so an
     /// import path that names a directory can hit `modules`
     go_pkgs: HashMap<String, Vec<String>>,
@@ -152,9 +157,19 @@ impl<'g> Index<'g> {
         }
         let module_overrides = rust_mods::path_overrides(graph);
         let mut modules: HashMap<Vec<String>, Vec<FileId>> = HashMap::new();
+        let mut crate_modules: HashMap<FileId, Vec<String>> = HashMap::new();
         let mut go_pkgs: HashMap<String, Vec<String>> = HashMap::new();
         for (f, mp) in graph.modules() {
             let mp = module_overrides.get(f).unwrap_or(mp);
+            let in_crate = (graph.lang_of(*f) == Some(Lang::Rust))
+                .then(|| graph.crate_of(*f))
+                .flatten();
+            if let Some(name) = in_crate {
+                let key = crate_key(name, mp);
+                crate_modules.insert(*f, key.clone());
+                modules.entry(key).or_default().push(*f);
+                continue;
+            }
             modules.entry(mp.clone()).or_default().push(*f);
             if graph.lang_of(*f) == Some(Lang::Go) {
                 // smallest path wins so the pick does not depend on hash order
@@ -172,6 +187,7 @@ impl<'g> Index<'g> {
             field_defs,
             variant_defs,
             modules,
+            crate_modules,
             go_pkgs,
             module_overrides,
             memo: Memo::default(),
@@ -401,59 +417,12 @@ impl<'g> Index<'g> {
             .insert(reference.name.clone(), found.clone());
         found
     }
+}
 
-    /// The cross-file tail of `resolve_names`: the name is imported, so look
-    /// for its definition in the module the import names.
-    fn resolve_imported(
-        &self,
-        reference: &Symbol,
-        imports: &[&'g Symbol],
-        candidates: &[&'g Symbol],
-        lang: Option<Lang>,
-        js_like: bool,
-    ) -> Vec<&'g Symbol> {
-        let target_files: HashSet<FileId> = imports
-            .iter()
-            .filter_map(|imp| imp.module.as_deref())
-            .filter_map(|prefix| self.target_module(reference.file, prefix))
-            .filter_map(|t| self.modules.get(t.as_slice()))
-            .flatten()
-            .copied()
-            .collect();
-        // cross-language files may share a module path, but candidates are
-        // language-filtered, so they never produce a cross-language match.
-        let precise = !target_files.is_empty();
-        let found: Vec<&Symbol> = candidates
-            .iter()
-            .copied()
-            .filter(|d| {
-                d.scope.is_none()
-                    && d.file != reference.file
-                    && (!precise || target_files.contains(&d.file))
-            })
-            .collect();
-        // rust: the imported module may only re-export the name (`pub use`)
-        if found.is_empty() && precise && lang == Some(Lang::Rust) {
-            let mut files: Vec<FileId> = target_files.into_iter().collect();
-            files.sort();
-            return self.rust_reexported(reference, &files, imports, candidates);
-        }
-        // js/ts: the imported module may be a barrel that re-exports the name
-        if found.is_empty() && precise && js_like {
-            let through: Vec<&Symbol> = self
-                .barrel_defs(&target_files, candidates)
-                .into_iter()
-                .filter(|d| d.file != reference.file)
-                .collect();
-            if !through.is_empty() {
-                return through;
-            }
-        }
-        // an import of an external module still binds its name: with no
-        // project definition behind it, the reference resolves to the import.
-        if found.is_empty() && lang.is_some_and(|l| l.imports_bind_locally()) {
-            return imports.to_vec();
-        }
-        found
-    }
+/// A module path inside a named crate: `["crate:<name>", ..path]`.
+pub(crate) fn crate_key(name: &str, path: &[String]) -> Vec<String> {
+    let mut key = Vec::with_capacity(path.len() + 1);
+    key.push(format!("crate:{name}"));
+    key.extend(path.iter().cloned());
+    key
 }

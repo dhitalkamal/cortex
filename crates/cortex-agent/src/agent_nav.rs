@@ -1,12 +1,33 @@
 //! Navigation queries: goto-definition and find-usages, as locations an
 //! agent or an editor can act on.
 
+use cortex_core::index::Index;
 use cortex_core::{FileId, Symbol};
 
 use crate::agent::Agent;
 use crate::types::Location;
 
 impl Agent {
+    /// Where goto lands for a definition: a module declared with `mod x;`
+    /// lands in its own file, the way an editor jumps; anything else (an
+    /// inline `mod x { .. }` included) lands on the definition itself.
+    fn definition_locations(&self, d: &Symbol) -> Vec<Location> {
+        let files = Index::new(self.engine.graph()).module_decl_files(d);
+        if files.is_empty() {
+            return vec![self.location(d)];
+        }
+        files
+            .into_iter()
+            .map(|f| Location {
+                path: self.engine.path_of(f).unwrap_or_default(),
+                line: 1,
+                column: 1,
+                snippet: self.engine.line_of(f, 0).map(|l| l.2).unwrap_or_default(),
+                kind: None,
+            })
+            .collect()
+    }
+
     pub fn goto_definition(&self, file: FileId, byte: usize) -> Vec<Location> {
         // A plain symbol under the cursor resolves through the graph; a method
         // call (nothing captured there) resolves by the receiver's type.
@@ -16,7 +37,7 @@ impl Agent {
                 .graph()
                 .resolve(s)
                 .iter()
-                .map(|d| self.location(d))
+                .flat_map(|d| self.definition_locations(d))
                 .collect(),
             None => vec![],
         };
