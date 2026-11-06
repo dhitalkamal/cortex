@@ -297,3 +297,20 @@ fn evidence_is_sorted_so_reports_are_byte_stable() {
         vec![p("c.rs", 5, 1), p("c.rs", 5, 3), p("z.rs", 1, 1)]
     );
 }
+
+// rust-analyzer can drop references it knows: for axum's async trait-impl
+// parameters it returns no references, yet goto-definition at the use in the
+// body lands on the parameter. A cortex usage the oracle's own goto confirms
+// counts as a true use.
+#[test]
+fn a_use_is_confirmed_when_the_oracles_goto_lands_on_the_declaration() {
+    use cortex_bench::score::confirmed_by_goto;
+    let decl = p("src/a.rs", 145, 52);
+    // goto from the use lands on the declaration's line
+    assert!(confirmed_by_goto(&decl, &[p("src/a.rs", 145, 52)]));
+    // a different line, or nothing, does not confirm
+    assert!(!confirmed_by_goto(&decl, &[p("src/a.rs", 90, 5)]));
+    assert!(!confirmed_by_goto(&decl, &[]));
+    // same line in another file does not confirm
+    assert!(!confirmed_by_goto(&decl, &[p("src/b.rs", 145, 52)]));
+}

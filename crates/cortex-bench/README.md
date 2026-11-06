@@ -48,7 +48,11 @@ goto-definition outcomes, matched by (path, line):
 
 precision = agree / (agree + wrong + extra), recall = agree / (agree + wrong +
 missed). find-usages compares the sets of (path, line) both tools report;
-cortex "maybe" usages are left out.
+cortex "maybe" usages are left out. rust-analyzer can leave a use out of its
+references while its own goto knows the link (axum's async trait-impl
+parameters), so a cortex usage the references miss is still counted as true
+when rust-analyzer's goto-definition, asked at that use, lands on the
+declaration.
 
 ## What is not scored, and why
 

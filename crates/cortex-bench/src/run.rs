@@ -7,7 +7,9 @@ use crate::regions::FileRegions;
 use crate::report::{disagreements, Pool, RepoReport};
 use crate::repos::Repo;
 use crate::sample::{imports_name_at, pick, sites};
-use crate::score::{attach_evidence, def_outcome_via_import, relativize, summarize, usage_counts};
+use crate::score::{
+    attach_evidence, confirmed_by_goto, def_outcome_via_import, relativize, summarize, usage_counts,
+};
 use cortex_agent::{Agent, Location};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -182,7 +184,24 @@ fn score_site(agent: &Agent, or: &mut Oracle, site: Site) -> io::Result<SiteResu
             let c = or.visible(c)?;
             let raw = or.ra.references(&abs, at.0, at.1)?;
             let (o, _) = or.answer(raw);
-            let o = or.visible(o)?;
+            let mut o = or.visible(o)?;
+            // a cortex usage the oracle's references leave out is still a true
+            // use when the oracle's goto, asked at it, lands on the declaration
+            let listed: HashSet<(String, usize)> =
+                o.iter().map(|p| (p.path.clone(), p.line)).collect();
+            for u in &c {
+                if listed.contains(&(u.path.clone(), u.line)) {
+                    continue;
+                }
+                let use_abs = or.open(&u.path)?;
+                let raw = or
+                    .ra
+                    .definition(&use_abs, (u.line - 1) as u32, (u.col - 1) as u32)?;
+                let (landed, _) = or.answer(raw);
+                if confirmed_by_goto(&r.site.pos, &landed) {
+                    o.push(u.clone());
+                }
+            }
             r.usages = Some(usage_counts(&c, &o));
             (c, o)
         }
