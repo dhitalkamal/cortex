@@ -1,5 +1,5 @@
 {
-  "cortex_commit": "021e19e71985",
+  "cortex_commit": "3438ef7a49dc",
   "oracle": "rust-analyzer 1.97.1 (8bab26f4 2026-07-14)",
   "repos": [
     {
@@ -355,7 +355,7 @@
         {"cortex":[{"col":7,"line":36,"path":"src/evaluator.rs"},{"col":7,"line":221,"path":"src/evaluator.rs"},{"col":27,"line":272,"path":"src/evaluator.rs"},{"col":7,"line":324,"path":"src/evaluator.rs"},{"col":27,"line":324,"path":"src/evaluator.rs"},{"col":7,"line":857,"path":"src/evaluator.rs"}],"def":null,"oracle":[{"col":7,"line":36,"path":"src/evaluator.rs"},{"col":7,"line":221,"path":"src/evaluator.rs"},{"col":27,"line":272,"path":"src/evaluator.rs"},{"col":7,"line":324,"path":"src/evaluator.rs"},{"col":27,"line":324,"path":"src/evaluator.rs"},{"col":23,"line":799,"path":"src/evaluator.rs"},{"col":7,"line":857,"path":"src/evaluator.rs"}],"site":{"byte":207,"in_macro":false,"name":"is_dependency","pos":{"col":3,"line":7,"path":"src/evaluator.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":5}},
         {"cortex":[{"col":29,"line":87,"path":"src/function.rs"},{"col":3,"line":347,"path":"src/function.rs"},{"col":3,"line":351,"path":"src/function.rs"},{"col":9,"line":5,"path":"src/main.rs"}],"def":null,"oracle":[{"col":29,"line":87,"path":"src/function.rs"},{"col":3,"line":347,"path":"src/function.rs"},{"col":3,"line":351,"path":"src/function.rs"}],"site":{"byte":10561,"in_macro":false,"name":"env","pos":{"col":4,"line":313,"path":"src/function.rs"},"role":"Decl"},"usages":{"fn_":0,"fp":1,"tp":3}},
         {"cortex":[{"col":28,"line":85,"path":"src/node.rs"}],"def":null,"oracle":[{"col":28,"line":85,"path":"src/node.rs"},{"col":29,"line":66,"path":"src/recipe_resolver.rs"},{"col":34,"line":103,"path":"src/recipe_resolver.rs"},{"col":27,"line":124,"path":"src/recipe_resolver.rs"},{"col":60,"line":128,"path":"src/recipe_resolver.rs"},{"col":14,"line":44,"path":"src/unresolved_recipe.rs"},{"col":38,"line":210,"path":"src/unresolved_recipe.rs"}],"site":{"byte":375,"in_macro":false,"name":"last","pos":{"col":17,"line":15,"path":"src/namepath.rs"},"role":"Decl"},"usages":{"fn_":6,"fp":0,"tp":1}},
-        {"cortex":[{"col":7,"line":34,"path":"src/cache.rs"},{"col":7,"line":13,"path":"src/cache_entry.rs"},{"col":7,"line":24,"path":"src/cache_lock.rs"},{"col":15,"line":208,"path":"src/compiler.rs"},{"col":22,"line":804,"path":"src/error.rs"},{"col":5,"line":6,"path":"src/filesystem.rs"},{"col":11,"line":23,"path":"src/filesystem.rs"},{"col":5,"line":33,"path":"src/filesystem.rs"},{"col":11,"line":46,"path":"src/filesystem.rs"},{"col":11,"line":62,"path":"src/filesystem.rs"},{"col":5,"line":72,"path":"src/filesystem.rs"},{"col":9,"line":13,"path":"src/hash.rs"},{"col":7,"line":378,"path":"src/subcommand.rs"}],"def":null,"oracle":[{"col":15,"line":208,"path":"src/compiler.rs"}],"site":{"byte":202,"in_macro":false,"name":"source","pos":{"col":5,"line":8,"path":"src/search_error.rs"},"role":"Decl"},"usages":{"fn_":0,"fp":12,"tp":1}},
+        {"cortex":[{"col":15,"line":208,"path":"src/compiler.rs"},{"col":22,"line":804,"path":"src/error.rs"}],"def":null,"oracle":[{"col":15,"line":208,"path":"src/compiler.rs"}],"site":{"byte":202,"in_macro":false,"name":"source","pos":{"col":5,"line":8,"path":"src/search_error.rs"},"role":"Decl"},"usages":{"fn_":0,"fp":1,"tp":1}},
         {"cortex":[{"col":28,"line":145,"path":"src/search.rs"}],"def":null,"site":{"byte":1211,"in_macro":false,"name":"TempdirIo","pos":{"col":3,"line":36,"path":"src/search_error.rs"},"role":"Decl"},"usages":{"fn_":0,"fp":1,"tp":0}}
       ],
       "seed": 1,
@@ -377,11 +377,11 @@
         "excluded_oracle_blind": 0,
         "excluded_trait_impl": 2,
         "sites": 400,
-        "usage_precision": 0.9060402684563759,
+        "usage_precision": 0.9782608695652174,
         "usage_recall": 0.9375,
         "usages": {
           "fn_": 9,
-          "fp": 14,
+          "fp": 3,
           "tp": 135
         }
       }
