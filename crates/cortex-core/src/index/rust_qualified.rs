@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::Index;
-use crate::types::{FileId, Symbol, SymbolKind};
+use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 impl<'g> Index<'g> {
     /// A rust path-qualified reference: the module-level defs named like it in
@@ -33,7 +33,8 @@ impl<'g> Index<'g> {
         if !bound.is_empty() {
             return bound;
         }
-        self.resolve_type_qualified(reference, prefix, candidates)
+        let typed = self.resolve_type_qualified(reference, prefix, candidates);
+        self.keep_own_impl(reference, typed)
     }
 
     /// `T::make()` / `S::Error::error_io`: the path starts at a type parameter
@@ -51,14 +52,14 @@ impl<'g> Index<'g> {
                 && d.scope
                     .is_some_and(|(lo, hi)| reference.start_byte >= lo && reference.start_byte < hi)
         };
-        let type_param = self
+        let Some(param) = self
             .file_defs
             .get(&(reference.file, head))
-            .is_some_and(|v| v.iter().any(in_scope));
-        if !type_param {
+            .and_then(|v| v.iter().copied().find(in_scope))
+        else {
             return vec![];
-        }
-        candidates
+        };
+        let members: Vec<&Symbol> = candidates
             .iter()
             .copied()
             .filter(|d| {
@@ -67,6 +68,36 @@ impl<'g> Index<'g> {
                         .get(&(Some(crate::lang::Lang::Rust), c))
                         .is_some_and(|v| v.iter().any(|t| t.kind == SymbolKind::Trait))
                 })
+            })
+            .collect();
+        // an associated type is the bound trait's own: keep the traits the
+        // param's item names (its bounds), resolved, so a same-named trait
+        // elsewhere or an outside bound (`S: serde::Serializer`) gets none
+        if !members.iter().any(|d| d.kind == SymbolKind::TypeAlias) {
+            return members;
+        }
+        let Some((lo, hi)) = param.scope else {
+            return members;
+        };
+        let named: Vec<&Symbol> = self
+            .graph
+            .symbols_of(reference.file)
+            .filter(|s| s.role == SymbolRole::Ref && s.start_byte >= lo && s.start_byte < hi)
+            .filter(|s| {
+                members
+                    .iter()
+                    .any(|d| d.container.as_deref() == Some(&s.name))
+            })
+            .flat_map(|s| self.resolve(s))
+            .filter(|t| t.kind == SymbolKind::Trait)
+            .collect();
+        members
+            .into_iter()
+            .filter(|d| {
+                d.kind != SymbolKind::TypeAlias
+                    || named.iter().any(|t| {
+                        t.file == d.file && Some(t.name.as_str()) == d.container.as_deref()
+                    })
             })
             .collect()
     }

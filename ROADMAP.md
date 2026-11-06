@@ -6,6 +6,14 @@ about what each requires so they aren't mistaken for quick wins.
 
 ## Recently delivered (were on this list)
 
+- **Trait associated types (rust)**: `type X;` in a trait is a definition.
+  find-usages on it lists every impl's `type X = ..` and that impl's uses,
+  tagged `impl` (navigation only: computed on demand, never renamed or
+  counted). `Self::X` in an impl means that impl's own `X`, never a sibling
+  impl's, and `T::X` through a bound means the bound trait's (an outside
+  bound like `S: serde::Serializer` reaches none). Still open: renaming a
+  trait's associated type across its impls.
+
 - **Keyword uses (rust)**: find-usages lists `self` / `super` (in paths and in
   `pub(super)`) as uses of the module they name, and `Self` as a use of its
   impl's type, tagged `keyword`, the rust-analyzer convention. They are found

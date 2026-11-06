@@ -190,6 +190,12 @@ impl Graph {
         out
     }
 
+    /// A trait's associated type: each impl's `type X = ..` and its uses in
+    /// that impl. Navigation only; see `Index::impl_assoc_uses`.
+    pub fn impl_assoc_uses_in(&self, index: &crate::index::Index, def: &Symbol) -> Vec<Symbol> {
+        index.impl_assoc_uses(def).into_iter().cloned().collect()
+    }
+
     pub fn symbol_count(&self) -> usize {
         self.files.values().map(Vec::len).sum()
     }

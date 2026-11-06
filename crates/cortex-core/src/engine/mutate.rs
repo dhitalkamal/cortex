@@ -91,6 +91,10 @@ impl Engine {
             file,
             crate::crate_alias::crate_aliases(f.lang, &f.tree, &f.rope),
         );
+        self.graph.set_file_rust_blocks(
+            file,
+            crate::rust_blocks::rust_blocks(f.lang, &f.tree, &f.rope),
+        );
         IntentResult {
             files_touched: 1,
             occurrences: 1,
@@ -129,6 +133,10 @@ impl Engine {
         self.graph.set_file_crate_aliases(
             file,
             crate::crate_alias::crate_aliases(f.lang, &f.tree, &f.rope),
+        );
+        self.graph.set_file_rust_blocks(
+            file,
+            crate::rust_blocks::rust_blocks(f.lang, &f.tree, &f.rope),
         );
 
         IntentResult {

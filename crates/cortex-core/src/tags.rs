@@ -18,6 +18,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (union_item name: (type_identifier) @def.struct)\n\
              (trait_item name: (type_identifier) @def.trait)\n\
              (type_item name: (type_identifier) @def.type)\n\
+             (associated_type name: (type_identifier) @def.type)\n\
              (call_expression function: (identifier) @ref)\n\
              (scoped_identifier path: (identifier) @ref)\n\
              (scoped_type_identifier path: (identifier) @ref)\n\

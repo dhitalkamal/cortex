@@ -25,6 +25,7 @@ mod rust_mods;
 mod rust_module_uses;
 mod rust_qualified;
 mod targets;
+mod trait_assoc;
 mod ts_modules;
 
 /// Borrowed lookup tables over one graph. Candidate lists keep the graph's
