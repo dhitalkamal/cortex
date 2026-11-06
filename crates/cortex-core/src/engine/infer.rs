@@ -41,7 +41,10 @@ impl Engine {
                 None => return vec![],
             },
         };
-        let Some(ty) = self.infer_expr(file, recv, 0) else {
+        let Some(ty) = self
+            .infer_expr(file, recv, 0)
+            .and_then(|t| self.through_alias(file, recv.start_byte(), &t))
+        else {
             return vec![];
         };
         let member_name = state.rope.byte_slice(member.byte_range()).to_string();
