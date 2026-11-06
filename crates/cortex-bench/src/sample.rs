@@ -126,7 +126,11 @@ fn make_site(path_rel: &str, src: &[u8], node: Node) -> Option<Site> {
         },
         byte: start,
         name: name.to_string(),
-        role: if is_decl(node) { Role::Decl } else { Role::Ref },
+        role: if is_decl(node, name) {
+            Role::Decl
+        } else {
+            Role::Ref
+        },
         in_macro: in_macro(node),
     })
 }
@@ -137,32 +141,47 @@ fn is_name_of(node: Node, parent: Node) -> bool {
         .is_some_and(|n| n.id() == node.id())
 }
 
-fn is_decl(node: Node) -> bool {
+fn is_decl(node: Node, name: &str) -> bool {
     let Some(parent) = node.parent() else {
         return false;
     };
     if NAMED_DECLS.contains(&parent.kind()) {
         return is_name_of(node, parent);
     }
-    if node.kind() != "identifier" {
+    if !matches!(node.kind(), "identifier" | "shorthand_field_identifier") {
         return false;
     }
-    // binding: unwrap `mut x` / `&x` and look at where the pattern sits
+    // a capitalized name in a pattern is a const or a variant, not a binding
+    if name.chars().next().is_some_and(char::is_uppercase) {
+        return false;
+    }
+    // climb through the patterns that wrap the name (`mut x`, `&x`, `(a, b)`,
+    // `Some(x)`, `P { x, f: y }`, `[x, ..]`, `a | b`, `x @ ..`)
     let mut top = node;
     while let Some(p) = top.parent() {
-        if matches!(p.kind(), "mut_pattern" | "reference_pattern") {
-            top = p;
-        } else {
-            break;
+        match p.kind() {
+            "mut_pattern" | "reference_pattern" | "ref_pattern" | "tuple_pattern"
+            | "slice_pattern" | "or_pattern" | "captured_pattern" | "field_pattern" => top = p,
+            // the path of `Some(x)` / `P { .. }` names a variant or a type
+            "tuple_struct_pattern" | "struct_pattern" => {
+                if p.child_by_field_name("type") == Some(top) {
+                    return false;
+                }
+                top = p;
+            }
+            _ => break,
         }
     }
     let Some(owner) = top.parent() else {
         return false;
     };
+    let is_field = |f: &str| owner.child_by_field_name(f) == Some(top);
     match owner.kind() {
-        "let_declaration" | "parameter" => owner
-            .child_by_field_name("pattern")
-            .is_some_and(|p| p.id() == top.id()),
+        "let_declaration" | "parameter" | "let_condition" | "for_expression" => {
+            is_field("pattern")
+        }
+        // a guard (`Some(m) if flag`) is an expression, not a pattern
+        "match_pattern" => !is_field("condition"),
         // closure params have no field name, they are direct children
         "closure_parameters" => true,
         _ => false,
@@ -190,17 +209,23 @@ fn splitmix64(state: &mut u64) -> u64 {
 
 /// deterministic sample of up to n sites; same (sites, n, seed) -> same output on every machine
 pub fn pick(sites: &[Site], n: usize, seed: u64) -> Vec<Site> {
-    let len = sites.len();
-    let take = n.min(len);
-    let mut idx: Vec<usize> = (0..len).collect();
-    let mut state = seed;
-    // partial fisher-yates: only the first `take` slots get shuffled
-    for i in 0..take {
-        let span = (len - i) as u64;
-        let j = i + (splitmix64(&mut state) % span) as usize;
-        idx.swap(i, j);
-    }
-    let mut out: Vec<Site> = idx[..take].iter().map(|&i| sites[i].clone()).collect();
+    // rank each site by a seeded hash of where it is and keep the lowest n:
+    // a site's draw depends on itself only, so a change to the pool (a site
+    // reclassified, a file edited) moves only the sites it touches
+    let mut ranked: Vec<(u64, &Site)> = sites.iter().map(|s| (rank(s, seed), s)).collect();
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.pos.cmp(&b.1.pos)));
+    let mut out: Vec<Site> = ranked.into_iter().take(n).map(|(_, s)| s.clone()).collect();
     out.sort_by(|a, b| a.pos.cmp(&b.pos));
     out
+}
+
+/// fnv-1a over the site's path and byte, mixed with the seed
+fn rank(site: &Site, seed: u64) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in site.pos.path.bytes().chain(site.byte.to_le_bytes()) {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    let mut state = h ^ seed;
+    splitmix64(&mut state)
 }
