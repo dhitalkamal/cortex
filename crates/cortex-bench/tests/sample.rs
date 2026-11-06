@@ -32,14 +32,47 @@ fn struct_and_field_roles() {
 }
 
 #[test]
-fn bindings_are_decl_destructuring_is_ref() {
+fn bindings_are_decl_including_destructured_ones() {
     let src = "fn f(a: u32) {\n    let x = 1;\n    let mut y = 2;\n    let (p, q) = (x, y);\n}\n";
     let all = sites("a.rs", src);
     assert_eq!(find(&all, "a", 1).role, Role::Decl);
     assert_eq!(find(&all, "x", 2).role, Role::Decl);
     assert_eq!(find(&all, "y", 3).role, Role::Decl);
-    assert_eq!(find(&all, "p", 4).role, Role::Ref);
-    assert_eq!(find(&all, "q", 4).role, Role::Ref);
+    assert_eq!(find(&all, "p", 4).role, Role::Decl);
+    assert_eq!(find(&all, "q", 4).role, Role::Decl);
+}
+
+// a lowercase name in any pattern binds a variable (rust-analyzer's goto on
+// it lands on itself); a capitalized one names a const or variant
+#[test]
+fn pattern_bindings_everywhere_are_decl() {
+    let src = "fn f(o: Option<u32>, v: Vec<(u32, u32)>) {\n\
+\x20   if let Some(s) = o {}\n\
+\x20   match o { Some(m) | Some(m) => {} None => {} }\n\
+\x20   for (i, (j, k)) in v.iter().enumerate() {}\n\
+\x20   let P { r, t: u, .. } = P::new();\n\
+\x20   let [first, ref mut rest @ ..] = [1, 2];\n\
+\x20   while let Some(w) = o {}\n\
+}\n";
+    let all = sites("a.rs", src);
+    for (n, line) in [
+        ("s", 2),
+        ("m", 3),
+        ("i", 4),
+        ("j", 4),
+        ("k", 4),
+        ("r", 5),
+        ("u", 5),
+        ("first", 6),
+        ("rest", 6),
+        ("w", 7),
+    ] {
+        assert_eq!(find(&all, n, line).role, Role::Decl, "{n}");
+    }
+    // the variant, the struct path and a field name are not bindings
+    assert_eq!(find(&all, "Some", 2).role, Role::Ref);
+    assert_eq!(find(&all, "None", 3).role, Role::Ref);
+    assert_eq!(find(&all, "t", 5).role, Role::Ref);
 }
 
 #[test]
@@ -129,6 +162,26 @@ fn pick_deterministic_and_seed_sensitive() {
     assert_eq!(a, pick(&all, 10, 7));
     assert_eq!(a.len(), 10);
     assert_ne!(a, pick(&all, 10, 8));
+}
+
+// a site's draw depends on itself only: taking one candidate out of the pool
+// changes at most one pick, so reclassifying a few sites does not reshuffle
+// the whole sample and before/after numbers stay comparable
+#[test]
+fn pick_is_stable_when_the_pool_changes() {
+    let all = many(200);
+    let a = pick(&all, 40, 3);
+    for drop in [0, 57, 150, 199] {
+        let fewer: Vec<_> = all
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != drop)
+            .map(|(_, s)| s.clone())
+            .collect();
+        let b = pick(&fewer, 40, 3);
+        let lost = a.iter().filter(|s| !b.contains(s)).count();
+        assert!(lost <= 1, "dropping {drop} changed {lost} picks");
+    }
 }
 
 #[test]

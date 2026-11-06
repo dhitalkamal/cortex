@@ -30,7 +30,12 @@ fetches use `core.hooksPath=/dev/null`, and checkouts are only read.
 Every identifier in every file cortex indexed is a candidate, read from
 tree-sitter, never from cortex, so positions cortex cannot see still count as
 misses. A seeded sample is drawn: reference sites score goto-definition,
-declaration sites score find-usages.
+declaration sites score find-usages. Each site is ranked by a seeded hash of
+its own path and byte, so a change to the candidate pool (a site
+reclassified, a file edited) moves only the sites it touches and before/after
+runs stay comparable. Every binding a pattern introduces (`let (a, b)`,
+`Some(x)`, match arms, `for`, closures) is a declaration; a capitalized name
+in a pattern is a const or variant, so a reference.
 
 ## What is scored
 
