@@ -77,6 +77,7 @@ impl<'g> Index<'g> {
         let (mut exact, rest): (Vec<_>, Vec<_>) =
             members().partition(|d| d.container.as_deref() == Some(ty));
         if field_use {
+            self.narrow_to_enum(m, ty, &mut exact);
             self.narrow_to_visible_type(m, ty, &mut exact);
         }
         if !exact.is_empty() {
@@ -97,6 +98,35 @@ impl<'g> Index<'g> {
             return (vec![], Possible::None);
         }
         (vec![], Possible::All)
+    }
+
+    /// Variant fields are filed under the variant name, so same-named variants
+    /// of different enums pool. A use written `Enum::Variant { f }` keeps the
+    /// fields whose variant is declared in `Enum`. A field's variant is the
+    /// last same-named variant def before it in its file. Nothing matching
+    /// (an alias, a struct in a module) keeps all.
+    fn narrow_to_enum(&self, m: &Symbol, ty: &str, exact: &mut Vec<&'g Symbol>) {
+        let Some(qual) = crate::member_refs::qualifier(m.module.as_deref()) else {
+            return;
+        };
+        if exact.len() < 2 {
+            return;
+        }
+        let lang = family(self.graph.lang_of(m.file));
+        let Some(variants) = self.variant_defs.get(&(lang, ty)) else {
+            return;
+        };
+        let in_enum = |d: &Symbol| {
+            variants
+                .iter()
+                .filter(|v| v.file == d.file && v.start_byte < d.start_byte)
+                .max_by_key(|v| v.start_byte)
+                .is_some_and(|v| v.container.as_deref() == Some(qual))
+        };
+        let keep: Vec<_> = exact.iter().copied().filter(|d| in_enum(d)).collect();
+        if !keep.is_empty() {
+            *exact = keep;
+        }
     }
 
     /// Same-named types in different modules (ripgrep has eight private

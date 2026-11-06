@@ -189,7 +189,7 @@ impl Engine {
             // `Point { x }` names both the field and a local: renaming the
             // field must keep the local, `Point { new: x }`
             let shorthand = s.role == SymbolRole::MemberRef
-                && s.module.as_deref() == Some(crate::member_refs::SHORTHAND);
+                && crate::member_refs::is_shorthand(s.module.as_deref());
             let new_text = if shorthand {
                 format!("{to}: {}", s.name)
             } else {

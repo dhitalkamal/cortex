@@ -25,6 +25,21 @@ pub(crate) const SELF_RECEIVER: &str = "self";
 /// local, so a rename must write `new: x` instead of replacing it.
 pub(crate) const SHORTHAND: &str = "shorthand";
 
+/// Prefix of the qualifier part of a rust field use's `module` marker: the
+/// path segment before the type (`Error` in `Error::Io { source }`), which
+/// names the enum when the type is a variant. Parts are space separated.
+const QUAL_PREFIX: &str = "qual:";
+
+/// Whether a field use's `module` marker says it is written in shorthand.
+pub(crate) fn is_shorthand(module: Option<&str>) -> bool {
+    module.is_some_and(|m| m.split(' ').any(|p| p == SHORTHAND))
+}
+
+/// The enum qualifier a field use was written with, if any.
+pub(crate) fn qualifier(module: Option<&str>) -> Option<&str> {
+    module?.split(' ').find_map(|p| p.strip_prefix(QUAL_PREFIX))
+}
+
 /// Prefix of the `module` marker on a ts/js member ref whose receiver is a
 /// bare identifier of unknown type: the rest is the identifier, which may
 /// name a namespace (`Std.Props`).
@@ -150,7 +165,10 @@ impl<'t> Collector<'t> {
             .map(|(recv, name)| {
                 let field = lang == Lang::Rust && is_field_use(recv, name);
                 let (container, module) = if field && is_type_node(recv) {
-                    (type_name(recv, rope, up), shorthand_marker(name))
+                    (
+                        type_name(recv, rope, up),
+                        field_marker(recv, name, rope, up),
+                    )
                 } else {
                     receiver_type(recv, rope, lang, &by_name, up)
                 };
@@ -261,10 +279,31 @@ fn type_name<'t>(ty: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> Option<String> 
     Some(last.to_string())
 }
 
-fn shorthand_marker(name: Node) -> Option<String> {
+/// The `module` marker of a literal or pattern field: shorthand and/or the
+/// path segment qualifying the type.
+fn field_marker<'t>(recv: Node<'t>, name: Node, rope: &Rope, up: &impl Up<'t>) -> Option<String> {
     let short = name.kind() == "shorthand_field_identifier"
         || name
             .parent()
             .is_some_and(|p| p.kind() == "shorthand_field_initializer");
-    short.then(|| SHORTHAND.to_string())
+    let mut parts = Vec::new();
+    if short {
+        parts.push(SHORTHAND.to_string());
+    }
+    if let Some(q) = type_qualifier(recv, rope, up) {
+        parts.push(format!("{QUAL_PREFIX}{q}"));
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// The segment before the type in `Error::Io`; `Self::Io` is the impl's type.
+fn type_qualifier<'t>(ty: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> Option<String> {
+    let text = rope.byte_slice(ty.byte_range()).to_string();
+    let bare = text.split('<').next().unwrap_or(&text);
+    let (head, _) = bare.rsplit_once("::")?;
+    let q = head.rsplit("::").next()?.trim();
+    if q == "Self" {
+        return container_of(ty, rope, up);
+    }
+    (!q.is_empty()).then(|| q.to_string())
 }
