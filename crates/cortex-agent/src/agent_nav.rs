@@ -75,8 +75,12 @@ impl Agent {
                 .resolve(s)
                 .iter()
                 // an outside enum's glob (`use E::*`) only says the name may
-                // come from there, which is not a definition
-                .filter(|d| !(d.role == SymbolRole::Import && d.name == "*"))
+                // come from there, which is not a definition; nor is the
+                // `self` of `use a::b::{self}` (its range does not spell `b`)
+                .filter(|d| {
+                    !(d.role == SymbolRole::Import
+                        && (d.name == "*" || d.end_byte - d.start_byte != d.name.len()))
+                })
                 .flat_map(|d| self.definition_locations(d))
                 .collect(),
             None => vec![],

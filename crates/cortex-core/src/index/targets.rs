@@ -157,7 +157,15 @@ impl<'g> Index<'g> {
             return false;
         };
         let head = module.split("::").next().unwrap_or(module);
+        // a name the file itself brings in (`mod utils;`, `use a as utils;`)
+        // is a local module, not a crate
+        let local = self
+            .file_defs
+            .get(&(file, head))
+            .is_some_and(|v| v.iter().any(|d| d.kind == SymbolKind::Module))
+            || self.imports.contains_key(&(file, head));
         !matches!(head, "crate" | "self" | "super")
+            && !local
             && !self.graph.is_crate(head)
             && !self
                 .qualified_target(file, module)

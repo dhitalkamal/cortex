@@ -60,3 +60,32 @@ fn f(c: Utf8Component) -> bool {\n    use Utf8Component::*;\n    matches!(c, Par
     ]);
     assert!(p.goto("src/main.rs", "matches!(c, |ParentDir)").is_empty());
 }
+
+#[test]
+fn a_module_declared_in_the_file_is_not_an_outside_crate() {
+    let p = Proj::new(&[
+        ("Cargo.toml", "[package]\nname = \"app\"\n"),
+        (
+            "tests/it.rs",
+            "mod utils;\nuse utils::command::run;\nfn t() { run(); }\n",
+        ),
+        ("tests/utils/mod.rs", "pub mod command;\n"),
+        ("tests/utils/command.rs", "pub fn run() {}\n"),
+    ]);
+    assert_eq!(
+        p.goto("tests/it.rs", "fn t() { |run()"),
+        vec![("tests/utils/command.rs".to_string(), 1)]
+    );
+}
+
+#[test]
+fn use_self_of_an_outside_module_gives_no_definition() {
+    let p = Proj::new(&[
+        ("Cargo.toml", "[package]\nname = \"app\"\n"),
+        (
+            "src/main.rs",
+            "use std::io::{self, Read};\nfn main() { let _ = io::stdin(); }\n",
+        ),
+    ]);
+    assert!(p.goto("src/main.rs", "let _ = |io::stdin").is_empty());
+}
