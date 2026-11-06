@@ -90,8 +90,24 @@ pub(crate) fn extra_patterns(lang: Lang) -> String {
         .bindings_query()
         .replace("@name", "@bind.name")
         .replace("@type", "@bind.type");
-    format!("\n{members}\n{typed}")
+    // a type written through a module path keeps its whole path as the type,
+    // for the index to check the head against the project's modules
+    let scoped = if lang == Lang::Rust {
+        SCOPED_BINDINGS
+    } else {
+        ""
+    };
+    format!("\n{members}\n{typed}\n{scoped}")
 }
+
+/// Rust parameters and lets typed `mod::Type` or `&mod::Type`.
+const SCOPED_BINDINGS: &str = "\
+(parameter pattern: (identifier) @bind.name type: (scoped_type_identifier) @bind.type)\n\
+(parameter pattern: (identifier) @bind.name \
+   type: (reference_type type: (scoped_type_identifier) @bind.type))\n\
+(let_declaration pattern: (identifier) @bind.name type: (scoped_type_identifier) @bind.type)\n\
+(let_declaration pattern: (identifier) @bind.name \
+   type: (reference_type type: (scoped_type_identifier) @bind.type))";
 
 /// Captures of one extraction pass that belong to member uses: the
 /// `receiver.name` pairs and the typed locals, resolved together at the end

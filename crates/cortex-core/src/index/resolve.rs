@@ -18,6 +18,15 @@ impl<'g> Index<'g> {
         if matches!(reference.kind, SymbolKind::PathRef | SymbolKind::CallRef) {
             found.retain(|d| d.kind.in_namespace_of(reference.kind));
         }
+        // a macro invoked by name (`json!`) is no item the index defines
+        // (macro_rules is not indexed): only the import that brings it in
+        // can be its answer, never a function or method of that name
+        if reference.role == SymbolRole::Ref
+            && reference.attributed
+            && self.graph.lang_of(reference.file) == Some(Lang::Rust)
+        {
+            found.retain(|d| d.role == SymbolRole::Import);
+        }
         if !found.is_empty() || self.graph.lang_of(reference.file) != Some(Lang::Python) {
             return found;
         }

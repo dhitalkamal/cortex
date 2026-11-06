@@ -64,7 +64,11 @@ impl<'g> Index<'g> {
                 return (blanket, Possible::None);
             }
         }
-        let Some(ty) = m.container.as_deref() else {
+        let Some(ty) = m
+            .container
+            .as_deref()
+            .and_then(|c| self.project_type_name(c))
+        else {
             // a go package-qualified use reaches that package or nothing, never
             // a same-named method
             let possible = if lang == Some(Lang::Go) && self.go_import_of(m).is_some() {
@@ -98,6 +102,22 @@ impl<'g> Index<'g> {
             return (vec![], Possible::None);
         }
         (vec![], Possible::All)
+    }
+
+    /// The type a member use's container names. A rust local typed through a
+    /// path (`dir_entry::DirEntry`) is kept as written: its last segment when
+    /// the head is part of the project, nothing when it is another crate's
+    /// (`io::Error` must not reach a project `Error`).
+    fn project_type_name<'a>(&self, container: &'a str) -> Option<&'a str> {
+        let Some((head, _)) = container.split_once("::") else {
+            return Some(container);
+        };
+        let project = matches!(head, "crate" | "self" | "super")
+            || self
+                .modules
+                .keys()
+                .any(|path| path.iter().any(|seg| seg == head));
+        project.then(|| container.rsplit("::").next().unwrap_or(container))
     }
 
     /// Variant fields are filed under the variant name, so same-named variants

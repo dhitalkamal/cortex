@@ -1,5 +1,5 @@
 {
-  "cortex_commit": "7fbf8cf2046a",
+  "cortex_commit": "3435efd5a330",
   "oracle": "rust-analyzer 1.97.1 (8bab26f4 2026-07-14)",
   "repos": [
     {
@@ -14,9 +14,7 @@
         "ref_sites": 43006
       },
       "results": [
-        {"cortex":[{"col":8,"line":429,"path":"crates/globset/src/glob.rs"}],"def":"Extra","site":{"byte":61323,"in_macro":false,"name":"prefix","pos":{"col":5,"line":1703,"path":"crates/globset/src/glob.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":8,"line":58,"path":"crates/ignore/examples/walk.rs"}],"site":{"byte":691,"in_macro":false,"name":"path","pos":{"col":57,"line":21,"path":"crates/ignore/examples/walk.rs"},"role":"Ref"},"usages":null},
-        {"cortex":[{"col":12,"line":263,"path":"crates/ignore/src/types.rs"}],"def":"Extra","site":{"byte":18295,"in_macro":false,"name":"matched","pos":{"col":5,"line":554,"path":"crates/ignore/src/types.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":8,"line":902,"path":"crates/matcher/src/lib.rs"}],"site":{"byte":5337,"in_macro":false,"name":"replace","pos":{"col":10,"line":191,"path":"crates/matcher/tests/test_matcher.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":12,"line":81,"path":"crates/matcher/src/lib.rs"}],"site":{"byte":5106,"in_macro":false,"name":"new","pos":{"col":39,"line":170,"path":"crates/searcher/src/searcher/glue.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":8,"line":216,"path":"crates/searcher/src/sink.rs"}],"site":{"byte":11248,"in_macro":false,"name":"finish","pos":{"col":18,"line":327,"path":"crates/searcher/src/sink.rs"},"role":"Ref"},"usages":null},
@@ -30,14 +28,14 @@
       "summary": {
         "def": {
           "agree": 170,
-          "both_empty": 5,
+          "both_empty": 7,
           "external": 109,
-          "extra": 2,
+          "extra": 0,
           "import": 10,
           "missed": 4,
           "wrong": 0
         },
-        "def_precision": 0.9883720930232558,
+        "def_precision": 1.0,
         "def_recall": 0.9770114942528736,
         "excluded_cfg": 0,
         "excluded_macro": 0,
@@ -117,9 +115,6 @@
         "ref_sites": 6204
       },
       "results": [
-        {"def":"Missed","oracle":[{"col":8,"line":15,"path":"src/exit_codes.rs"}],"site":{"byte":1051,"in_macro":false,"name":"into","pos":{"col":28,"line":42,"path":"src/exit_codes.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":12,"line":84,"path":"src/dir_entry.rs"}],"site":{"byte":3684,"in_macro":false,"name":"file_type","pos":{"col":36,"line":104,"path":"src/filesystem.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":8,"line":162,"path":"src/filesystem.rs"}],"site":{"byte":5529,"in_macro":false,"name":"strip_current_dir","pos":{"col":16,"line":183,"path":"src/filesystem.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":10,"line":132,"path":"src/output.rs"}],"def":null,"oracle":[{"col":10,"line":132,"path":"src/output.rs"},{"col":27,"line":582,"path":"src/walk.rs"}],"site":{"byte":3168,"in_macro":false,"name":"style","pos":{"col":12,"line":107,"path":"src/dir_entry.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":1}},
         {"cortex":[{"col":27,"line":55,"path":"src/filetypes.rs"}],"def":null,"oracle":[{"col":53,"line":34,"path":"src/filetypes.rs"},{"col":27,"line":55,"path":"src/filetypes.rs"}],"site":{"byte":266,"in_macro":false,"name":"block_devices","pos":{"col":9,"line":13,"path":"src/filetypes.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":1}},
         {"cortex":[{"col":27,"line":56,"path":"src/filetypes.rs"}],"def":null,"oracle":[{"col":52,"line":35,"path":"src/filetypes.rs"},{"col":27,"line":56,"path":"src/filetypes.rs"}],"site":{"byte":295,"in_macro":false,"name":"char_devices","pos":{"col":9,"line":14,"path":"src/filetypes.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":1}},
@@ -132,16 +127,16 @@
       "sha": "193d0df1d0ad455e44506953a2cd80428203ff35",
       "summary": {
         "def": {
-          "agree": 159,
+          "agree": 162,
           "both_empty": 1,
           "external": 114,
           "extra": 0,
           "import": 23,
-          "missed": 3,
+          "missed": 0,
           "wrong": 0
         },
         "def_precision": 1.0,
-        "def_recall": 0.9814814814814815,
+        "def_recall": 1.0,
         "excluded_cfg": 0,
         "excluded_macro": 0,
         "excluded_oracle_blind": 0,
@@ -168,7 +163,6 @@
         "ref_sites": 17117
       },
       "results": [
-        {"def":"Missed","oracle":[{"col":4,"line":152,"path":"src/pager.rs"}],"site":{"byte":5362,"in_macro":false,"name":"split_command_windows","pos":{"col":16,"line":190,"path":"src/pager.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":54,"line":227,"path":"src/assets.rs"},{"col":50,"line":287,"path":"src/assets.rs"},{"col":50,"line":298,"path":"src/assets.rs"},{"col":50,"line":323,"path":"src/assets.rs"},{"col":50,"line":373,"path":"src/assets.rs"},{"col":60,"line":203,"path":"src/printer.rs"}],"def":null,"oracle":[{"col":48,"line":126,"path":"src/assets.rs"},{"col":54,"line":227,"path":"src/assets.rs"},{"col":50,"line":287,"path":"src/assets.rs"},{"col":50,"line":298,"path":"src/assets.rs"},{"col":50,"line":323,"path":"src/assets.rs"},{"col":50,"line":373,"path":"src/assets.rs"},{"col":52,"line":461,"path":"src/assets.rs"},{"col":60,"line":203,"path":"src/printer.rs"},{"col":35,"line":302,"path":"src/printer.rs"},{"col":35,"line":303,"path":"src/printer.rs"},{"col":42,"line":304,"path":"src/printer.rs"}],"site":{"byte":1010,"in_macro":false,"name":"syntax","pos":{"col":9,"line":43,"path":"src/assets.rs"},"role":"Decl"},"usages":{"fn_":5,"fp":0,"tp":6}},
         {"def":null,"oracle":[{"col":36,"line":246,"path":"src/printer.rs"}],"site":{"byte":3845,"in_macro":false,"name":"numbers","pos":{"col":12,"line":121,"path":"src/style.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":0}},
         {"def":null,"oracle":[{"col":64,"line":15,"path":"src/preprocessor.rs"},{"col":65,"line":37,"path":"src/preprocessor.rs"},{"col":61,"line":144,"path":"src/preprocessor.rs"}],"site":{"byte":10064,"in_macro":false,"name":"index_past_end","pos":{"col":12,"line":339,"path":"src/vscreen.rs"},"role":"Decl"},"usages":{"fn_":3,"fp":0,"tp":0}}
@@ -177,16 +171,16 @@
       "sha": "408801f2a768a75f2db5b3608d9d2edac8406b20",
       "summary": {
         "def": {
-          "agree": 122,
+          "agree": 123,
           "both_empty": 48,
           "external": 119,
           "extra": 0,
           "import": 10,
-          "missed": 1,
+          "missed": 0,
           "wrong": 0
         },
         "def_precision": 1.0,
-        "def_recall": 0.991869918699187,
+        "def_recall": 1.0,
         "excluded_cfg": 0,
         "excluded_macro": 0,
         "excluded_oracle_blind": 0,
@@ -264,7 +258,6 @@
         {"def":"Missed","oracle":[{"col":17,"line":86,"path":"src/setting.rs"}],"site":{"byte":16587,"in_macro":false,"name":"conflicts","pos":{"col":29,"line":562,"path":"src/analyzer.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":14,"line":5,"path":"src/disabled.rs"}],"site":{"byte":7610,"in_macro":false,"name":"modules","pos":{"col":29,"line":263,"path":"src/invocation_parser.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":6,"line":120,"path":"src/node.rs"}],"site":{"byte":5208,"in_macro":false,"name":"tree","pos":{"col":61,"line":186,"path":"src/node.rs"},"role":"Ref"},"usages":null},
-        {"cortex":[{"col":6,"line":1910,"path":"src/parser.rs"}],"def":"Extra","site":{"byte":78505,"in_macro":false,"name":"test","pos":{"col":3,"line":3041,"path":"src/parser.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":14,"line":7,"path":"src/list_entry.rs"}],"site":{"byte":23425,"in_macro":false,"name":"name","pos":{"col":55,"line":896,"path":"src/subcommand.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":14,"line":6,"path":"src/recipe.rs"}],"site":{"byte":25559,"in_macro":false,"name":"attributes","pos":{"col":30,"line":974,"path":"src/subcommand.rs"},"role":"Ref"},"usages":null},
         {"def":null,"oracle":[{"col":36,"line":231,"path":"src/config.rs"}],"site":{"byte":13526,"in_macro":false,"name":"summary","pos":{"col":14,"line":494,"path":"src/arguments.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":0}},
@@ -279,14 +272,14 @@
       "summary": {
         "def": {
           "agree": 202,
-          "both_empty": 7,
+          "both_empty": 8,
           "external": 73,
-          "extra": 1,
+          "extra": 0,
           "import": 12,
           "missed": 5,
           "wrong": 0
         },
-        "def_precision": 0.9950738916256158,
+        "def_precision": 1.0,
         "def_recall": 0.9758454106280193,
         "excluded_cfg": 0,
         "excluded_macro": 0,
