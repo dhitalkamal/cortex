@@ -4,7 +4,7 @@
 use super::infer_nodes::deref_type_name;
 use super::Engine;
 use crate::symbols;
-use crate::types::{FileId, SymbolKind};
+use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 impl Engine {
     /// The declared type of field `name` on type `ty`, auto-deref'd. Several
@@ -35,6 +35,59 @@ impl Engine {
         }
         let first = types.first()?.1.clone();
         types.iter().all(|(_, t)| *t == first).then_some(first)?
+    }
+    /// The type `ty`, named at `byte` in `file`, with project type aliases
+    /// followed to their target (`type Assignment<'a> = Binding<'a, Expr>`).
+    /// `None` when the name is an alias that cannot be followed safely: it
+    /// resolves ambiguously, or points outside the project. Without this a
+    /// same-named struct elsewhere would answer for the alias.
+    pub(super) fn through_alias(&self, file: FileId, byte: usize, ty: &str) -> Option<String> {
+        let (mut file, mut byte, mut ty) = (file, byte, ty.to_string());
+        for _ in 0..4 {
+            let probe = Symbol {
+                name: ty.clone(),
+                role: SymbolRole::Ref,
+                file,
+                start_byte: byte,
+                end_byte: byte,
+                scope: None,
+                kind: SymbolKind::TypeRef,
+                module: None,
+                container: None,
+                exported: false,
+                attributed: false,
+                quiet: true,
+                inline_mod: None,
+            };
+            // one def can come back twice through glob imports
+            let mut defs = self.graph.resolve(&probe);
+            let mut seen = std::collections::HashSet::new();
+            defs.retain(|d| seen.insert((d.file, d.start_byte)));
+            if !defs.iter().any(|d| d.kind == SymbolKind::TypeAlias) {
+                return Some(ty);
+            }
+            let [alias] = defs.as_slice() else {
+                return None;
+            };
+            let st = self.files.get(&alias.file)?;
+            let item = st
+                .tree
+                .root_node()
+                .descendant_for_byte_range(alias.start_byte, alias.start_byte)?
+                .parent()
+                .filter(|p| p.kind() == "type_item")?;
+            let rhs = item.child_by_field_name("type")?;
+            let text = st.rope.byte_slice(rhs.byte_range()).to_string();
+            let (name, head) = deref_type_name(&text)?;
+            if head
+                .as_deref()
+                .is_some_and(|h| !self.is_project_path_head(h))
+            {
+                return None;
+            }
+            (file, byte, ty) = (alias.file, rhs.start_byte(), name);
+        }
+        None
     }
     /// Whether a path head names something in this project: `crate`,
     /// `self`, `super`, or a module somewhere in the project's module tree.

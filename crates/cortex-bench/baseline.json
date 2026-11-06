@@ -1,5 +1,5 @@
 {
-  "cortex_commit": "021e19e71985",
+  "cortex_commit": "594b01db8519",
   "oracle": "rust-analyzer 1.97.1 (8bab26f4 2026-07-14)",
   "repos": [
     {
@@ -16,7 +16,6 @@
       "results": [
         {"def":"Missed","oracle":[{"col":8,"line":81,"path":"crates/core/flags/mod.rs"}],"site":{"byte":2241,"in_macro":false,"name":"name_short","pos":{"col":34,"line":71,"path":"crates/core/flags/doc/man.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":1,"line":1,"path":"crates/grep/src/lib.rs"}],"site":{"byte":27432,"in_macro":false,"name":"grep","pos":{"col":53,"line":711,"path":"crates/core/flags/hiargs.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":12,"line":437,"path":"crates/ignore/src/lib.rs"}],"site":{"byte":10053,"in_macro":false,"name":"is_ignore","pos":{"col":62,"line":291,"path":"crates/core/search.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":6,"line":591,"path":"crates/globset/src/glob.rs"}],"site":{"byte":23697,"in_macro":false,"name":"a","pos":{"col":72,"line":668,"path":"crates/globset/src/glob.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":8,"line":429,"path":"crates/globset/src/glob.rs"}],"def":"Extra","site":{"byte":61323,"in_macro":false,"name":"prefix","pos":{"col":5,"line":1703,"path":"crates/globset/src/glob.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":6,"line":116,"path":"crates/ignore/benches/workloads.rs"}],"site":{"byte":3736,"in_macro":false,"name":"s","pos":{"col":55,"line":117,"path":"crates/ignore/benches/workloads.rs"},"role":"Ref"},"usages":null},
@@ -24,21 +23,13 @@
         {"def":"Missed","oracle":[{"col":12,"line":349,"path":"crates/ignore/src/gitignore.rs"}],"site":{"byte":31942,"in_macro":false,"name":"build","pos":{"col":14,"line":876,"path":"crates/ignore/src/gitignore.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":12,"line":263,"path":"crates/ignore/src/types.rs"}],"def":"Extra","site":{"byte":18295,"in_macro":false,"name":"matched","pos":{"col":5,"line":554,"path":"crates/ignore/src/types.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":8,"line":902,"path":"crates/matcher/src/lib.rs"}],"site":{"byte":5337,"in_macro":false,"name":"replace","pos":{"col":10,"line":191,"path":"crates/matcher/tests/test_matcher.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":12,"line":379,"path":"crates/searcher/src/sink.rs"}],"site":{"byte":27637,"in_macro":false,"name":"bytes","pos":{"col":17,"line":740,"path":"crates/printer/src/json.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":12,"line":102,"path":"crates/searcher/src/searcher/mod.rs"}],"site":{"byte":29210,"in_macro":false,"name":"quit_byte","pos":{"col":40,"line":790,"path":"crates/printer/src/json.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":12,"line":504,"path":"crates/printer/src/json.rs"}],"site":{"byte":35770,"in_macro":false,"name":"sink","pos":{"col":56,"line":1001,"path":"crates/printer/src/json.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":6,"line":143,"path":"crates/printer/src/jsont.rs"}],"site":{"byte":4560,"in_macro":false,"name":"a","pos":{"col":41,"line":143,"path":"crates/printer/src/jsont.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":5,"line":50,"path":"crates/printer/src/standard.rs"}],"site":{"byte":57787,"in_macro":false,"name":"trim_ascii","pos":{"col":27,"line":1583,"path":"crates/printer/src/standard.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":12,"line":315,"path":"crates/searcher/src/searcher/mod.rs"}],"site":{"byte":99455,"in_macro":false,"name":"build","pos":{"col":14,"line":2832,"path":"crates/printer/src/standard.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":19,"line":36,"path":"crates/printer/src/counter.rs"}],"site":{"byte":25413,"in_macro":false,"name":"reset_count","pos":{"col":39,"line":703,"path":"crates/printer/src/summary.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":19,"line":24,"path":"crates/printer/src/counter.rs"}],"site":{"byte":26118,"in_macro":false,"name":"count","pos":{"col":63,"line":723,"path":"crates/printer/src/summary.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":12,"line":460,"path":"crates/searcher/src/sink.rs"}],"site":{"byte":7469,"in_macro":false,"name":"kind","pos":{"col":37,"line":221,"path":"crates/printer/src/util.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":13,"line":170,"path":"crates/regex/src/literal.rs"}],"def":"Wrong","site":{"byte":7276,"in_macro":false,"name":"Class","pos":{"col":13,"line":180,"path":"crates/regex/src/literal.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":28,"line":231,"path":"crates/regex/src/literal.rs"}],"site":{"byte":9600,"in_macro":false,"name":"a","pos":{"col":29,"line":231,"path":"crates/regex/src/literal.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":12,"line":100,"path":"crates/matcher/src/lib.rs"}],"site":{"byte":8861,"in_macro":false,"name":"end","pos":{"col":35,"line":296,"path":"crates/searcher/src/searcher/core.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":12,"line":81,"path":"crates/matcher/src/lib.rs"}],"site":{"byte":5106,"in_macro":false,"name":"new","pos":{"col":39,"line":170,"path":"crates/searcher/src/searcher/glue.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":19,"line":367,"path":"crates/searcher/src/testutil.rs"}],"site":{"byte":31317,"in_macro":false,"name":"line_number","pos":{"col":14,"line":961,"path":"crates/searcher/src/searcher/glue.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":19,"line":322,"path":"crates/searcher/src/testutil.rs"}],"site":{"byte":44256,"in_macro":false,"name":"expected_no_line_number","pos":{"col":14,"line":1340,"path":"crates/searcher/src/searcher/glue.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":8,"line":216,"path":"crates/searcher/src/sink.rs"}],"site":{"byte":11248,"in_macro":false,"name":"finish","pos":{"col":18,"line":327,"path":"crates/searcher/src/sink.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":14,"line":4304,"path":"crates/core/flags/defs.rs"}],"def":null,"oracle":[{"col":14,"line":4304,"path":"crates/core/flags/defs.rs"},{"col":12,"line":88,"path":"crates/core/flags/parse.rs"}],"site":{"byte":3011,"in_macro":false,"name":"no_config","pos":{"col":16,"line":79,"path":"crates/core/flags/lowargs.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":1}},
         {"def":null,"oracle":[{"col":27,"line":291,"path":"crates/ignore/src/types.rs"},{"col":62,"line":326,"path":"crates/ignore/src/types.rs"}],"site":{"byte":5652,"in_macro":false,"name":"is_negated","pos":{"col":8,"line":191,"path":"crates/ignore/src/types.rs"},"role":"Decl"},"usages":{"fn_":2,"fp":0,"tp":0}},
@@ -49,16 +40,16 @@
       "sha": "91f5d22ef48bde459d90a8c7dbeab416e97d0f2b",
       "summary": {
         "def": {
-          "agree": 151,
+          "agree": 160,
           "both_empty": 5,
           "external": 108,
           "extra": 2,
           "import": 10,
-          "missed": 23,
+          "missed": 14,
           "wrong": 1
         },
-        "def_precision": 0.9805194805194806,
-        "def_recall": 0.8628571428571429,
+        "def_precision": 0.9815950920245399,
+        "def_recall": 0.9142857142857143,
         "excluded_cfg": 0,
         "excluded_macro": 0,
         "excluded_oracle_blind": 0,
@@ -200,8 +191,6 @@
         "ref_sites": 17117
       },
       "results": [
-        {"def":"Missed","oracle":[{"col":12,"line":293,"path":"src/pretty_printer.rs"}],"site":{"byte":516,"in_macro":false,"name":"print","pos":{"col":10,"line":16,"path":"examples/advanced.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":12,"line":155,"path":"src/pretty_printer.rs"}],"site":{"byte":767,"in_macro":false,"name":"grid","pos":{"col":10,"line":31,"path":"examples/yaml.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":1,"line":1,"path":"src/assets.rs"}],"site":{"byte":179,"in_macro":false,"name":"assets","pos":{"col":12,"line":8,"path":"src/assets/build_assets.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":9,"line":9,"path":"src/theme.rs"}],"def":"Wrong","site":{"byte":695,"in_macro":false,"name":"env","pos":{"col":50,"line":20,"path":"src/bin/bat/directories.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":12,"line":263,"path":"src/bin/bat/app.rs"}],"site":{"byte":15017,"in_macro":false,"name":"config","pos":{"col":30,"line":437,"path":"src/bin/bat/main.rs"},"role":"Ref"},"usages":null},
@@ -216,8 +205,7 @@
         {"def":"Missed","oracle":[{"col":6,"line":91,"path":"src/syntax_mapping.rs"}],"site":{"byte":2829,"in_macro":false,"name":"a","pos":{"col":25,"line":91,"path":"src/syntax_mapping.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":6,"line":91,"path":"src/syntax_mapping.rs"}],"site":{"byte":2869,"in_macro":false,"name":"a","pos":{"col":36,"line":92,"path":"src/syntax_mapping.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":25,"line":736,"path":"src/vscreen.rs"}],"site":{"byte":23586,"in_macro":false,"name":"a","pos":{"col":20,"line":747,"path":"src/vscreen.rs"},"role":"Ref"},"usages":null},
-        {"cortex":[{"col":54,"line":227,"path":"src/assets.rs"},{"col":50,"line":287,"path":"src/assets.rs"},{"col":50,"line":298,"path":"src/assets.rs"},{"col":50,"line":323,"path":"src/assets.rs"},{"col":50,"line":373,"path":"src/assets.rs"}],"def":null,"oracle":[{"col":48,"line":126,"path":"src/assets.rs"},{"col":54,"line":227,"path":"src/assets.rs"},{"col":50,"line":287,"path":"src/assets.rs"},{"col":50,"line":298,"path":"src/assets.rs"},{"col":50,"line":323,"path":"src/assets.rs"},{"col":50,"line":373,"path":"src/assets.rs"},{"col":52,"line":461,"path":"src/assets.rs"},{"col":60,"line":203,"path":"src/printer.rs"},{"col":35,"line":302,"path":"src/printer.rs"},{"col":35,"line":303,"path":"src/printer.rs"},{"col":42,"line":304,"path":"src/printer.rs"}],"site":{"byte":1010,"in_macro":false,"name":"syntax","pos":{"col":9,"line":43,"path":"src/assets.rs"},"role":"Decl"},"usages":{"fn_":6,"fp":0,"tp":5}},
-        {"cortex":[{"col":62,"line":227,"path":"src/assets.rs"},{"col":58,"line":287,"path":"src/assets.rs"},{"col":58,"line":298,"path":"src/assets.rs"},{"col":58,"line":323,"path":"src/assets.rs"},{"col":58,"line":373,"path":"src/assets.rs"}],"def":null,"oracle":[{"col":62,"line":227,"path":"src/assets.rs"},{"col":58,"line":287,"path":"src/assets.rs"},{"col":58,"line":298,"path":"src/assets.rs"},{"col":58,"line":323,"path":"src/assets.rs"},{"col":58,"line":373,"path":"src/assets.rs"},{"col":39,"line":204,"path":"src/printer.rs"}],"site":{"byte":1047,"in_macro":false,"name":"syntax_set","pos":{"col":9,"line":44,"path":"src/assets.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":5}},
+        {"cortex":[{"col":54,"line":227,"path":"src/assets.rs"},{"col":50,"line":287,"path":"src/assets.rs"},{"col":50,"line":298,"path":"src/assets.rs"},{"col":50,"line":323,"path":"src/assets.rs"},{"col":50,"line":373,"path":"src/assets.rs"},{"col":60,"line":203,"path":"src/printer.rs"}],"def":null,"oracle":[{"col":48,"line":126,"path":"src/assets.rs"},{"col":54,"line":227,"path":"src/assets.rs"},{"col":50,"line":287,"path":"src/assets.rs"},{"col":50,"line":298,"path":"src/assets.rs"},{"col":50,"line":323,"path":"src/assets.rs"},{"col":50,"line":373,"path":"src/assets.rs"},{"col":52,"line":461,"path":"src/assets.rs"},{"col":60,"line":203,"path":"src/printer.rs"},{"col":35,"line":302,"path":"src/printer.rs"},{"col":35,"line":303,"path":"src/printer.rs"},{"col":42,"line":304,"path":"src/printer.rs"}],"site":{"byte":1010,"in_macro":false,"name":"syntax","pos":{"col":9,"line":43,"path":"src/assets.rs"},"role":"Decl"},"usages":{"fn_":5,"fp":0,"tp":6}},
         {"cortex":[{"col":45,"line":73,"path":"src/assets.rs"},{"col":37,"line":92,"path":"src/assets.rs"},{"col":35,"line":105,"path":"src/assets.rs"},{"col":10,"line":155,"path":"src/assets.rs"},{"col":10,"line":222,"path":"src/assets.rs"},{"col":10,"line":283,"path":"src/assets.rs"},{"col":10,"line":293,"path":"src/assets.rs"},{"col":10,"line":304,"path":"src/assets.rs"},{"col":52,"line":319,"path":"src/assets.rs"},{"col":10,"line":330,"path":"src/assets.rs"},{"col":10,"line":349,"path":"src/assets.rs"},{"col":10,"line":364,"path":"src/assets.rs"},{"col":6,"line":401,"path":"src/assets.rs"},{"col":6,"line":414,"path":"src/assets.rs"},{"col":45,"line":35,"path":"src/assets/assets_metadata.rs"},{"col":45,"line":52,"path":"src/assets/assets_metadata.rs"},{"col":6,"line":21,"path":"src/assets/build_assets/acknowledgements.rs"},{"col":48,"line":60,"path":"src/assets/build_assets/acknowledgements.rs"},{"col":34,"line":70,"path":"src/assets/build_assets/acknowledgements.rs"},{"col":35,"line":75,"path":"src/assets/build_assets/acknowledgements.rs"},{"col":21,"line":69,"path":"src/bin/bat/app.rs"},{"col":10,"line":134,"path":"src/bin/bat/app.rs"},{"col":71,"line":199,"path":"src/bin/bat/app.rs"},{"col":47,"line":263,"path":"src/bin/bat/app.rs"},{"col":29,"line":533,"path":"src/bin/bat/app.rs"},{"col":35,"line":623,"path":"src/bin/bat/app.rs"},{"col":32,"line":634,"path":"src/bin/bat/app.rs"},{"col":42,"line":12,"path":"src/bin/bat/assets.rs"},{"col":6,"line":23,"path":"src/bin/bat/assets.rs"},{"col":53,"line":52,"path":"src/bin/bat/assets.rs"},{"col":46,"line":32,"path":"src/bin/bat/config.rs"},{"col":6,"line":67,"path":"src/bin/bat/main.rs"},{"col":79,"line":100,"path":"src/bin/bat/main.rs"},{"col":6,"line":207,"path":"src/bin/bat/main.rs"},{"col":57,"line":265,"path":"src/bin/bat/main.rs"},{"col":6,"line":294,"path":"src/bin/bat/main.rs"},{"col":13,"line":389,"path":"src/bin/bat/main.rs"},{"col":10,"line":43,"path":"src/controller.rs"},{"col":10,"line":52,"path":"src/controller.rs"},{"col":10,"line":148,"path":"src/controller.rs"},{"col":10,"line":221,"path":"src/controller.rs"},{"col":10,"line":258,"path":"src/controller.rs"},{"col":10,"line":196,"path":"src/input.rs"},{"col":37,"line":36,"path":"src/line_range.rs"},{"col":40,"line":40,"path":"src/line_range.rs"},{"col":40,"line":216,"path":"src/output.rs"},{"col":62,"line":255,"path":"src/output.rs"},{"col":32,"line":262,"path":"src/output.rs"},{"col":12,"line":10,"path":"src/pretty_printer.rs"},{"col":32,"line":293,"path":"src/pretty_printer.rs"},{"col":83,"line":298,"path":"src/pretty_printer.rs"},{"col":10,"line":97,"path":"src/printer.rs"},{"col":83,"line":98,"path":"src/printer.rs"},{"col":60,"line":100,"path":"src/printer.rs"},{"col":10,"line":109,"path":"src/printer.rs"},{"col":10,"line":132,"path":"src/printer.rs"},{"col":85,"line":136,"path":"src/printer.rs"},{"col":61,"line":140,"path":"src/printer.rs"},{"col":10,"line":151,"path":"src/printer.rs"},{"col":10,"line":232,"path":"src/printer.rs"},{"col":10,"line":364,"path":"src/printer.rs"},{"col":88,"line":373,"path":"src/printer.rs"},{"col":79,"line":410,"path":"src/printer.rs"},{"col":10,"line":429,"path":"src/printer.rs"},{"col":10,"line":438,"path":"src/printer.rs"},{"col":10,"line":456,"path":"src/printer.rs"},{"col":10,"line":494,"path":"src/printer.rs"},{"col":84,"line":603,"path":"src/printer.rs"},{"col":60,"line":620,"path":"src/printer.rs"},{"col":10,"line":663,"path":"src/printer.rs"},{"col":29,"line":68,"path":"src/style.rs"},{"col":29,"line":225,"path":"src/style.rs"},{"col":28,"line":230,"path":"src/style.rs"},{"col":19,"line":13,"path":"src/syntax_mapping.rs"},{"col":49,"line":40,"path":"src/syntax_mapping.rs"},{"col":68,"line":119,"path":"src/syntax_mapping.rs"},{"col":83,"line":126,"path":"src/syntax_mapping.rs"},{"col":84,"line":56,"path":"src/syntax_mapping/ignored_suffixes.rs"},{"col":29,"line":58,"path":"src/syntax_mapping/ignored_suffixes.rs"}],"def":null,"oracle":[{"col":45,"line":73,"path":"src/assets.rs"},{"col":37,"line":92,"path":"src/assets.rs"},{"col":35,"line":105,"path":"src/assets.rs"},{"col":10,"line":155,"path":"src/assets.rs"},{"col":10,"line":222,"path":"src/assets.rs"},{"col":10,"line":283,"path":"src/assets.rs"},{"col":10,"line":293,"path":"src/assets.rs"},{"col":10,"line":304,"path":"src/assets.rs"},{"col":52,"line":319,"path":"src/assets.rs"},{"col":10,"line":330,"path":"src/assets.rs"},{"col":10,"line":349,"path":"src/assets.rs"},{"col":10,"line":364,"path":"src/assets.rs"},{"col":6,"line":401,"path":"src/assets.rs"},{"col":6,"line":414,"path":"src/assets.rs"},{"col":45,"line":35,"path":"src/assets/assets_metadata.rs"},{"col":45,"line":52,"path":"src/assets/assets_metadata.rs"},{"col":6,"line":19,"path":"src/assets/build_assets.rs"},{"col":75,"line":39,"path":"src/assets/build_assets.rs"},{"col":6,"line":70,"path":"src/assets/build_assets.rs"},{"col":55,"line":94,"path":"src/assets/build_assets.rs"},{"col":6,"line":111,"path":"src/assets/build_assets.rs"},{"col":6,"line":150,"path":"src/assets/build_assets.rs"},{"col":6,"line":169,"path":"src/assets/build_assets.rs"},{"col":6,"line":21,"path":"src/assets/build_assets/acknowledgements.rs"},{"col":48,"line":60,"path":"src/assets/build_assets/acknowledgements.rs"},{"col":34,"line":70,"path":"src/assets/build_assets/acknowledgements.rs"},{"col":35,"line":75,"path":"src/assets/build_assets/acknowledgements.rs"},{"col":30,"line":48,"path":"src/assets/lazy_theme_set.rs"},{"col":50,"line":64,"path":"src/assets/lazy_theme_set.rs"},{"col":34,"line":19,"path":"src/assets/serialized_syntax_set.rs"},{"col":21,"line":69,"path":"src/bin/bat/app.rs"},{"col":10,"line":134,"path":"src/bin/bat/app.rs"},{"col":71,"line":199,"path":"src/bin/bat/app.rs"},{"col":47,"line":263,"path":"src/bin/bat/app.rs"},{"col":29,"line":533,"path":"src/bin/bat/app.rs"},{"col":35,"line":623,"path":"src/bin/bat/app.rs"},{"col":32,"line":634,"path":"src/bin/bat/app.rs"},{"col":42,"line":12,"path":"src/bin/bat/assets.rs"},{"col":6,"line":23,"path":"src/bin/bat/assets.rs"},{"col":53,"line":52,"path":"src/bin/bat/assets.rs"},{"col":46,"line":32,"path":"src/bin/bat/config.rs"},{"col":6,"line":67,"path":"src/bin/bat/main.rs"},{"col":79,"line":100,"path":"src/bin/bat/main.rs"},{"col":6,"line":207,"path":"src/bin/bat/main.rs"},{"col":57,"line":265,"path":"src/bin/bat/main.rs"},{"col":6,"line":294,"path":"src/bin/bat/main.rs"},{"col":13,"line":389,"path":"src/bin/bat/main.rs"},{"col":10,"line":43,"path":"src/controller.rs"},{"col":10,"line":52,"path":"src/controller.rs"},{"col":10,"line":148,"path":"src/controller.rs"},{"col":10,"line":221,"path":"src/controller.rs"},{"col":10,"line":258,"path":"src/controller.rs"},{"col":10,"line":196,"path":"src/input.rs"},{"col":37,"line":36,"path":"src/line_range.rs"},{"col":40,"line":40,"path":"src/line_range.rs"},{"col":40,"line":216,"path":"src/output.rs"},{"col":62,"line":255,"path":"src/output.rs"},{"col":32,"line":262,"path":"src/output.rs"},{"col":12,"line":10,"path":"src/pretty_printer.rs"},{"col":32,"line":293,"path":"src/pretty_printer.rs"},{"col":83,"line":298,"path":"src/pretty_printer.rs"},{"col":10,"line":97,"path":"src/printer.rs"},{"col":83,"line":98,"path":"src/printer.rs"},{"col":60,"line":100,"path":"src/printer.rs"},{"col":10,"line":109,"path":"src/printer.rs"},{"col":10,"line":132,"path":"src/printer.rs"},{"col":85,"line":136,"path":"src/printer.rs"},{"col":61,"line":140,"path":"src/printer.rs"},{"col":10,"line":151,"path":"src/printer.rs"},{"col":10,"line":232,"path":"src/printer.rs"},{"col":10,"line":364,"path":"src/printer.rs"},{"col":88,"line":373,"path":"src/printer.rs"},{"col":79,"line":410,"path":"src/printer.rs"},{"col":10,"line":429,"path":"src/printer.rs"},{"col":10,"line":438,"path":"src/printer.rs"},{"col":10,"line":456,"path":"src/printer.rs"},{"col":10,"line":494,"path":"src/printer.rs"},{"col":84,"line":603,"path":"src/printer.rs"},{"col":60,"line":620,"path":"src/printer.rs"},{"col":10,"line":663,"path":"src/printer.rs"},{"col":29,"line":68,"path":"src/style.rs"},{"col":29,"line":225,"path":"src/style.rs"},{"col":28,"line":230,"path":"src/style.rs"},{"col":19,"line":13,"path":"src/syntax_mapping.rs"},{"col":49,"line":40,"path":"src/syntax_mapping.rs"},{"col":68,"line":119,"path":"src/syntax_mapping.rs"},{"col":83,"line":126,"path":"src/syntax_mapping.rs"},{"col":84,"line":56,"path":"src/syntax_mapping/ignored_suffixes.rs"},{"col":29,"line":58,"path":"src/syntax_mapping/ignored_suffixes.rs"}],"site":{"byte":1518,"in_macro":false,"name":"Result","pos":{"col":10,"line":54,"path":"src/error.rs"},"role":"Decl"},"usages":{"fn_":10,"fp":0,"tp":79}},
         {"def":null,"oracle":[{"col":36,"line":246,"path":"src/printer.rs"}],"site":{"byte":3845,"in_macro":false,"name":"numbers","pos":{"col":12,"line":121,"path":"src/style.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":0}},
         {"def":null,"oracle":[{"col":64,"line":15,"path":"src/preprocessor.rs"},{"col":65,"line":37,"path":"src/preprocessor.rs"},{"col":61,"line":144,"path":"src/preprocessor.rs"}],"site":{"byte":10064,"in_macro":false,"name":"index_past_end","pos":{"col":12,"line":339,"path":"src/vscreen.rs"},"role":"Decl"},"usages":{"fn_":3,"fp":0,"tp":0}}
@@ -226,27 +214,27 @@
       "sha": "408801f2a768a75f2db5b3608d9d2edac8406b20",
       "summary": {
         "def": {
-          "agree": 108,
+          "agree": 110,
           "both_empty": 48,
           "external": 119,
           "extra": 0,
           "import": 9,
-          "missed": 15,
+          "missed": 13,
           "wrong": 1
         },
-        "def_precision": 0.9908256880733946,
-        "def_recall": 0.8709677419354839,
+        "def_precision": 0.990990990990991,
+        "def_recall": 0.8870967741935484,
         "excluded_cfg": 0,
         "excluded_macro": 0,
         "excluded_oracle_blind": 0,
         "excluded_trait_impl": 2,
         "sites": 400,
         "usage_precision": 1.0,
-        "usage_recall": 0.925,
+        "usage_recall": 0.9321428571428572,
         "usages": {
-          "fn_": 21,
+          "fn_": 19,
           "fp": 0,
-          "tp": 259
+          "tp": 261
         }
       }
     },
@@ -327,12 +315,10 @@
         {"def":"Missed","oracle":[{"col":25,"line":5,"path":"src/alias.rs"}],"site":{"byte":128,"in_macro":false,"name":"src","pos":{"col":26,"line":5,"path":"src/alias.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":6,"line":15,"path":"src/analyzer.rs"}],"site":{"byte":446,"in_macro":false,"name":"run","pos":{"col":7,"line":15,"path":"src/analyzer.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":17,"line":86,"path":"src/setting.rs"}],"site":{"byte":16587,"in_macro":false,"name":"conflicts","pos":{"col":29,"line":562,"path":"src/analyzer.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":17,"line":19,"path":"src/token.rs"}],"site":{"byte":3540,"in_macro":false,"name":"error","pos":{"col":12,"line":141,"path":"src/attribute.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":9,"line":9,"path":"src/clean.rs"}],"def":"Wrong","site":{"byte":536,"in_macro":false,"name":"ParentDir","pos":{"col":16,"line":22,"path":"src/clean.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":17,"line":10,"path":"src/modulepath.rs"}],"site":{"byte":3640,"in_macro":false,"name":"join","pos":{"col":37,"line":138,"path":"src/compiler.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":6,"line":47,"path":"src/completer.rs"}],"site":{"byte":3929,"in_macro":false,"name":"candidate_recipes","pos":{"col":36,"line":134,"path":"src/completer.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":1,"line":1,"path":"src/error.rs"},{"col":1,"line":1,"path":"src/error.rs"}],"def":"Extra","site":{"byte":18726,"in_macro":false,"name":"error","pos":{"col":3,"line":694,"path":"src/config.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":14,"line":8,"path":"src/binding.rs"}],"site":{"byte":7511,"in_macro":false,"name":"eager","pos":{"col":27,"line":251,"path":"src/evaluator.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":14,"line":5,"path":"src/disabled.rs"}],"site":{"byte":7610,"in_macro":false,"name":"modules","pos":{"col":29,"line":263,"path":"src/invocation_parser.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":1,"line":1,"path":"src/print.rs"},{"col":1,"line":1,"path":"src/print.rs"}],"def":"Extra","site":{"byte":10238,"in_macro":false,"name":"print","pos":{"col":19,"line":372,"path":"src/justfile.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":18,"line":212,"path":"src/lib.rs"}],"site":{"byte":6163,"in_macro":false,"name":"src","pos":{"col":33,"line":212,"path":"src/lib.rs"},"role":"Ref"},"usages":null},
@@ -342,9 +328,7 @@
         {"def":"Missed","oracle":[{"col":12,"line":41,"path":"src/parser.rs"}],"site":{"byte":24820,"in_macro":false,"name":"src","pos":{"col":68,"line":848,"path":"src/parser.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":12,"line":41,"path":"src/parser.rs"}],"site":{"byte":43996,"in_macro":false,"name":"src","pos":{"col":61,"line":1529,"path":"src/parser.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":6,"line":1910,"path":"src/parser.rs"}],"def":"Extra","site":{"byte":78505,"in_macro":false,"name":"test","pos":{"col":3,"line":3041,"path":"src/parser.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":17,"line":107,"path":"src/settings.rs"}],"site":{"byte":15671,"in_macro":false,"name":"skip_recipes","pos":{"col":45,"line":579,"path":"src/recipe.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":14,"line":6,"path":"src/interpreter.rs"}],"site":{"byte":2675,"in_macro":false,"name":"command","pos":{"col":19,"line":74,"path":"src/settings.rs"},"role":"Ref"},"usages":null},
-        {"def":"Missed","oracle":[{"col":17,"line":194,"path":"src/justfile.rs"}],"site":{"byte":9440,"in_macro":false,"name":"run","pos":{"col":16,"line":366,"path":"src/subcommand.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":14,"line":7,"path":"src/list_entry.rs"}],"site":{"byte":23425,"in_macro":false,"name":"name","pos":{"col":55,"line":896,"path":"src/subcommand.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":14,"line":6,"path":"src/recipe.rs"}],"site":{"byte":25559,"in_macro":false,"name":"attributes","pos":{"col":30,"line":974,"path":"src/subcommand.rs"},"role":"Ref"},"usages":null},
         {"def":"Missed","oracle":[{"col":18,"line":3,"path":"tests/completions.rs"}],"site":{"byte":33,"in_macro":false,"name":"a","pos":{"col":19,"line":3,"path":"tests/completions.rs"},"role":"Ref"},"usages":null},
@@ -355,33 +339,33 @@
         {"cortex":[{"col":7,"line":36,"path":"src/evaluator.rs"},{"col":7,"line":221,"path":"src/evaluator.rs"},{"col":27,"line":272,"path":"src/evaluator.rs"},{"col":7,"line":324,"path":"src/evaluator.rs"},{"col":27,"line":324,"path":"src/evaluator.rs"},{"col":7,"line":857,"path":"src/evaluator.rs"}],"def":null,"oracle":[{"col":7,"line":36,"path":"src/evaluator.rs"},{"col":7,"line":221,"path":"src/evaluator.rs"},{"col":27,"line":272,"path":"src/evaluator.rs"},{"col":7,"line":324,"path":"src/evaluator.rs"},{"col":27,"line":324,"path":"src/evaluator.rs"},{"col":23,"line":799,"path":"src/evaluator.rs"},{"col":7,"line":857,"path":"src/evaluator.rs"}],"site":{"byte":207,"in_macro":false,"name":"is_dependency","pos":{"col":3,"line":7,"path":"src/evaluator.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":5}},
         {"cortex":[{"col":29,"line":87,"path":"src/function.rs"},{"col":3,"line":347,"path":"src/function.rs"},{"col":3,"line":351,"path":"src/function.rs"},{"col":9,"line":5,"path":"src/main.rs"}],"def":null,"oracle":[{"col":29,"line":87,"path":"src/function.rs"},{"col":3,"line":347,"path":"src/function.rs"},{"col":3,"line":351,"path":"src/function.rs"}],"site":{"byte":10561,"in_macro":false,"name":"env","pos":{"col":4,"line":313,"path":"src/function.rs"},"role":"Decl"},"usages":{"fn_":0,"fp":1,"tp":3}},
         {"cortex":[{"col":28,"line":85,"path":"src/node.rs"}],"def":null,"oracle":[{"col":28,"line":85,"path":"src/node.rs"},{"col":29,"line":66,"path":"src/recipe_resolver.rs"},{"col":34,"line":103,"path":"src/recipe_resolver.rs"},{"col":27,"line":124,"path":"src/recipe_resolver.rs"},{"col":60,"line":128,"path":"src/recipe_resolver.rs"},{"col":14,"line":44,"path":"src/unresolved_recipe.rs"},{"col":38,"line":210,"path":"src/unresolved_recipe.rs"}],"site":{"byte":375,"in_macro":false,"name":"last","pos":{"col":17,"line":15,"path":"src/namepath.rs"},"role":"Decl"},"usages":{"fn_":6,"fp":0,"tp":1}},
-        {"cortex":[{"col":7,"line":34,"path":"src/cache.rs"},{"col":7,"line":13,"path":"src/cache_entry.rs"},{"col":7,"line":24,"path":"src/cache_lock.rs"},{"col":15,"line":208,"path":"src/compiler.rs"},{"col":22,"line":804,"path":"src/error.rs"},{"col":5,"line":6,"path":"src/filesystem.rs"},{"col":11,"line":23,"path":"src/filesystem.rs"},{"col":5,"line":33,"path":"src/filesystem.rs"},{"col":11,"line":46,"path":"src/filesystem.rs"},{"col":11,"line":62,"path":"src/filesystem.rs"},{"col":5,"line":72,"path":"src/filesystem.rs"},{"col":9,"line":13,"path":"src/hash.rs"},{"col":7,"line":378,"path":"src/subcommand.rs"}],"def":null,"oracle":[{"col":15,"line":208,"path":"src/compiler.rs"}],"site":{"byte":202,"in_macro":false,"name":"source","pos":{"col":5,"line":8,"path":"src/search_error.rs"},"role":"Decl"},"usages":{"fn_":0,"fp":12,"tp":1}},
+        {"cortex":[{"col":15,"line":208,"path":"src/compiler.rs"},{"col":22,"line":804,"path":"src/error.rs"}],"def":null,"oracle":[{"col":15,"line":208,"path":"src/compiler.rs"}],"site":{"byte":202,"in_macro":false,"name":"source","pos":{"col":5,"line":8,"path":"src/search_error.rs"},"role":"Decl"},"usages":{"fn_":0,"fp":1,"tp":1}},
         {"cortex":[{"col":28,"line":145,"path":"src/search.rs"}],"def":null,"site":{"byte":1211,"in_macro":false,"name":"TempdirIo","pos":{"col":3,"line":36,"path":"src/search_error.rs"},"role":"Decl"},"usages":{"fn_":0,"fp":1,"tp":0}}
       ],
       "seed": 1,
       "sha": "7b7b51bec9359a5b4a76321018db65d07978fecc",
       "summary": {
         "def": {
-          "agree": 187,
+          "agree": 191,
           "both_empty": 5,
           "external": 72,
           "extra": 3,
           "import": 10,
-          "missed": 20,
+          "missed": 16,
           "wrong": 3
         },
-        "def_precision": 0.9689119170984456,
-        "def_recall": 0.8904761904761904,
+        "def_precision": 0.9695431472081218,
+        "def_recall": 0.9095238095238095,
         "excluded_cfg": 0,
         "excluded_macro": 0,
         "excluded_oracle_blind": 0,
         "excluded_trait_impl": 2,
         "sites": 400,
-        "usage_precision": 0.9060402684563759,
+        "usage_precision": 0.9782608695652174,
         "usage_recall": 0.9375,
         "usages": {
           "fn_": 9,
-          "fp": 14,
+          "fp": 3,
           "tp": 135
         }
       }
