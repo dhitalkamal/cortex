@@ -131,6 +131,26 @@ fn pick_deterministic_and_seed_sensitive() {
     assert_ne!(a, pick(&all, 10, 8));
 }
 
+// a site's draw depends on itself only: taking one candidate out of the pool
+// changes at most one pick, so reclassifying a few sites does not reshuffle
+// the whole sample and before/after numbers stay comparable
+#[test]
+fn pick_is_stable_when_the_pool_changes() {
+    let all = many(200);
+    let a = pick(&all, 40, 3);
+    for drop in [0, 57, 150, 199] {
+        let fewer: Vec<_> = all
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != drop)
+            .map(|(_, s)| s.clone())
+            .collect();
+        let b = pick(&fewer, 40, 3);
+        let lost = a.iter().filter(|s| !b.contains(s)).count();
+        assert!(lost <= 1, "dropping {drop} changed {lost} picks");
+    }
+}
+
 #[test]
 fn pick_sorted_unique_and_saturates() {
     let all = many(60);

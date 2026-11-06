@@ -190,17 +190,23 @@ fn splitmix64(state: &mut u64) -> u64 {
 
 /// deterministic sample of up to n sites; same (sites, n, seed) -> same output on every machine
 pub fn pick(sites: &[Site], n: usize, seed: u64) -> Vec<Site> {
-    let len = sites.len();
-    let take = n.min(len);
-    let mut idx: Vec<usize> = (0..len).collect();
-    let mut state = seed;
-    // partial fisher-yates: only the first `take` slots get shuffled
-    for i in 0..take {
-        let span = (len - i) as u64;
-        let j = i + (splitmix64(&mut state) % span) as usize;
-        idx.swap(i, j);
-    }
-    let mut out: Vec<Site> = idx[..take].iter().map(|&i| sites[i].clone()).collect();
+    // rank each site by a seeded hash of where it is and keep the lowest n:
+    // a site's draw depends on itself only, so a change to the pool (a site
+    // reclassified, a file edited) moves only the sites it touches
+    let mut ranked: Vec<(u64, &Site)> = sites.iter().map(|s| (rank(s, seed), s)).collect();
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.pos.cmp(&b.1.pos)));
+    let mut out: Vec<Site> = ranked.into_iter().take(n).map(|(_, s)| s.clone()).collect();
     out.sort_by(|a, b| a.pos.cmp(&b.pos));
     out
+}
+
+/// fnv-1a over the site's path and byte, mixed with the seed
+fn rank(site: &Site, seed: u64) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in site.pos.path.bytes().chain(site.byte.to_le_bytes()) {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    let mut state = h ^ seed;
+    splitmix64(&mut state)
 }
