@@ -2,7 +2,8 @@
 //! `impl From<T> for U` behind it. The target type `U` is not inferred here,
 //! so only a type with exactly one such impl in the project gets an answer.
 
-use super::infer_nodes::{deref_type_name, method_call_at};
+use super::infer_nodes::method_call_at;
+use super::infer_wrap::canon_type;
 use super::Engine;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
@@ -65,6 +66,7 @@ impl Engine {
         if arg.starts_with('&') {
             return None;
         }
-        deref_type_name(arg).map(|(name, _)| name)
+        // the same canonical form receiver types are carried in
+        canon_type(arg, &|h| self.is_project_path_head(h))
     }
 }
