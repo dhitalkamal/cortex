@@ -167,7 +167,9 @@ impl Lang {
     pub fn returns_query(&self) -> &'static str {
         match self {
             Lang::Rust => {
-                "(function_item name: (identifier) @fname return_type: (type_identifier) @ret)"
+                "(function_item name: (identifier) @fname return_type: (type_identifier) @ret)\n\
+                 (function_item name: (identifier) @fname \
+                    return_type: (reference_type type: (type_identifier) @ret))"
             }
             // python: a `def` with a `-> Type` annotation. methods (defs inside a
             // class) use the same node, so container-keying falls out of container_of.
