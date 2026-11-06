@@ -72,3 +72,16 @@ fn use_self_in_a_group_names_the_module() {
     assert_eq!(p.goto(f, "error::|Closed;"), at("src/mock/error.rs", 1));
     assert_eq!(p.goto(f, "-> |Error"), at("src/mock/error.rs", 2));
 }
+
+#[test]
+fn a_binary_target_in_the_package_does_not_share_the_libraries_modules() {
+    let p = Proj::new(&[
+        ("Cargo.toml", "[package]\nname = \"app\"\n"),
+        ("src/lib.rs", "pub mod assets;\npub mod ctl;\n"),
+        ("src/assets.rs", "pub struct A;\n"),
+        ("src/ctl.rs", "use crate::assets::*;\n"),
+        ("src/bin/app/main.rs", "mod assets;\nfn main() {}\n"),
+        ("src/bin/app/assets.rs", "pub struct B;\n"),
+    ]);
+    assert_eq!(p.goto("src/ctl.rs", "use crate::|assets::*"), at("src/assets.rs", 1));
+}

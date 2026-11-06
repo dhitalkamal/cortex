@@ -66,6 +66,7 @@ mod mutate;
 mod refactor;
 mod path_goto;
 mod self_keyword;
+mod syntax_goto;
 
 /// A language activated in this session: its grammar, tags query, and (if the
 /// grammar's highlight query is valid) a highlight configuration, built on first

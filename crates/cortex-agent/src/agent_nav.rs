@@ -2,7 +2,7 @@
 //! agent or an editor can act on.
 
 use cortex_core::index::Index;
-use cortex_core::{FileId, Symbol};
+use cortex_core::{FileId, Symbol, SymbolRole};
 
 use crate::agent::Agent;
 use crate::types::Location;
@@ -59,6 +59,13 @@ impl Agent {
             }
             return out;
         }
+        let via_syntax = self.engine.syntax_targets(file, byte);
+        if !via_syntax.is_empty() {
+            return via_syntax
+                .iter()
+                .flat_map(|d| self.definition_locations(d))
+                .collect();
+        }
         // A plain symbol under the cursor resolves through the graph; a method
         // call (nothing captured there) resolves by the receiver's type.
         let via_graph: Vec<Location> = match self.engine.graph().symbol_at(file, byte) {
@@ -67,6 +74,9 @@ impl Agent {
                 .graph()
                 .resolve(s)
                 .iter()
+                // an outside enum's glob (`use E::*`) only says the name may
+                // come from there, which is not a definition
+                .filter(|d| !(d.role == SymbolRole::Import && d.name == "*"))
                 .flat_map(|d| self.definition_locations(d))
                 .collect(),
             None => vec![],
