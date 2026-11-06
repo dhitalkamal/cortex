@@ -30,6 +30,16 @@ impl<'g> Index<'g> {
         // cross-language files may share a module path, but candidates are
         // language-filtered, so they never produce a cross-language match.
         let precise = !target_files.is_empty();
+        // rust: every import comes from a crate outside the workspace, so no
+        // project item of the same name is the one meant
+        if !precise
+            && lang == Some(Lang::Rust)
+            && imports
+                .iter()
+                .all(|imp| self.is_outside_crate_import(reference.file, imp))
+        {
+            return imports.to_vec();
+        }
         let found: Vec<&Symbol> = candidates
             .iter()
             .copied()

@@ -149,6 +149,21 @@ impl<'g> Index<'g> {
         self.graph.is_crate(head) && self.graph.crate_of(import.file) != Some(head)
     }
 
+    /// A rust import whose path starts at a crate that is not part of the
+    /// workspace (`std`, `nix`): not `crate` / `self` / `super`, not a
+    /// workspace crate, and no loaded module of that written path.
+    pub(super) fn is_outside_crate_import(&self, file: FileId, import: &Symbol) -> bool {
+        let Some(module) = import.module.as_deref() else {
+            return false;
+        };
+        let head = module.split("::").next().unwrap_or(module);
+        !matches!(head, "crate" | "self" | "super")
+            && !self.graph.is_crate(head)
+            && !self
+                .qualified_target(file, module)
+                .is_some_and(|t| self.modules.contains_key(t.as_slice()))
+    }
+
     /// Imports that bring each definition into another file, keyed by the
     /// definition's (file, start byte): one per importing line. Kept apart
     /// from `Resolution` so diagnostics do not pay for it.
@@ -202,14 +217,28 @@ impl<'g> Index<'g> {
     }
 
     /// The files of the loaded module a rust path names (`crate::a`, a
-    /// workspace crate's name), as written in `file`. A crate root with both
-    /// a library and a binary root is the library's.
+    /// workspace crate's name), as written in `file`. A package with a
+    /// library and binary targets keys both under one crate, so the files
+    /// that share `file`'s own target win, then a library root.
     pub fn rust_path_files(&self, file: FileId, path: &str) -> Vec<FileId> {
         let mut files: Vec<FileId> = self
             .qualified_target(file, path)
             .and_then(|t| self.modules.get(t.as_slice()))
             .cloned()
             .unwrap_or_default();
+        if files.len() > 1 {
+            let paths: HashMap<FileId, &str> = self
+                .graph
+                .raw_paths()
+                .map(|(f, p)| (*f, p.as_str()))
+                .collect();
+            let root = |f: &FileId| paths.get(f).and_then(|p| target_root(p, &paths));
+            let mine = root(&file);
+            let same: Vec<FileId> = files.iter().copied().filter(|f| root(f) == mine).collect();
+            if !same.is_empty() {
+                files = same;
+            }
+        }
         if files.len() > 1 {
             let lib: Vec<FileId> = files
                 .iter()
@@ -227,4 +256,18 @@ impl<'g> Index<'g> {
         files.sort_unstable();
         files
     }
+}
+
+/// The directory of the nearest `lib.rs` / `main.rs` at or above a file: the
+/// root of the cargo target it belongs to.
+fn target_root<'p>(path: &'p str, all: &HashMap<FileId, &str>) -> Option<&'p str> {
+    let mut dir = path;
+    while let Some((head, _)) = dir.rsplit_once('/') {
+        let has = |name: &str| all.values().any(|p| p.strip_prefix(head) == Some(name));
+        if has("/lib.rs") || has("/main.rs") {
+            return Some(head);
+        }
+        dir = head;
+    }
+    None
 }
