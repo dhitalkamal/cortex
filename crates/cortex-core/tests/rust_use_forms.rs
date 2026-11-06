@@ -99,3 +99,15 @@ fn messages_many(files: &[(&str, &str)]) -> Vec<String> {
     engine.load_files(files.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect());
     engine.diagnostics().into_iter().map(|d| d.message).collect()
 }
+
+#[test]
+fn a_group_self_import_used_beside_a_same_named_local() {
+    // ripgrep's regex/src/ast.rs: `fn f(ast: &ast::ClassSet)`, the path head
+    // is the imported module even though a local of that name is in scope
+    let msgs = messages(
+        "use regex_syntax::ast::{self, Ast};\n\
+         pub fn a(x: &Ast) -> usize { b(x) }\n\
+         pub fn b(ast: &ast::ClassSet) -> usize { let _ = ast; 0 }\n",
+    );
+    assert!(msgs.is_empty(), "unexpected: {msgs:?}");
+}

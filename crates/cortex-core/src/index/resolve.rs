@@ -118,6 +118,13 @@ impl<'g> Index<'g> {
             .copied()
             // python: a method is reached through an object, never by bare name
             .filter(|d| !(python && d.kind == SymbolKind::Method))
+            // rust: a path qualifier (`ast` in `ast::Item`) is never a local
+            // variable; generic params are bindings too but capitalized
+            .filter(|d| {
+                !(reference.kind == SymbolKind::PathRef
+                    && d.kind == SymbolKind::Binding
+                    && d.name.starts_with(|c: char| c.is_lowercase()))
+            })
             .filter_map(|d| d.scope.map(|(lo, hi)| (d, lo, hi)))
             .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
             // python: a later def of the same name in one scope rebinds it, so
