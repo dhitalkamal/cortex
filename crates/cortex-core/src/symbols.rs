@@ -338,8 +338,7 @@ pub fn extract_range(
     // a shorthand field pattern (`let Point { x, .. }`) is a field use and a
     // new local at the same bytes: both are real, so the use stays
     let shorthand = |s: &Symbol| {
-        s.role == SymbolRole::MemberRef
-            && s.module.as_deref() == Some(crate::member_refs::SHORTHAND)
+        s.role == SymbolRole::MemberRef && crate::member_refs::is_shorthand(s.module.as_deref())
     };
     out.retain(|s| {
         s.role == SymbolRole::Def
