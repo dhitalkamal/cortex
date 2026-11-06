@@ -44,8 +44,20 @@ impl Agent {
         if !via_graph.is_empty() {
             return via_graph;
         }
-        self.engine
+        let via_type: Vec<Location> = self
+            .engine
             .resolve_method_call(file, byte)
+            .iter()
+            .map(|d| self.location(d))
+            .collect();
+        if !via_type.is_empty() {
+            return via_type;
+        }
+        // last: a member use the index already pinned (a field key in a
+        // struct literal or pattern); find-usages counts the same ones
+        self.engine
+            .graph()
+            .member_definitions(file, byte)
             .iter()
             .map(|d| self.location(d))
             .collect()

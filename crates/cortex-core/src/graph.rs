@@ -372,6 +372,29 @@ impl Graph {
             .find(|s| s.role != SymbolRole::MemberRef && s.contains(byte))
     }
 
+    /// The definitions the member use under a cursor precisely reaches: the
+    /// field behind `Config { glob: .. }`, narrowed the way find-usages is.
+    /// Empty when there is no member use there or its receiver type is
+    /// unknown (no guessing among same-named members).
+    pub fn member_definitions(&self, file: FileId, byte: usize) -> Vec<Symbol> {
+        let Some(m) = self
+            .files
+            .get(&file)
+            .into_iter()
+            .flatten()
+            .find(|s| s.role == SymbolRole::MemberRef && s.contains(byte))
+        else {
+            return vec![];
+        };
+        let index = crate::index::Index::new(self);
+        index
+            .member_targets(m)
+            .precise
+            .into_iter()
+            .cloned()
+            .collect()
+    }
+
     /// The imports (`use`, `pub use`, `from x import`) that bring `def` into
     /// another file.
     pub fn importers(&self, def: &Symbol) -> Vec<Symbol> {
