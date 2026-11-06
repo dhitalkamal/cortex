@@ -165,13 +165,15 @@ impl Agent {
             .usages_in(index, def)
             .into_iter()
             .map(|u| self.location(&u));
-        let maybe = graph
-            .possible_usages_in(index, def)
-            .into_iter()
-            .map(|u| Location {
-                kind: Some("maybe"),
-                ..self.location(&u)
-            });
-        exact.chain(maybe).collect()
+        // calls through a generic bound or on a tuple type like goto does
+        let (typed, rest) = self
+            .engine
+            .split_bound_uses(def, graph.possible_usages_in(index, def));
+        let typed = typed.into_iter().map(|u| self.location(&u));
+        let maybe = rest.into_iter().map(|u| Location {
+            kind: Some("maybe"),
+            ..self.location(&u)
+        });
+        exact.chain(typed).chain(maybe).collect()
     }
 }

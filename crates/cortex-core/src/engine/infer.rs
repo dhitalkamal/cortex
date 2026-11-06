@@ -42,8 +42,15 @@ impl Engine {
                 None => return vec![],
             },
         };
+        let member_name = state.rope.byte_slice(member.byte_range()).to_string();
+        let lang = state.lang;
+        // a tuple value reaches the impl for a tuple of its arity
+        if lang == Lang::Rust && !want_field && recv.kind() == "tuple_expression" {
+            return self.tuple_impl_methods(&member_name, recv.named_child_count());
+        }
         let Some(ty) = self
             .infer_expr(file, recv, 0)
+            .or_else(|| self.destructured_self_element(file, recv))
             .and_then(|t| self.through_alias(file, recv.start_byte(), &t))
         else {
             return vec![];
@@ -52,8 +59,12 @@ impl Engine {
         if is_wrapped(&ty) {
             return vec![];
         }
-        let member_name = state.rope.byte_slice(member.byte_range()).to_string();
-        let lang = state.lang;
+        // a type parameter has no methods of its own: its bounds' do
+        if lang == Lang::Rust && !want_field {
+            if let Some(found) = self.bound_methods(file, member, &ty, &member_name) {
+                return found;
+            }
+        }
         // a type name is not unique across languages (a python `Config` and a ts
         // `Config` are unrelated), so constrain the member to the caller's language.
         self.graph

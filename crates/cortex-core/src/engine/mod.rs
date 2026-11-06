@@ -57,10 +57,13 @@ fn package_json_dir(path: &str) -> Option<String> {
     }
 }
 
+mod bound_uses;
 mod infer;
+mod infer_bounds;
 mod infer_lookup;
 mod infer_nodes;
 mod infer_pat;
+mod infer_tuples;
 mod infer_wrap;
 mod keyword_uses;
 mod lint;
