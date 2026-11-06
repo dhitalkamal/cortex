@@ -72,12 +72,14 @@ fn walk(dir: &std::path::Path, rel: &str, stack: &mut Vec<Owned>, out: &mut Vec<
                 walk(&path, &child, stack, out);
             }
         } else if let Some(p) = path.to_str() {
-            // package.json (test runner) and tsconfig.json (path aliases) are
+            // package.json (test runner), tsconfig.json (path aliases), go.mod
+            // and Cargo.toml (module and crate names) are
             // not source but configure how the engine resolves names
             if cortex_core::workspace::should_index(&child)
                 || name == "package.json"
                 || name == "tsconfig.json"
                 || name == "go.mod"
+                || name == "Cargo.toml"
             {
                 if let Ok(text) = std::fs::read_to_string(&path) {
                     out.push((p.to_string(), text));

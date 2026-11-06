@@ -28,6 +28,9 @@ pub struct Graph {
     whole_program: bool,
     /// go.mod files as (raw dir, declared module path)
     go_mods: Vec<(String, String)>,
+    /// rust crates from Cargo.toml files as (manifest dir, crate name); empty
+    /// when no manifest was loaded, which keeps the crate-less behavior
+    crates: Vec<(String, String)>,
     /// ts path aliases from tsconfig.json files
     ts_aliases: PathAliases,
     /// test runners declared by package.json files
@@ -136,6 +139,38 @@ impl Graph {
             self.go_mods
                 .push((crate::module::raw_path_key(dir), module));
         }
+    }
+
+    /// Register a Cargo.toml (its directory and text): files under
+    /// `<dir>/src/` belong to the crate it names.
+    pub fn add_cargo_manifest(&mut self, dir: &str, text: &str) {
+        if let Some(name) = crate::cargo::crate_name(text) {
+            self.crates.push((crate::module::raw_path_key(dir), name));
+        }
+    }
+
+    /// The crate a file belongs to: the deepest manifest whose `src/` holds
+    /// it. Tests, examples and benches outside `src/` belong to none, so they
+    /// keep the crate-less behavior (and reach libraries by crate name).
+    pub(crate) fn crate_of(&self, file: FileId) -> Option<&str> {
+        let path = self.raw_paths.get(&file)?;
+        self.crates
+            .iter()
+            .filter(|(d, _)| {
+                let src = if d.is_empty() {
+                    "src/".to_string()
+                } else {
+                    format!("{d}/src/")
+                };
+                path.starts_with(&src)
+            })
+            .max_by_key(|(d, _)| d.len())
+            .map(|(_, n)| n.as_str())
+    }
+
+    /// Whether `name` is a crate of this workspace.
+    pub(crate) fn is_crate(&self, name: &str) -> bool {
+        self.crates.iter().any(|(_, n)| n == name)
     }
 
     /// The go.mod owning a raw directory: the deepest one at or above it, so

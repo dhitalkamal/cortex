@@ -145,6 +145,8 @@ pub struct Symbol {
     /// unresolved: a path head (`std` in `std::fs::read`, naming a crate or
     /// module cortex does not model) or a plain identifier use (a fn passed as
     /// a value, a name inside macro arguments, a `{name}` format capture).
+    /// On a rust import: an alias (`use a::B as C`), which binds `C` locally
+    /// when it cannot be followed by name.
     pub quiet: bool,
     /// Rust: the start byte of the innermost inline `mod x { .. }` body the
     /// symbol sits in, `None` at file level. An inline mod is its own

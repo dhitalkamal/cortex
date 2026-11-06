@@ -36,6 +36,17 @@ fn go_mod_dir(path: &str) -> Option<String> {
     Some(dir.trim_start_matches("./").to_string())
 }
 
+/// The directory of a file named `name` ("" at the root), `/` separated.
+fn dir_of_named(path: &str, name: &str) -> Option<String> {
+    let norm = path.replace('\\', "/");
+    let dir = match norm.rsplit_once('/') {
+        Some((dir, file)) if file == name => dir,
+        None if norm == name => "",
+        _ => return None,
+    };
+    Some(dir.trim_start_matches("./").to_string())
+}
+
 /// The directory of a package.json path ("" at the root), `/` separated.
 fn package_json_dir(path: &str) -> Option<String> {
     let norm = path.replace('\\', "/");
@@ -226,6 +237,11 @@ impl Engine {
             }
             if let Some(dir) = go_mod_dir(&path) {
                 self.graph.add_go_mod(&dir, &text);
+                continue;
+            }
+            // Cargo.toml names the rust crate whose src/ it sits above
+            if let Some(dir) = dir_of_named(&path, "Cargo.toml") {
+                self.graph.add_cargo_manifest(&dir, &text);
                 continue;
             }
             if let Some(dir) = package_json_dir(&path) {

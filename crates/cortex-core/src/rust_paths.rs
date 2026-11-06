@@ -8,6 +8,53 @@ use tree_sitter::Node;
 /// The qualifier of a rust reference that is the last segment of a path:
 /// `crate::a` for the `helper` in `crate::a::helper`. `None` for a bare name.
 pub(crate) fn qualifier(node: Node, rope: &Rope) -> Option<String> {
+    let local = local_qualifier(node, rope);
+    if !in_use_item(node) {
+        return local;
+    }
+    // inside a use tree the enclosing groups are part of the path:
+    // `use a::{b::c}` qualifies `b` by `a`, and `c` by `a::b`
+    match (group_prefix(node, rope), local) {
+        (Some(group), Some(l)) => Some(format!("{group}::{l}")),
+        (Some(group), None) => Some(group),
+        (None, l) => l,
+    }
+}
+
+/// The paths of the use groups around a node, outermost first, joined: the
+/// `a` of `use a::{b::c}`. A group whose own path holds the node is not a
+/// prefix of it (`routing` in `use x::routing::{..}` is qualified by `x`).
+fn group_prefix(node: Node, rope: &Rope) -> Option<String> {
+    let mut parts = Vec::new();
+    let mut cur = node;
+    while let Some(p) = cur.parent() {
+        if p.kind() == "use_declaration" {
+            break;
+        }
+        if p.kind() == "scoped_use_list" {
+            if let Some(path) = p.child_by_field_name("path") {
+                let holds =
+                    path.start_byte() <= node.start_byte() && node.end_byte() <= path.end_byte();
+                if !holds {
+                    parts.push(rope.byte_slice(path.byte_range()).to_string());
+                }
+            }
+        }
+        cur = p;
+    }
+    parts.reverse();
+    (!parts.is_empty()).then(|| parts.join("::"))
+}
+
+/// The head of a use group's path: `routing` in `use x::{routing::{a, b}}`.
+pub(crate) fn is_group_head(node: Node) -> bool {
+    node.parent().is_some_and(|p| {
+        p.kind() == "scoped_use_list" && p.child_by_field_name("path") == Some(node)
+    })
+}
+
+/// The qualifier written in the path itself: the `a::b` of `a::b::c`.
+fn local_qualifier(node: Node, rope: &Rope) -> Option<String> {
     let parent = node.parent().filter(|p| is_path(*p))?;
     if parent.child_by_field_name("name") != Some(node) {
         return None;
@@ -23,9 +70,9 @@ pub(crate) fn qualifier(node: Node, rope: &Rope) -> Option<String> {
     Some(text)
 }
 
-/// Whether a captured rust ref should be dropped: a name inside a `use` item
-/// (already recorded as an import), or an inner path segment like the `a` in
-/// `crate::a::helper`, which names a module rather than a value.
+/// Whether a captured rust ref should be dropped: the last name of a `use`
+/// path, which the import already records. Inner segments are kept (see
+/// `is_inner_segment`): the `a` in `crate::a::helper` is a use of module `a`.
 pub(crate) fn skip_ref(node: Node) -> bool {
     let Some(parent) = node.parent().filter(|p| p.kind() == "scoped_identifier") else {
         return false;
@@ -33,12 +80,24 @@ pub(crate) fn skip_ref(node: Node) -> bool {
     if parent.child_by_field_name("name") != Some(node) {
         return false;
     }
-    let inner_segment = parent
-        .parent()
-        .filter(|g| is_path(*g))
-        .and_then(|g| g.child_by_field_name("path"))
-        == Some(parent);
-    inner_segment || in_use_item(parent)
+    in_use_item(parent) && !is_inner_segment(node)
+}
+
+/// A name in the middle of a path: the `a` in `crate::a::helper` or
+/// `use x::a::f`. It names a module or type the path passes through, so it is
+/// a quiet use: resolved when it can be, never reported when it cannot
+/// (`std::fs::read`).
+pub(crate) fn is_inner_segment(node: Node) -> bool {
+    let Some(parent) = node.parent().filter(|p| is_path(*p)) else {
+        return false;
+    };
+    // the path of a longer path, or of a use group (`use x::routing::{..}`)
+    parent.child_by_field_name("name") == Some(node)
+        && parent
+            .parent()
+            .filter(|g| is_path(*g) || g.kind() == "scoped_use_list")
+            .and_then(|g| g.child_by_field_name("path"))
+            == Some(parent)
 }
 
 /// Whether a node is the leading `path` segment of a rust path: the `std` in
@@ -56,10 +115,16 @@ fn is_path(node: Node) -> bool {
 }
 
 fn in_use_item(node: Node) -> bool {
+    // between a name and its `use` item there are only use-tree nodes, so
+    // the walk stops at the first other ancestor: O(path), not O(tree depth),
+    // which matters because every captured identifier asks
     let mut current = node.parent();
     while let Some(n) = current {
-        if n.kind() == "use_declaration" {
-            return true;
+        match n.kind() {
+            "use_declaration" => return true,
+            "scoped_identifier" | "scoped_use_list" | "use_list" | "use_as_clause"
+            | "use_wildcard" => {}
+            _ => return false,
         }
         current = n.parent();
     }
@@ -112,8 +177,8 @@ pub(crate) fn skip_use(node: Node) -> bool {
         "enum_variant" | "mod_item" | "const_item" | "static_item" | "macro_definition"
     ) && parent.child_by_field_name("name") == Some(node);
     // a macro's name is captured by its own pattern (`ref.mname`)
-    let macro_name = parent.kind() == "macro_invocation"
-        && parent.child_by_field_name("macro") == Some(node);
+    let macro_name =
+        parent.kind() == "macro_invocation" && parent.child_by_field_name("macro") == Some(node);
     declares
         || macro_name
         || is_path(parent)

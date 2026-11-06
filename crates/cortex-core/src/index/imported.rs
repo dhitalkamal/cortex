@@ -1,0 +1,78 @@
+//! Resolving a name through the imports that bring it into a file: the
+//! imported module's definitions, rust re-export chains, js/ts barrels, and
+//! the local binding of an import the model cannot follow.
+
+use std::collections::HashSet;
+
+use super::Index;
+use crate::lang::Lang;
+use crate::types::{FileId, Symbol};
+
+impl<'g> Index<'g> {
+    /// The cross-file tail of `resolve_names`: the name is imported, so look
+    /// for its definition in the module the import names.
+    pub(super) fn resolve_imported(
+        &self,
+        reference: &Symbol,
+        imports: &[&'g Symbol],
+        candidates: &[&'g Symbol],
+        lang: Option<Lang>,
+        js_like: bool,
+    ) -> Vec<&'g Symbol> {
+        let target_files: HashSet<FileId> = imports
+            .iter()
+            .filter_map(|imp| imp.module.as_deref())
+            .filter_map(|prefix| self.target_module(reference.file, prefix))
+            .filter_map(|t| self.modules.get(t.as_slice()))
+            .flatten()
+            .copied()
+            .collect();
+        // cross-language files may share a module path, but candidates are
+        // language-filtered, so they never produce a cross-language match.
+        let precise = !target_files.is_empty();
+        let found: Vec<&Symbol> = candidates
+            .iter()
+            .copied()
+            .filter(|d| {
+                d.scope.is_none()
+                    && d.file != reference.file
+                    && (!precise || target_files.contains(&d.file))
+            })
+            .collect();
+        // rust: the imported module may only re-export the name (`pub use`)
+        if found.is_empty() && precise && lang == Some(Lang::Rust) {
+            let mut files: Vec<FileId> = target_files.into_iter().collect();
+            files.sort();
+            let through = self.rust_reexported(reference, &files, imports, candidates);
+            // a cross-crate import the model cannot follow (a crate-root
+            // `#[macro_export]` macro, an alias) binds like an external one
+            // and so does an alias (`use a::B as C`), whose original name the
+            // model does not keep (a quiet rust import)
+            if through.is_empty()
+                && imports
+                    .iter()
+                    .any(|i| i.quiet || self.is_cross_crate_import(i))
+            {
+                return imports.to_vec();
+            }
+            return through;
+        }
+        // js/ts: the imported module may be a barrel that re-exports the name
+        if found.is_empty() && precise && js_like {
+            let through: Vec<&Symbol> = self
+                .barrel_defs(&target_files, candidates)
+                .into_iter()
+                .filter(|d| d.file != reference.file)
+                .collect();
+            if !through.is_empty() {
+                return through;
+            }
+        }
+        // an import of an external module still binds its name: with no
+        // project definition behind it, the reference resolves to the import.
+        if found.is_empty() && lang.is_some_and(|l| l.imports_bind_locally()) {
+            return imports.to_vec();
+        }
+        found
+    }
+}
