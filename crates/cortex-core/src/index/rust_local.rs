@@ -35,6 +35,15 @@ impl<'g> Index<'g> {
             .map(|(i, _, _)| i)
     }
 
+    /// Whether an import's module path names files that are loaded.
+    pub(super) fn import_reaches_project(&self, file: FileId, import: &Symbol) -> bool {
+        import
+            .module
+            .as_deref()
+            .and_then(|m| self.target_module(file, m))
+            .is_some_and(|t| self.modules.contains_key(t.as_slice()))
+    }
+
     /// Module-level defs in the reference's file. An impl member is not a
     /// module-level name, so it never hides an import of the same name
     /// (`use std::fmt;` next to `fn fmt`); a `mod x;` lives in the module

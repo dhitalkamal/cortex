@@ -321,11 +321,19 @@ impl<'g> Index<'g> {
         if lang == Some(Lang::Rust) {
             if let Some(imp) = self.block_import(reference) {
                 let variant = self.imported_variant(reference, imp);
-                return if variant.is_empty() {
-                    vec![imp]
-                } else {
-                    variant
-                };
+                if !variant.is_empty() {
+                    return variant;
+                }
+                // followed like a module-level import, but only into loaded
+                // modules: `use std::io::Write` in a fn must not widen to a
+                // project `Write`
+                if self.import_reaches_project(reference.file, imp) {
+                    let found = self.resolve_imported(reference, &[imp], candidates, lang, false);
+                    if !found.is_empty() {
+                        return found;
+                    }
+                }
+                return vec![imp];
             }
         }
 
