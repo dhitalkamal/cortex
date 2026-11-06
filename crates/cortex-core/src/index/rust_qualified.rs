@@ -104,6 +104,29 @@ impl<'g> Index<'g> {
             if !narrowed.is_empty() {
                 return narrowed;
             }
+            // the module only re-exports the type (`grep::regex::X` where
+            // grep_regex's root does `pub use crate::matcher::X`): follow the
+            // re-export to the type, and keep the members in its file
+            if methods.len() > 1 {
+                let types: &[&Symbol] = self
+                    .defs
+                    .get(&(Some(crate::lang::Lang::Rust), ty))
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let homes: Vec<FileId> = self
+                    .defs_through_reexports(files, ty, types, &mut HashSet::new())
+                    .iter()
+                    .map(|d| d.file)
+                    .collect();
+                let narrowed: Vec<&Symbol> = methods
+                    .iter()
+                    .copied()
+                    .filter(|d| homes.contains(&d.file))
+                    .collect();
+                if !narrowed.is_empty() {
+                    return narrowed;
+                }
+            }
         }
         // the module did not hold the type (a crate root that only re-exports
         // it, ripgrep's two RegexMatcherBuilders): resolve the type name as

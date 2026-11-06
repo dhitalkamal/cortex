@@ -18,6 +18,7 @@ mod imported;
 mod members;
 mod resolve_all;
 pub(crate) use resolve_all::imports_from_enum;
+mod crate_aliases;
 mod rust_globs;
 mod rust_local;
 mod rust_mods;
@@ -181,6 +182,7 @@ impl<'g> Index<'g> {
                 }
             }
         }
+        crate_aliases::mirror_crate_aliases(graph, &crate_modules, &mut modules);
         Self {
             graph,
             defs,

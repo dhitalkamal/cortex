@@ -3,6 +3,7 @@
 
 pub mod builtins;
 mod cargo;
+mod crate_alias;
 pub mod engine;
 pub mod gitignore;
 pub mod graph;

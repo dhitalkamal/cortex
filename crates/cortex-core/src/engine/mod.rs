@@ -212,6 +212,8 @@ impl Engine {
         self.graph.set_file_lang(id, lang);
         self.graph.set_file_ifaces(id, go_iface_methods(lang, &tree, &rope));
         self.graph
+            .set_file_crate_aliases(id, crate::crate_alias::crate_aliases(lang, &tree, &rope));
+        self.graph
             .set_file_module(id, crate::module::module_path(path));
         self.graph.set_file_dir(id, crate::module::dir_path(path));
         self.graph

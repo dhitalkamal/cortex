@@ -23,6 +23,9 @@ pub struct Graph {
     raw_dirs: HashMap<FileId, String>,
     /// go: method names declared by each file's interface types
     go_ifaces: HashMap<FileId, Vec<String>>,
+    /// rust: crates each file brings in under its own name, as (alias,
+    /// crate); see `crate_alias`
+    crate_aliases: HashMap<FileId, Vec<(String, String)>>,
     /// normalized file paths, for resolving rust `#[path = ".."]` targets
     raw_paths: HashMap<FileId, String>,
     /// True once a whole project has been loaded (not just hand-opened files).
@@ -63,6 +66,19 @@ impl Graph {
         } else {
             self.go_ifaces.insert(file, names);
         }
+    }
+
+    /// Record the crates a rust file re-exports under its own names.
+    pub fn set_file_crate_aliases(&mut self, file: FileId, aliases: Vec<(String, String)>) {
+        if aliases.is_empty() {
+            self.crate_aliases.remove(&file);
+        } else {
+            self.crate_aliases.insert(file, aliases);
+        }
+    }
+
+    pub(crate) fn crate_aliases(&self) -> impl Iterator<Item = (&FileId, &Vec<(String, String)>)> {
+        self.crate_aliases.iter()
     }
 
     /// Whether any loaded go interface declares a method of this name.
