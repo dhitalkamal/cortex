@@ -64,6 +64,7 @@ mod keyword_uses;
 mod lint;
 mod mutate;
 mod refactor;
+mod self_keyword;
 
 /// A language activated in this session: its grammar, tags query, and (if the
 /// grammar's highlight query is valid) a highlight configuration, built on first

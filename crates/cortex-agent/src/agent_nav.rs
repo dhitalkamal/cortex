@@ -29,6 +29,22 @@ impl Agent {
     }
 
     pub fn goto_definition(&self, file: FileId, byte: usize) -> Vec<Location> {
+        // `Self` is a builtin to the resolver: its enclosing impl, trait or
+        // type decides where it lands
+        let via_self = self.engine.self_keyword_targets(file, byte);
+        if !via_self.is_empty() {
+            let mut out: Vec<Location> = Vec::new();
+            for d in &via_self {
+                for l in self.definition_locations(d) {
+                    // a type on the header's own line (a blanket impl's
+                    // `T`) is listed once
+                    if !out.iter().any(|o| o.path == l.path && o.line == l.line) {
+                        out.push(l);
+                    }
+                }
+            }
+            return out;
+        }
         // A plain symbol under the cursor resolves through the graph; a method
         // call (nothing captured there) resolves by the receiver's type.
         let via_graph: Vec<Location> = match self.engine.graph().symbol_at(file, byte) {
