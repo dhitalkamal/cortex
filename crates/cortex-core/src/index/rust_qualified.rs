@@ -15,6 +15,8 @@ impl<'g> Index<'g> {
         prefix: &str,
         candidates: &[&'g Symbol],
     ) -> Vec<&'g Symbol> {
+        let peeled = inline_mod_prefix(reference, prefix);
+        let prefix = peeled.as_deref().unwrap_or(prefix);
         let found = match self
             .qualified_target(reference.file, prefix)
             .and_then(|t| self.modules.get(t.as_slice()))
@@ -343,4 +345,20 @@ impl<'g> Index<'g> {
             })
             .collect()
     }
+}
+
+/// Inside an inline `mod tests { .. }`, the first `super` names the file's own
+/// module, not its parent: `super::f` becomes `self::f`. `None` when the
+/// reference is not in an inline mod or the path does not start with `super`.
+fn inline_mod_prefix(reference: &Symbol, prefix: &str) -> Option<String> {
+    reference.inline_mod?;
+    if prefix == "super" {
+        return Some("self".to_string());
+    }
+    let rest = prefix.strip_prefix("super::")?;
+    Some(if rest == "super" || rest.starts_with("super::") {
+        rest.to_string()
+    } else {
+        format!("self::{rest}")
+    })
 }
