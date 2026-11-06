@@ -14,13 +14,17 @@ impl Engine {
     /// The keyword uses of `def`: `self`/`super` naming its module, or `Self`
     /// naming its type inside its own impls.
     pub fn keyword_uses(&self, def: &Symbol) -> Vec<Symbol> {
+        self.keyword_uses_in(&Index::new(&self.graph), def)
+    }
+
+    /// `keyword_uses` with an index the caller already built.
+    pub fn keyword_uses_in(&self, index: &Index, def: &Symbol) -> Vec<Symbol> {
         if self.files.get(&def.file).map(|s| s.lang) != Some(Lang::Rust) {
             return vec![];
         }
-        let index = Index::new(&self.graph);
         match def.kind {
-            SymbolKind::Module => self.module_keyword_uses(&index, def),
-            SymbolKind::Struct | SymbolKind::Enum => self.self_type_uses(&index, def),
+            SymbolKind::Module => self.module_keyword_uses(index, def),
+            SymbolKind::Struct | SymbolKind::Enum => self.self_type_uses(index, def),
             _ => vec![],
         }
     }
@@ -46,10 +50,12 @@ impl Engine {
         {
             let rope = &st.rope;
             walk(st.tree.root_node(), &mut |n| {
-                let text = rope.byte_slice(n.byte_range());
-                if text != "self" && text != "super" {
+                // the node kind is a cheap check; reading text for every node
+                // of every file is what made this slow
+                if n.kind() != "self" && n.kind() != "super" {
                     return;
                 }
+                let text = rope.byte_slice(n.byte_range());
                 let Some(steps) = keyword_prefix(n, rope) else {
                     return;
                 };
@@ -79,7 +85,12 @@ impl Engine {
         {
             let rope = &st.rope;
             walk(st.tree.root_node(), &mut |n| {
-                if n.child_count() > 0 || rope.byte_slice(n.byte_range()) != "Self" {
+                // `Self` is a type_identifier (types) or identifier (paths);
+                // check the kind and length before reading text
+                if !matches!(n.kind(), "type_identifier" | "identifier")
+                    || n.byte_range().len() != 4
+                    || rope.byte_slice(n.byte_range()) != "Self"
+                {
                     return;
                 }
                 let Some(impl_ty) = enclosing_impl_type(n) else {
