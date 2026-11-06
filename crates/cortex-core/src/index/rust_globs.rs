@@ -33,6 +33,10 @@ impl<'g> Index<'g> {
             {
                 continue;
             }
+            // a glob inside an inline `mod x { .. }` is that module's own
+            if glob.inline_mod.is_some() && glob.inline_mod != reference.inline_mod {
+                continue;
+            }
             let files = glob
                 .module
                 .as_deref()
@@ -96,6 +100,9 @@ impl<'g> Index<'g> {
         let mut out = Vec::new();
         for &f in files {
             for glob in self.imports.get(&(f, "*")).into_iter().flatten() {
+                if glob.inline_mod.is_some() {
+                    continue;
+                }
                 let next = glob
                     .module
                     .as_deref()

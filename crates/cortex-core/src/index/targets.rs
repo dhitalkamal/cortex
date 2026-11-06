@@ -229,6 +229,17 @@ impl<'g> Index<'g> {
     /// library and binary targets keys both under one crate, so the files
     /// that share `file`'s own target win, then a library root.
     pub fn rust_path_files(&self, file: FileId, path: &str) -> Vec<FileId> {
+        // `use std::fmt::{self}` binds `fmt` to the outside module, even in a
+        // file whose own module is also called `fmt`
+        let head = path.split("::").next().unwrap_or(path);
+        if !matches!(head, "crate" | "self" | "super") {
+            let bound = self.imports.get(&(file, head));
+            if bound.is_some_and(|v| {
+                !v.is_empty() && v.iter().all(|i| self.is_outside_crate_import(file, i))
+            }) {
+                return vec![];
+            }
+        }
         let mut files: Vec<FileId> = self
             .qualified_target(file, path)
             .and_then(|t| self.modules.get(t.as_slice()))

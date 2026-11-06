@@ -86,3 +86,24 @@ fn use_super_glob_follows_the_parents_own_globs() {
         vec![("src/helpers/client.rs".to_string(), 1)]
     );
 }
+
+#[test]
+fn a_glob_in_an_inline_module_stays_in_that_module() {
+    let p = Proj::new(&[
+        ("Cargo.toml", "[package]\nname = \"app\"\n"),
+        (
+            "src/lib.rs",
+            "pub mod errs;\nfn f() -> Result<u8, u8> { Ok(1) }\n\
+mod tests {\n    use crate::errs::*;\n    fn g() -> Result<u8> { Ok(1) }\n}\n",
+        ),
+        (
+            "src/errs.rs",
+            "pub type Result<T> = std::result::Result<T, u8>;\n",
+        ),
+    ]);
+    assert!(p.goto("src/lib.rs", "fn f() -> |Result<u8, u8>").is_empty());
+    assert_eq!(
+        p.goto("src/lib.rs", "fn g() -> |Result<u8>"),
+        vec![("src/errs.rs".to_string(), 1)]
+    );
+}

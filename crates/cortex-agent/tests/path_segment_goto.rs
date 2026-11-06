@@ -112,3 +112,16 @@ fn a_binary_target_in_the_package_does_not_share_the_libraries_modules() {
         at("src/assets.rs", 1)
     );
 }
+
+#[test]
+fn a_head_bound_to_an_outside_module_is_not_a_project_module() {
+    let p = Proj::new(&[
+        ("Cargo.toml", "[package]\nname = \"app\"\n"),
+        ("src/lib.rs", "pub mod fmt;\n"),
+        (
+            "src/fmt/mod.rs",
+            "use std::fmt::{self, Display};\nfn f(_: &dyn Display) -> fmt::Result { Ok(()) }\n",
+        ),
+    ]);
+    assert!(p.goto("src/fmt/mod.rs", "-> |fmt::Result").is_empty());
+}
