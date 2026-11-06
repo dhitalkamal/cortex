@@ -87,10 +87,20 @@ impl Agent {
                 kind: Some("keyword"),
                 ..self.location(&k)
             });
+        // a trait's associated type: its impls' `type X = ..` and their uses,
+        // listed like keywords and never renamed or counted
+        let impls = graph
+            .impl_assoc_uses_in(&index, &d)
+            .into_iter()
+            .map(|s| Location {
+                kind: Some("impl"),
+                ..self.location(&s)
+            });
         self.usage_locations_in(&index, &d)
             .into_iter()
             .chain(imports)
             .chain(keywords)
+            .chain(impls)
             .collect()
     }
     /// Exact uses first, then member uses (`x.name`) whose receiver type is

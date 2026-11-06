@@ -26,6 +26,8 @@ pub struct Graph {
     /// rust: crates each file brings in under its own name, as (alias,
     /// crate); see `crate_alias`
     crate_aliases: HashMap<FileId, Vec<(String, String)>>,
+    /// rust: each file's impl and trait blocks; see `rust_blocks`
+    rust_blocks: HashMap<FileId, Vec<crate::rust_blocks::RustBlock>>,
     /// normalized file paths, for resolving rust `#[path = ".."]` targets
     raw_paths: HashMap<FileId, String>,
     /// True once a whole project has been loaded (not just hand-opened files).
@@ -79,6 +81,27 @@ impl Graph {
 
     pub(crate) fn crate_aliases(&self) -> impl Iterator<Item = (&FileId, &Vec<(String, String)>)> {
         self.crate_aliases.iter()
+    }
+
+    /// Record a rust file's impl and trait blocks.
+    pub(crate) fn set_file_rust_blocks(
+        &mut self,
+        file: FileId,
+        blocks: Vec<crate::rust_blocks::RustBlock>,
+    ) {
+        if blocks.is_empty() {
+            self.rust_blocks.remove(&file);
+        } else {
+            self.rust_blocks.insert(file, blocks);
+        }
+    }
+
+    /// A rust file's impl and trait blocks, ordered by start.
+    pub(crate) fn rust_blocks_of(&self, file: FileId) -> &[crate::rust_blocks::RustBlock] {
+        self.rust_blocks
+            .get(&file)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
     }
 
     /// Whether any loaded go interface declares a method of this name.

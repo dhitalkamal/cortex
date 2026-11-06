@@ -27,6 +27,7 @@ pub mod quickfix;
 pub mod refgraph;
 mod python_locals;
 mod python_refs;
+mod rust_blocks;
 mod rust_format;
 mod rust_locals;
 mod rust_paths;

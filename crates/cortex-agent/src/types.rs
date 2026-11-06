@@ -9,8 +9,10 @@ pub struct Location {
     pub column: usize,
     pub snippet: String,
     /// `Some("import")` for an import line in find_usages, `Some("maybe")` for
-    /// a member use whose receiver type is unknown; absent for plain
-    /// references, so their json is unchanged.
+    /// a member use whose receiver type is unknown, `Some("keyword")` for a
+    /// `self` / `super` / `Self` naming it, `Some("impl")` for an impl's
+    /// `type X = ..` (and its uses) of a trait's associated type; absent for
+    /// plain references, so their json is unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<&'static str>,
 }
