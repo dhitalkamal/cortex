@@ -8,7 +8,10 @@ use proj::Proj;
 
 const FILES: &[(&str, &str)] = &[
     ("Cargo.toml", "[package]\nname = \"app\"\n"),
-    ("src/lib.rs", "pub mod svc;\npub mod user;\npub mod other;\n"),
+    (
+        "src/lib.rs",
+        "pub mod svc;\npub mod user;\npub mod other;\n",
+    ),
     (
         "src/svc.rs",
         "pub trait Service<R> {\n    type Response;\n    type Error;\n}\n",

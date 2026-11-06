@@ -29,7 +29,10 @@ fn a_use_goes_to_the_enclosing_declaration() {
     assert_eq!(p.goto("src/lib.rs", "t: &'|src u8"), l(2));
     assert_eq!(p.goto("src/lib.rs", "-> &'|src u8 { t }"), l(2));
     // a free fn's own list
-    assert_eq!(p.goto("src/lib.rs", "x: &'|src u8) -> &'src u8 { x }"), l(6));
+    assert_eq!(
+        p.goto("src/lib.rs", "x: &'|src u8) -> &'src u8 { x }"),
+        l(6)
+    );
 }
 
 #[test]
@@ -45,7 +48,10 @@ fn a_declaration_goes_to_itself() {
 fn an_undeclared_lifetime_goes_nowhere() {
     let p = Proj::new(&[
         ("Cargo.toml", "[package]\nname = \"app\"\n"),
-        ("src/lib.rs", "fn f(x: &'static str) -> &'static str { x }\n"),
+        (
+            "src/lib.rs",
+            "fn f(x: &'static str) -> &'static str { x }\n",
+        ),
     ]);
     assert!(p.goto("src/lib.rs", "&'|static str)").is_empty());
 }

@@ -10,8 +10,14 @@ fn a_named_import_follows_a_pub_glob_reexport() {
     let p = Proj::new(&[
         ("Cargo.toml", "[package]\nname = \"app\"\n"),
         ("src/lib.rs", "pub mod helpers;\npub mod ext;\n"),
-        ("src/helpers/mod.rs", "mod client;\npub use self::client::*;\n"),
-        ("src/helpers/client.rs", "pub struct Client;\npub fn make() {}\n"),
+        (
+            "src/helpers/mod.rs",
+            "mod client;\npub use self::client::*;\n",
+        ),
+        (
+            "src/helpers/client.rs",
+            "pub struct Client;\npub fn make() {}\n",
+        ),
         (
             "src/ext.rs",
             "use crate::helpers::Client;\nfn f(_c: Client) { crate::helpers::make(); }\n",
@@ -28,9 +34,15 @@ fn a_glob_of_a_glob_reaches_the_definition() {
     let p = Proj::new(&[
         ("Cargo.toml", "[package]\nname = \"app\"\n"),
         ("src/lib.rs", "pub mod helpers;\npub mod tests;\n"),
-        ("src/helpers/mod.rs", "mod client;\npub use self::client::*;\n"),
+        (
+            "src/helpers/mod.rs",
+            "mod client;\npub use self::client::*;\n",
+        ),
         ("src/helpers/client.rs", "pub struct Client;\n"),
-        ("src/tests/mod.rs", "use crate::helpers::{self, *};\nfn f(_c: Client) {}\n"),
+        (
+            "src/tests/mod.rs",
+            "use crate::helpers::{self, *};\nfn f(_c: Client) {}\n",
+        ),
     ]);
     assert_eq!(
         p.goto("src/tests/mod.rs", "fn f(_c: |Client)"),
@@ -45,7 +57,10 @@ fn a_private_glob_is_not_a_reexport() {
         ("src/lib.rs", "pub mod helpers;\npub mod ext;\n"),
         ("src/helpers/mod.rs", "mod client;\nuse self::client::*;\n"),
         ("src/helpers/client.rs", "pub struct Client;\n"),
-        ("src/ext.rs", "use crate::helpers::Client;\nfn f(_c: Client) {}\n"),
+        (
+            "src/ext.rs",
+            "use crate::helpers::Client;\nfn f(_c: Client) {}\n",
+        ),
     ]);
     assert!(p
         .goto("src/ext.rs", "fn f(_c: |Client)")
@@ -58,7 +73,10 @@ fn use_super_glob_follows_the_parents_own_globs() {
     let p = Proj::new(&[
         ("Cargo.toml", "[package]\nname = \"app\"\n"),
         ("src/lib.rs", "pub mod helpers;\nmod tests;\n"),
-        ("src/helpers/mod.rs", "mod client;\npub use self::client::*;\n"),
+        (
+            "src/helpers/mod.rs",
+            "mod client;\npub use self::client::*;\n",
+        ),
         ("src/helpers/client.rs", "pub struct Client;\n"),
         ("src/tests/mod.rs", "use crate::helpers::*;\nmod nest;\n"),
         ("src/tests/nest.rs", "use super::*;\nfn f(_c: Client) {}\n"),

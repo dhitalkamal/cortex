@@ -14,7 +14,10 @@ fn at(path: &str, line: usize) -> Vec<(String, usize)> {
 fn a_workspace_crate_name_goes_to_its_root() {
     let p = Proj::new(&[
         ("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
-        ("crates/my-core/Cargo.toml", "[package]\nname = \"my-core\"\n"),
+        (
+            "crates/my-core/Cargo.toml",
+            "[package]\nname = \"my-core\"\n",
+        ),
         ("crates/my-core/src/lib.rs", "pub mod ext;\n"),
         ("crates/my-core/src/ext.rs", "pub struct X;\n"),
         ("crates/app/Cargo.toml", "[package]\nname = \"app\"\n"),
@@ -24,17 +27,29 @@ fn a_workspace_crate_name_goes_to_its_root() {
         ),
     ]);
     let m = "crates/app/src/main.rs";
-    assert_eq!(p.goto(m, "use |my_core::ext::X"), at("crates/my-core/src/lib.rs", 1));
-    assert_eq!(p.goto(m, "_: |my_core::ext::X"), at("crates/my-core/src/lib.rs", 1));
+    assert_eq!(
+        p.goto(m, "use |my_core::ext::X"),
+        at("crates/my-core/src/lib.rs", 1)
+    );
+    assert_eq!(
+        p.goto(m, "_: |my_core::ext::X"),
+        at("crates/my-core/src/lib.rs", 1)
+    );
     // the next segment is the module, not the crate
-    assert_eq!(p.goto(m, "use my_core::|ext::X"), at("crates/my-core/src/ext.rs", 1));
+    assert_eq!(
+        p.goto(m, "use my_core::|ext::X"),
+        at("crates/my-core/src/ext.rs", 1)
+    );
 }
 
 #[test]
 fn an_outside_crate_name_goes_nowhere() {
     let p = Proj::new(&[
         ("Cargo.toml", "[package]\nname = \"app\"\n"),
-        ("src/main.rs", "use serde::Serialize;\nfn main() { let _ = std::fs::read(\"x\"); }\n"),
+        (
+            "src/main.rs",
+            "use serde::Serialize;\nfn main() { let _ = std::fs::read(\"x\"); }\n",
+        ),
     ]);
     assert!(p.goto("src/main.rs", "use |serde::Serialize").is_empty());
     assert!(p.goto("src/main.rs", "= |std::fs::read").is_empty());
@@ -44,10 +59,16 @@ fn an_outside_crate_name_goes_nowhere() {
 fn the_module_before_a_use_glob_goes_to_its_file() {
     let p = Proj::new(&[
         ("Cargo.toml", "[package]\nname = \"app\"\n"),
-        ("src/main.rs", "mod assets;\nmod error;\nmod ctl;\nfn main() {}\n"),
+        (
+            "src/main.rs",
+            "mod assets;\nmod error;\nmod ctl;\nfn main() {}\n",
+        ),
         ("src/assets.rs", "pub struct A;\n"),
         ("src/error.rs", "pub struct E;\n"),
-        ("src/ctl.rs", "use crate::assets::*;\nuse crate::error::*;\nuse super::error::*;\n"),
+        (
+            "src/ctl.rs",
+            "use crate::assets::*;\nuse crate::error::*;\nuse super::error::*;\n",
+        ),
     ]);
     let c = "src/ctl.rs";
     assert_eq!(p.goto(c, "use crate::|assets::*"), at("src/assets.rs", 1));
@@ -68,7 +89,10 @@ fn use_self_in_a_group_names_the_module() {
         ),
     ]);
     let f = "src/mock/future.rs";
-    assert_eq!(p.goto(f, "let _ = |error::Closed"), at("src/mock/error.rs", 1));
+    assert_eq!(
+        p.goto(f, "let _ = |error::Closed"),
+        at("src/mock/error.rs", 1)
+    );
     assert_eq!(p.goto(f, "error::|Closed;"), at("src/mock/error.rs", 1));
     assert_eq!(p.goto(f, "-> |Error"), at("src/mock/error.rs", 2));
 }
@@ -83,5 +107,8 @@ fn a_binary_target_in_the_package_does_not_share_the_libraries_modules() {
         ("src/bin/app/main.rs", "mod assets;\nfn main() {}\n"),
         ("src/bin/app/assets.rs", "pub struct B;\n"),
     ]);
-    assert_eq!(p.goto("src/ctl.rs", "use crate::|assets::*"), at("src/assets.rs", 1));
+    assert_eq!(
+        p.goto("src/ctl.rs", "use crate::|assets::*"),
+        at("src/assets.rs", 1)
+    );
 }

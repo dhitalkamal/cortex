@@ -11,7 +11,10 @@ fn an_outside_import_wins_over_a_same_named_project_item() {
     let p = Proj::new(&[
         ("Cargo.toml", "[package]\nname = \"app\"\n"),
         ("src/lib.rs", "pub mod theme;\npub mod ctl;\n"),
-        ("src/theme.rs", "pub mod env { pub const A: u8 = 1; }\npub struct Signal;\n"),
+        (
+            "src/theme.rs",
+            "pub mod env { pub const A: u8 = 1; }\npub struct Signal;\n",
+        ),
         (
             "src/ctl.rs",
             "use nix::sys::signal::Signal;\nuse std::env;\n\
@@ -34,7 +37,10 @@ fn a_project_import_still_follows() {
         ("Cargo.toml", "[package]\nname = \"app\"\n"),
         ("src/lib.rs", "pub mod theme;\npub mod ctl;\n"),
         ("src/theme.rs", "pub struct Signal;\n"),
-        ("src/ctl.rs", "use crate::theme::Signal;\nfn f(_s: Signal) {}\n"),
+        (
+            "src/ctl.rs",
+            "use crate::theme::Signal;\nfn f(_s: Signal) {}\n",
+        ),
     ]);
     assert_eq!(
         p.goto("src/ctl.rs", "fn f(_s: |Signal)"),
