@@ -28,9 +28,9 @@ about what each requires so they aren't mistaken for quick wins.
   declaration (`axum::routing::get`, `use axum::{routing::{get, post}}`),
   and goto on a module opens its file. Cross-crate imports and aliases that
   the model cannot follow (crate-root `#[macro_export]` macros, `as` renames)
-  bind locally, like external imports. Still open: facade crates that
-  re-export another crate under a new name (`pub use grep_printer as
-  printer`).
+  bind locally, like external imports. A facade crate that re-exports
+  another under a new name (`pub extern crate grep_printer as printer;`,
+  `pub use a as b;`) reaches it: `grep::printer::JSON` resolves.
 
 - **Rust enum variants**: variants are definitions contained by their enum,
   reached through qualified paths only (`Enum::V`, `m::Enum::V`, `Self::V`,
