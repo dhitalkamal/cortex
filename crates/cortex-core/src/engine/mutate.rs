@@ -87,6 +87,10 @@ impl Engine {
         f.tree = new_tree;
         self.graph
             .set_file_ifaces(file, super::go_iface_methods(f.lang, &f.tree, &f.rope));
+        self.graph.set_file_crate_aliases(
+            file,
+            crate::crate_alias::crate_aliases(f.lang, &f.tree, &f.rope),
+        );
         IntentResult {
             files_touched: 1,
             occurrences: 1,
@@ -122,6 +126,10 @@ impl Engine {
         self.graph.set_file(file, syms);
         self.graph
             .set_file_ifaces(file, super::go_iface_methods(f.lang, &f.tree, &f.rope));
+        self.graph.set_file_crate_aliases(
+            file,
+            crate::crate_alias::crate_aliases(f.lang, &f.tree, &f.rope),
+        );
 
         IntentResult {
             files_touched: 1,
