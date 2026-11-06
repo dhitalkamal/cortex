@@ -17,6 +17,7 @@ mod fxmap;
 mod imported;
 mod members;
 mod resolve_all;
+mod rust_globs;
 mod rust_local;
 mod rust_mods;
 mod rust_module_uses;

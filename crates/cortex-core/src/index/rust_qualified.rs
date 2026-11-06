@@ -126,7 +126,7 @@ impl<'g> Index<'g> {
     }
 
     /// The files of the type definitions `ty` names at a byte of `file`.
-    fn type_files_at(&self, file: FileId, byte: usize, ty: &str) -> Vec<FileId> {
+    pub(super) fn type_files_at(&self, file: FileId, byte: usize, ty: &str) -> Vec<FileId> {
         let probe = Symbol {
             name: ty.to_string(),
             role: crate::types::SymbolRole::Ref,
@@ -254,53 +254,6 @@ impl<'g> Index<'g> {
             }
         }
         self.target_module(file, prefix)
-    }
-
-    /// A rust name with no named import, looked up through the file's glob
-    /// imports of project modules: that module's defs (following re-exports),
-    /// else its own imports of the name (`use serde_json::Value` in the parent
-    /// of a `use super::*`).
-    pub(super) fn resolve_via_globs(
-        &self,
-        reference: &Symbol,
-        candidates: &[&'g Symbol],
-    ) -> Vec<&'g Symbol> {
-        let name = reference.name.as_str();
-        let mut out = Vec::new();
-        let mut opaque = Vec::new();
-        for glob in self
-            .imports
-            .get(&(reference.file, "*"))
-            .into_iter()
-            .flatten()
-        {
-            let files = glob
-                .module
-                .as_deref()
-                .and_then(|m| self.qualified_target(reference.file, m))
-                .and_then(|t| self.modules.get(t.as_slice()));
-            let Some(files) = files else {
-                // `use Token::*` brings an enum's variants, which are not
-                // definitions we index (a lowercase path is a crate or module)
-                let last = glob.module.as_deref().and_then(|m| m.rsplit("::").next());
-                if last.is_some_and(|l| l.starts_with(|c: char| c.is_ascii_uppercase())) {
-                    opaque.push(*glob);
-                }
-                continue;
-            };
-            let found = self.defs_through_reexports(files, name, candidates, &mut HashSet::new());
-            if found.is_empty() {
-                for f in files {
-                    out.extend(self.imports.get(&(*f, name)).into_iter().flatten().copied());
-                }
-            } else {
-                out.extend(found);
-            }
-        }
-        if out.is_empty() {
-            return opaque;
-        }
-        out
     }
 
     /// The imports among `imports` that name a loaded module (`use
