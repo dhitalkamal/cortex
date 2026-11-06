@@ -142,6 +142,13 @@ pub fn extract_range(
                 if lang == Lang::Rust && capture == "ref" && crate::rust_paths::skip_ref(node) {
                     continue;
                 }
+                // a lifetime or loop label (`'run`) is its own namespace, never
+                // an item; the quote right before the name says so without a
+                // parent walk, which tree-sitter does from the root
+                let start = node.start_byte();
+                if lang == Lang::Rust && start > 0 && rope.byte(start - 1) == b'\'' {
+                    continue;
+                }
                 if lang == Lang::Rust
                     && capture == "ref.type"
                     && crate::rust_paths::is_assoc_type_name(node)
