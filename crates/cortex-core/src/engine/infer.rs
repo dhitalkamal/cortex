@@ -139,7 +139,7 @@ impl Engine {
     /// The static type of an expression node, best-effort. Handles identifiers
     /// (variable lookup), struct literals, and calls — free functions,
     /// `Type::assoc()`, and method calls (recursing on the receiver for chains).
-    fn infer_expr(&self, file: FileId, node: Node, depth: usize) -> Option<String> {
+    pub(super) fn infer_expr(&self, file: FileId, node: Node, depth: usize) -> Option<String> {
         if depth > MAX_DEPTH {
             return None;
         }

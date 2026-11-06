@@ -101,6 +101,15 @@ impl Agent {
         if !via_type.is_empty() {
             return via_type;
         }
+        let via_into: Vec<Location> = self
+            .engine
+            .into_call_targets(file, byte)
+            .iter()
+            .map(|d| self.location(d))
+            .collect();
+        if !via_into.is_empty() {
+            return via_into;
+        }
         // last: a member use the index already pinned (a field key in a
         // struct literal or pattern); find-usages counts the same ones
         self.engine
