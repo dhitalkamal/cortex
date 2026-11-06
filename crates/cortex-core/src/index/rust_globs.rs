@@ -61,8 +61,17 @@ impl<'g> Index<'g> {
             };
             let found = self.defs_through_reexports(files, name, candidates, &mut HashSet::new());
             if found.is_empty() {
-                for f in files {
-                    out.extend(self.imports.get(&(*f, name)).into_iter().flatten().copied());
+                let own: Vec<&Symbol> = files
+                    .iter()
+                    .flat_map(|f| self.imports.get(&(*f, name)).into_iter().flatten())
+                    .copied()
+                    .collect();
+                if own.is_empty() {
+                    // `use super::*` also brings what the parent itself
+                    // glob-imports, private or not
+                    out.extend(self.through_parent_globs(files, name, candidates));
+                } else {
+                    out.extend(own);
                 }
             } else {
                 out.extend(found);
@@ -71,8 +80,35 @@ impl<'g> Index<'g> {
         if out.is_empty() {
             return opaque;
         }
+        // two globs can reach one def
+        let mut seen = HashSet::new();
+        out.retain(|d| seen.insert((d.file, d.start_byte)));
         out
     }
+    /// Defs of `name` reached through the glob imports written in `files`.
+    fn through_parent_globs(
+        &self,
+        files: &[crate::types::FileId],
+        name: &str,
+        candidates: &[&'g Symbol],
+    ) -> Vec<&'g Symbol> {
+        let mut seen: HashSet<crate::types::FileId> = files.iter().copied().collect();
+        let mut out = Vec::new();
+        for &f in files {
+            for glob in self.imports.get(&(f, "*")).into_iter().flatten() {
+                let next = glob
+                    .module
+                    .as_deref()
+                    .and_then(|m| self.qualified_target(f, m))
+                    .and_then(|t| self.modules.get(t.as_slice()));
+                if let Some(next) = next {
+                    out.extend(self.defs_through_reexports(next, name, candidates, &mut seen));
+                }
+            }
+        }
+        out
+    }
+
     /// The variants named like `reference` of the project enum `ty`. Several
     /// enums may share the name: keep the one the reference sees.
     pub(super) fn glob_variants(
