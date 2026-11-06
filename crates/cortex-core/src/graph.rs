@@ -308,7 +308,12 @@ impl Graph {
     /// The references that resolve to a given definition — scope-aware
     /// find-usages.
     pub fn usages(&self, def: &Symbol) -> Vec<Symbol> {
-        let index = crate::index::Index::new(self);
+        self.usages_in(&crate::index::Index::new(self), def)
+    }
+
+    /// `usages` with an index the caller already built, so one find-usages
+    /// call builds it once instead of per part.
+    pub fn usages_in(&self, index: &crate::index::Index, def: &Symbol) -> Vec<Symbol> {
         let is_def = |d: &&Symbol| d.file == def.file && d.start_byte == def.start_byte;
         let mut out: Vec<Symbol> = self
             .symbols()
@@ -330,7 +335,12 @@ impl Graph {
     /// type is unknown. Kept out of `usages` so find-usages and rename stay
     /// exact; outline counts and unused-method detection add them back.
     pub fn possible_usages(&self, def: &Symbol) -> Vec<Symbol> {
-        let index = crate::index::Index::new(self);
+        self.possible_usages_in(&crate::index::Index::new(self), def)
+    }
+
+    /// `possible_usages` with an index the caller already built, so one find-usages
+    /// call builds it once instead of per part.
+    pub fn possible_usages_in(&self, index: &crate::index::Index, def: &Symbol) -> Vec<Symbol> {
         let is_def = |d: &&Symbol| d.file == def.file && d.start_byte == def.start_byte;
         let mut out: Vec<Symbol> = self
             .symbols()
@@ -398,7 +408,12 @@ impl Graph {
     /// The imports (`use`, `pub use`, `from x import`) that bring `def` into
     /// another file.
     pub fn importers(&self, def: &Symbol) -> Vec<Symbol> {
-        let index = crate::index::Index::new(self);
+        self.importers_in(&crate::index::Index::new(self), def)
+    }
+
+    /// `importers` with an index the caller already built, so one find-usages
+    /// call builds it once instead of per part.
+    pub fn importers_in(&self, index: &crate::index::Index, def: &Symbol) -> Vec<Symbol> {
         let mut out: Vec<Symbol> = self
             .symbols()
             .filter(|imp| imp.role == SymbolRole::Import && imp.name == def.name)

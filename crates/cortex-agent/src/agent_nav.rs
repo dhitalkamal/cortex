@@ -69,16 +69,25 @@ impl Agent {
             return vec![];
         };
         let graph = self.engine.graph();
-        let imports = graph.importers(&d).into_iter().map(|i| Location {
-            kind: Some("import"),
-            ..self.location(&i)
-        });
+        // one index for every part: building it is most of a call's cost
+        let index = Index::new(graph);
+        let imports = graph
+            .importers_in(&index, &d)
+            .into_iter()
+            .map(|i| Location {
+                kind: Some("import"),
+                ..self.location(&i)
+            });
         // `self` / `super` / `Self` naming it: listed, never renamed or counted
-        let keywords = self.engine.keyword_uses(&d).into_iter().map(|k| Location {
-            kind: Some("keyword"),
-            ..self.location(&k)
-        });
-        self.usage_locations(&d)
+        let keywords = self
+            .engine
+            .keyword_uses_in(&index, &d)
+            .into_iter()
+            .map(|k| Location {
+                kind: Some("keyword"),
+                ..self.location(&k)
+            });
+        self.usage_locations_in(&index, &d)
             .into_iter()
             .chain(imports)
             .chain(keywords)
@@ -89,12 +98,22 @@ impl Agent {
     /// reported dead while a same-named call exists, but tagged so callers
     /// can tell them from resolved uses. Rename never touches them.
     pub(crate) fn usage_locations(&self, def: &Symbol) -> Vec<Location> {
+        self.usage_locations_in(&Index::new(self.engine.graph()), def)
+    }
+
+    fn usage_locations_in(&self, index: &Index, def: &Symbol) -> Vec<Location> {
         let graph = self.engine.graph();
-        let exact = graph.usages(def).into_iter().map(|u| self.location(&u));
-        let maybe = graph.possible_usages(def).into_iter().map(|u| Location {
-            kind: Some("maybe"),
-            ..self.location(&u)
-        });
+        let exact = graph
+            .usages_in(index, def)
+            .into_iter()
+            .map(|u| self.location(&u));
+        let maybe = graph
+            .possible_usages_in(index, def)
+            .into_iter()
+            .map(|u| Location {
+                kind: Some("maybe"),
+                ..self.location(&u)
+            });
         exact.chain(maybe).collect()
     }
 }
