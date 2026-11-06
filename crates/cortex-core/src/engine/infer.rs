@@ -2,6 +2,7 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, QueryCursor};
 
 use super::infer_nodes::{field_read_at, method_call_at, receiver_and_method, receiver_type};
+use super::infer_wrap::{canon_type, is_wrapped, tuple_field, unwrap_try, wrapper_method};
 use super::Engine;
 use crate::lang::Lang;
 use crate::symbols::{self, RopeText};
@@ -16,7 +17,7 @@ impl Engine {
     /// Sources: a typed parameter, a typed/struct-literal `let`, or a `let` whose
     /// initializer's type is inferred (call, associated fn, or method chain).
     pub fn type_of(&self, file: FileId, name: &str, byte: usize) -> Option<String> {
-        self.type_at(file, name, byte, 0)
+        self.type_at(file, name, byte, 0).filter(|t| !is_wrapped(t))
     }
 
     /// Resolve the method call at a byte offset to its definition(s): infer the
@@ -47,6 +48,10 @@ impl Engine {
         else {
             return vec![];
         };
+        // a wrapper (`Option<T>`) is not a type to look members up on
+        if is_wrapped(&ty) {
+            return vec![];
+        }
         let member_name = state.rope.byte_slice(member.byte_range()).to_string();
         let lang = state.lang;
         // a type name is not unique across languages (a python `Config` and a ts
@@ -78,7 +83,7 @@ impl Engine {
         if node.start_byte() != ts || node.end_byte() != te {
             return None;
         }
-        self.infer_expr(file, node, 0)
+        self.infer_expr(file, node, 0).filter(|t| !is_wrapped(t))
     }
 
     fn type_at(&self, file: FileId, name: &str, byte: usize, depth: usize) -> Option<String> {
@@ -88,11 +93,26 @@ impl Engine {
         let state = self.files.get(&file)?;
         let ls = self.langs.get(&state.lang)?;
 
-        // (type, scope span) candidates; the tightest scope wins.
-        let mut cands: Vec<(String, usize)> = Vec::new();
+        // (type, scope span) candidates; the tightest scope wins, and a
+        // pattern binder whose type is unknown still shadows the others.
+        let mut cands: Vec<(Option<String>, usize)> = Vec::new();
         for (n, ty, lo, hi) in symbols::extract_bindings(&ls.bindings, &state.tree, &state.rope) {
             if n == name && byte >= lo && byte < hi {
-                cands.push((ty, hi - lo));
+                // a wrapped declared type (`Arc<Mutex<State>>`) keeps its layers
+                let ty = if ty.contains('<') {
+                    match canon_type(&ty, &|h| self.is_project_path_head(h)) {
+                        Some(t) => t,
+                        None => continue,
+                    }
+                } else {
+                    ty
+                };
+                cands.push((Some(ty), hi - lo));
+            }
+        }
+        if let Some(at) = state.tree.root_node().descendant_for_byte_range(byte, byte) {
+            if state.lang == Lang::Rust {
+                cands.extend(self.pattern_binder(file, name, at, depth));
             }
         }
 
@@ -125,7 +145,7 @@ impl Engine {
             };
             if byte >= lo && byte < hi {
                 if let Some(ty) = self.infer_expr(file, vn, depth + 1) {
-                    cands.push((ty, hi - lo));
+                    cands.push((Some(ty), hi - lo));
                 }
             }
         }
@@ -133,13 +153,13 @@ impl Engine {
         cands
             .into_iter()
             .min_by_key(|(_, span)| *span)
-            .map(|(ty, _)| ty)
+            .and_then(|(ty, _)| ty)
     }
 
     /// The static type of an expression node, best-effort. Handles identifiers
     /// (variable lookup), struct literals, and calls — free functions,
     /// `Type::assoc()`, and method calls (recursing on the receiver for chains).
-    fn infer_expr(&self, file: FileId, node: Node, depth: usize) -> Option<String> {
+    pub(super) fn infer_expr(&self, file: FileId, node: Node, depth: usize) -> Option<String> {
         if depth > MAX_DEPTH {
             return None;
         }
@@ -182,18 +202,52 @@ impl Engine {
                     _ => {
                         let (recv, method) = receiver_and_method(func)?;
                         let recv_ty = self.infer_expr(file, recv, depth + 1)?;
-                        self.return_type(file, Some(&recv_ty), &text(method))
+                        self.member_return(file, &recv_ty, &text(method))
                     }
                 }
+            }
+            // `expr?`: the success type of an Option/Result
+            "try_expression" => {
+                let inner = self.infer_expr(file, node.named_child(0)?, depth + 1)?;
+                unwrap_try(&inner)
+            }
+            // `*expr`: types are carried reference-free already
+            "unary_expression" if text(node).starts_with('*') => {
+                self.infer_expr(file, node.named_child(0)?, depth + 1)
+            }
+            "index_expression" => {
+                let base = self.infer_expr(file, node.named_child(0)?, depth + 1)?;
+                super::infer_wrap::loop_element(&base).filter(|_| base.starts_with("Vec<"))
+            }
+            "tuple_expression" => {
+                let parts: Vec<String> = (0..node.named_child_count())
+                    .map(|i| {
+                        let e = node.named_child(i)?;
+                        self.infer_expr(file, e, depth + 1)
+                    })
+                    .map(|t| t.unwrap_or_else(|| "_".into()))
+                    .collect();
+                parts
+                    .iter()
+                    .any(|p| p != "_")
+                    .then(|| format!("({})", parts.join(",")))
             }
             // rust `recv.field`: the field's declared type, auto-deref'd
             "field_expression" => {
                 let field = node.child_by_field_name("field")?;
+                if field.kind() == "integer_literal" {
+                    let base =
+                        self.infer_expr(file, node.child_by_field_name("value")?, depth + 1)?;
+                    return tuple_field(&base, text(field).parse().ok()?);
+                }
                 if field.kind() != "field_identifier" {
                     return None;
                 }
                 let recv_ty =
                     self.infer_expr(file, node.child_by_field_name("value")?, depth + 1)?;
+                if is_wrapped(&recv_ty) {
+                    return None;
+                }
                 self.field_type(file, &recv_ty, &text(field))
             }
             // ts `new Config()`: the constructed type is the constructor name.
@@ -213,7 +267,7 @@ impl Engine {
                 match node.child_by_field_name("object") {
                     Some(obj) => {
                         let recv_ty = self.infer_expr(file, obj, depth + 1)?;
-                        self.return_type(file, Some(&recv_ty), &text(name))
+                        self.member_return(file, &recv_ty, &text(name))
                     }
                     None => self
                         .return_type(file, None, &text(name))
@@ -222,5 +276,20 @@ impl Engine {
             }
             _ => None,
         }
+    }
+}
+
+impl Engine {
+    /// The return type of method `name` on a receiver of type `recv`: a
+    /// wrapper moves only through its known operations, any other type looks
+    /// the method up by declared return.
+    fn member_return(&self, file: FileId, recv: &str, name: &str) -> Option<String> {
+        if name == "clone" {
+            return Some(recv.to_string());
+        }
+        if is_wrapped(recv) {
+            return wrapper_method(recv, name);
+        }
+        self.return_type(file, Some(recv), name)
     }
 }
