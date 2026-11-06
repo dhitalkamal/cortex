@@ -301,6 +301,9 @@ impl Graph {
                 && index.resolve(r).iter().any(|d| {
                     d.file != import.file
                         || (d.role == SymbolRole::Import && d.start_byte == import.start_byte)
+                        // `use self::E::V` in E's own file, reached as the variant
+                        || (d.kind == SymbolKind::Variant
+                            && crate::index::imports_from_enum(import, d))
                 })
         })
     }

@@ -75,7 +75,7 @@ impl<'g> Index<'g> {
     }
     /// The variants named like `reference` of the project enum `ty`. Several
     /// enums may share the name: keep the one the reference sees.
-    fn glob_variants(
+    pub(super) fn glob_variants(
         &self,
         reference: &Symbol,
         lang: Option<crate::lang::Lang>,
@@ -112,5 +112,25 @@ impl<'g> Index<'g> {
             .into_iter()
             .flatten()
             .any(|d| d.kind == SymbolKind::Enum)
+    }
+
+    /// A named import of an enum variant (`use self::Mode::{Auto, Always}`,
+    /// `use crate::m::Mode::Never`): the variant it names, when the path's
+    /// last segment is a project enum that has it. Aliases (`as`) are not
+    /// followed, their original name is not kept.
+    pub(super) fn imported_variant(&self, reference: &Symbol, import: &Symbol) -> Vec<&'g Symbol> {
+        if import.quiet {
+            return vec![];
+        }
+        let Some(ty) = import
+            .module
+            .as_deref()
+            .and_then(|m| m.rsplit("::").next())
+            .filter(|l| l.starts_with(|c: char| c.is_ascii_uppercase()))
+        else {
+            return vec![];
+        };
+        let lang = super::family(self.graph.lang_of(reference.file));
+        self.glob_variants(reference, lang, ty)
     }
 }
