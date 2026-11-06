@@ -126,7 +126,11 @@ fn make_site(path_rel: &str, src: &[u8], node: Node) -> Option<Site> {
         },
         byte: start,
         name: name.to_string(),
-        role: if is_decl(node) { Role::Decl } else { Role::Ref },
+        role: if is_decl(node, name) {
+            Role::Decl
+        } else {
+            Role::Ref
+        },
         in_macro: in_macro(node),
     })
 }
@@ -137,32 +141,47 @@ fn is_name_of(node: Node, parent: Node) -> bool {
         .is_some_and(|n| n.id() == node.id())
 }
 
-fn is_decl(node: Node) -> bool {
+fn is_decl(node: Node, name: &str) -> bool {
     let Some(parent) = node.parent() else {
         return false;
     };
     if NAMED_DECLS.contains(&parent.kind()) {
         return is_name_of(node, parent);
     }
-    if node.kind() != "identifier" {
+    if !matches!(node.kind(), "identifier" | "shorthand_field_identifier") {
         return false;
     }
-    // binding: unwrap `mut x` / `&x` and look at where the pattern sits
+    // a capitalized name in a pattern is a const or a variant, not a binding
+    if name.chars().next().is_some_and(char::is_uppercase) {
+        return false;
+    }
+    // climb through the patterns that wrap the name (`mut x`, `&x`, `(a, b)`,
+    // `Some(x)`, `P { x, f: y }`, `[x, ..]`, `a | b`, `x @ ..`)
     let mut top = node;
     while let Some(p) = top.parent() {
-        if matches!(p.kind(), "mut_pattern" | "reference_pattern") {
-            top = p;
-        } else {
-            break;
+        match p.kind() {
+            "mut_pattern" | "reference_pattern" | "ref_pattern" | "tuple_pattern"
+            | "slice_pattern" | "or_pattern" | "captured_pattern" | "field_pattern" => top = p,
+            // the path of `Some(x)` / `P { .. }` names a variant or a type
+            "tuple_struct_pattern" | "struct_pattern" => {
+                if p.child_by_field_name("type") == Some(top) {
+                    return false;
+                }
+                top = p;
+            }
+            _ => break,
         }
     }
     let Some(owner) = top.parent() else {
         return false;
     };
+    let is_field = |f: &str| owner.child_by_field_name(f) == Some(top);
     match owner.kind() {
-        "let_declaration" | "parameter" => owner
-            .child_by_field_name("pattern")
-            .is_some_and(|p| p.id() == top.id()),
+        "let_declaration" | "parameter" | "let_condition" | "for_expression" => {
+            is_field("pattern")
+        }
+        // a guard (`Some(m) if flag`) is an expression, not a pattern
+        "match_pattern" => !is_field("condition"),
         // closure params have no field name, they are direct children
         "closure_parameters" => true,
         _ => false,
