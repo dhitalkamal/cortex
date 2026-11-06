@@ -17,7 +17,10 @@ improves accuracy should commit a refreshed `baseline.json`.
 
 Needs `git` and `rust-analyzer` on PATH (`rustup component add rust-analyzer`).
 Checkouts are cached in `~/.cache/cortex-bench` (override with
-`CORTEX_BENCH_CACHE`). The repos and their pinned commits are in `repos.json`.
+`CORTEX_BENCH_CACHE`). The repos and their pinned commits are in `repos.json`:
+ripgrep, axum and fd, which most fixes were tuned on, plus bat, tower and
+just, added later as a held-out check that those fixes generalize. A full run
+of all six takes about 70 seconds on an M-series laptop; `--repo` narrows it.
 
 ## Safety
 
@@ -75,10 +78,8 @@ would measure the oracle, not cortex. Excluded, and counted in the report:
 These exclusions apply both to sampled sites and to individual answers from
 either tool.
 
-## Known noise
+## Reproducibility
 
-cortex goto-definition is not deterministic today: the same query on a fresh
-engine sometimes returns nothing (seen on axum route/merge call sites). Until
-that is fixed a rerun can move a repo's def recall by about one percent, which
-is inside the default compare tolerance. Scores are only comparable under the
-same rust-analyzer version, which the report records.
+Runs are deterministic: the same commit, seed and rust-analyzer version give a
+byte-identical report. Scores are only comparable under the same
+rust-analyzer version, which the report records.
