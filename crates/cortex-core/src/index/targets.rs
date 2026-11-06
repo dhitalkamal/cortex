@@ -10,6 +10,12 @@ use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 impl<'g> Index<'g> {
     /// A file's module path: a rust `#[path]` declaration's, else its own.
+    /// A file's module path as resolution sees it: crate-prefixed inside a
+    /// crate, with `#[path]` overrides applied.
+    pub fn module_path_of(&self, file: FileId) -> Vec<String> {
+        self.module_of(file).to_vec()
+    }
+
     pub(super) fn module_of(&self, file: FileId) -> &[String] {
         if let Some(key) = self.crate_modules.get(&file) {
             return key;

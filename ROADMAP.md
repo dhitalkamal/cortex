@@ -6,6 +6,12 @@ about what each requires so they aren't mistaken for quick wins.
 
 ## Recently delivered (were on this list)
 
+- **Keyword uses (rust)**: find-usages lists `self` / `super` (in paths and in
+  `pub(super)`) as uses of the module they name, and `Self` as a use of its
+  impl's type, tagged `keyword`, the rust-analyzer convention. They are found
+  on demand and never stored, so rename never rewrites a keyword and they never
+  keep an item alive or change outline counts.
+
 - **Rust crate model and module paths**: Cargo.toml files name the crates
   of a workspace; a file under `<crate>/src/` belongs to that crate. A path
   headed by a crate name (`axum::routing::get`) resolves into it, and
