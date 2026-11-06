@@ -1,7 +1,7 @@
 //! Type lookups the inferencer leans on: a function's declared return type,
 //! a field's declared type, and whether a bare name is a constructor.
 
-use super::infer_nodes::deref_type_name;
+use super::infer_wrap::canon_type;
 use super::Engine;
 use crate::symbols;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
@@ -25,9 +25,10 @@ impl Engine {
                 .filter(|p| p.kind() == "field_declaration");
             let declared = decl
                 .and_then(|p| p.child_by_field_name("type"))
-                .and_then(|t| deref_type_name(&st.rope.byte_slice(t.byte_range()).to_string()))
-                .filter(|(_, head)| head.as_deref().is_none_or(|h| self.is_project_path_head(h)))
-                .map(|(name, _)| name);
+                .and_then(|t| {
+                    let text = st.rope.byte_slice(t.byte_range()).to_string();
+                    canon_type(&text, &|h| self.is_project_path_head(h))
+                });
             types.push((d.file, declared));
         }
         if let Some((_, t)) = types.iter().find(|(f, _)| *f == file) {
@@ -78,13 +79,7 @@ impl Engine {
                 .filter(|p| p.kind() == "type_item")?;
             let rhs = item.child_by_field_name("type")?;
             let text = st.rope.byte_slice(rhs.byte_range()).to_string();
-            let (name, head) = deref_type_name(&text)?;
-            if head
-                .as_deref()
-                .is_some_and(|h| !self.is_project_path_head(h))
-            {
-                return None;
-            }
+            let name = canon_type(&text, &|h| self.is_project_path_head(h))?;
             (file, byte, ty) = (alias.file, rhs.start_byte(), name);
         }
         None
@@ -141,6 +136,17 @@ impl Engine {
                 // `-> Self` means the type whose impl declares the function
                 let ret = match (ret.as_str(), &cont) {
                     ("Self", Some(c)) => c.clone(),
+                    // wrapped returns (`Result<Self, E>`) carry their layers
+                    _ if ret.contains('<') || ret.starts_with('(') => {
+                        let text = match &cont {
+                            Some(c) => replace_self(&ret, c),
+                            None => ret.clone(),
+                        };
+                        match canon_type(&text, &|h| self.is_project_path_head(h)) {
+                            Some(t) => t,
+                            None => continue,
+                        }
+                    }
                     _ => ret,
                 };
                 if exact.is_none() && cont.as_deref() == container {
@@ -156,4 +162,24 @@ impl Engine {
         }
         exact.or(by_name)
     }
+}
+
+/// `Self` as a whole word replaced by the impl's type name.
+fn replace_self(text: &str, ty: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("Self") {
+        let before = rest[..i].chars().next_back();
+        let after = rest[i + 4..].chars().next();
+        let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+        out.push_str(&rest[..i]);
+        out.push_str(if word(before) || word(after) {
+            "Self"
+        } else {
+            ty
+        });
+        rest = &rest[i + 4..];
+    }
+    out.push_str(rest);
+    out
 }
