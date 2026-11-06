@@ -62,6 +62,18 @@ impl<'g> Index<'g> {
                     }
                     res.depends_on.entry(r.file).or_default().insert(d.file);
                     res.depended_by.entry(d.file).or_default().insert(r.file);
+                } else if d.kind == SymbolKind::Variant && !at_import_site {
+                    // rust: `use self::E::V` in E's own file; the bare `V`
+                    // reached the variant through that import
+                    for imp in self
+                        .imports
+                        .get(&(r.file, r.name.as_str()))
+                        .into_iter()
+                        .flatten()
+                        .filter(|imp| imports_from_enum(imp, d))
+                    {
+                        res.used_imports.insert((imp.file, imp.start_byte));
+                    }
                 } else if d.role == SymbolRole::Def
                     && d.kind == SymbolKind::Binding
                     && self.graph.lang_of(d.file) == Some(Lang::Python)
@@ -213,4 +225,12 @@ impl Resolution<'_> {
             .map(|s| s.iter().copied().collect())
             .unwrap_or_default()
     }
+}
+
+/// Whether `import` names `variant` through its enum: `use ..::E::V` where E
+/// is the variant's container.
+pub(crate) fn imports_from_enum(import: &Symbol, variant: &Symbol) -> bool {
+    import.name == variant.name
+        && import.module.as_deref().and_then(|m| m.rsplit("::").next())
+            == variant.container.as_deref()
 }

@@ -17,6 +17,7 @@ mod fxmap;
 mod imported;
 mod members;
 mod resolve_all;
+pub(crate) use resolve_all::imports_from_enum;
 mod rust_globs;
 mod rust_local;
 mod rust_mods;
@@ -317,7 +318,12 @@ impl<'g> Index<'g> {
 
         if lang == Some(Lang::Rust) {
             if let Some(imp) = self.block_import(reference) {
-                return vec![imp];
+                let variant = self.imported_variant(reference, imp);
+                return if variant.is_empty() {
+                    vec![imp]
+                } else {
+                    variant
+                };
             }
         }
 

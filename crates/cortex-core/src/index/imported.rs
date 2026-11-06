@@ -70,6 +70,16 @@ impl<'g> Index<'g> {
         }
         // an import of an external module still binds its name: with no
         // project definition behind it, the reference resolves to the import.
+        // rust: an import of an enum variant by name reaches the variant
+        if found.is_empty() && lang == Some(Lang::Rust) {
+            let variants: Vec<&Symbol> = imports
+                .iter()
+                .flat_map(|imp| self.imported_variant(reference, imp))
+                .collect();
+            if !variants.is_empty() {
+                return variants;
+            }
+        }
         if found.is_empty() && lang.is_some_and(|l| l.imports_bind_locally()) {
             return imports.to_vec();
         }
