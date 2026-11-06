@@ -16,6 +16,20 @@ impl Agent {
         if files.is_empty() {
             return vec![self.location(d)];
         }
+        self.file_start_locations(files)
+    }
+
+    /// A path segment naming a crate or a module lands on the first line of
+    /// the module's file.
+    fn path_segment_locations(&self, file: FileId, byte: usize) -> Vec<Location> {
+        let Some(path) = self.engine.path_segment_prefix(file, byte) else {
+            return vec![];
+        };
+        let files = Index::new(self.engine.graph()).rust_path_files(file, &path);
+        self.file_start_locations(files)
+    }
+
+    fn file_start_locations(&self, files: Vec<FileId>) -> Vec<Location> {
         files
             .into_iter()
             .map(|f| Location {
@@ -59,6 +73,10 @@ impl Agent {
         };
         if !via_graph.is_empty() {
             return via_graph;
+        }
+        let via_path = self.path_segment_locations(file, byte);
+        if !via_path.is_empty() {
+            return via_path;
         }
         let via_type: Vec<Location> = self
             .engine

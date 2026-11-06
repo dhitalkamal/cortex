@@ -47,6 +47,7 @@ pub fn tags_query(lang: Lang) -> &'static str {
              (use_declaration argument: (scoped_identifier name: (identifier) @import))\n\
              (use_declaration argument: (identifier) @import)\n\
              (use_list (identifier) @import)\n\
+             (use_list (self) @import.self)\n\
              (use_list (scoped_identifier name: (identifier) @import))\n\
              (use_as_clause alias: (identifier) @import.alias)"
         }

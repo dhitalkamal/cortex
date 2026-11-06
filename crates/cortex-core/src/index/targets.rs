@@ -200,4 +200,31 @@ impl<'g> Index<'g> {
             .filter(|f| *f != decl.file)
             .collect()
     }
+
+    /// The files of the loaded module a rust path names (`crate::a`, a
+    /// workspace crate's name), as written in `file`. A crate root with both
+    /// a library and a binary root is the library's.
+    pub fn rust_path_files(&self, file: FileId, path: &str) -> Vec<FileId> {
+        let mut files: Vec<FileId> = self
+            .qualified_target(file, path)
+            .and_then(|t| self.modules.get(t.as_slice()))
+            .cloned()
+            .unwrap_or_default();
+        if files.len() > 1 {
+            let lib: Vec<FileId> = files
+                .iter()
+                .copied()
+                .filter(|f| {
+                    self.graph
+                        .raw_paths()
+                        .any(|(id, p)| id == f && p.ends_with("lib.rs"))
+                })
+                .collect();
+            if !lib.is_empty() {
+                files = lib;
+            }
+        }
+        files.sort_unstable();
+        files
+    }
 }
