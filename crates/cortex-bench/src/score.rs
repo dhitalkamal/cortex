@@ -70,6 +70,16 @@ pub fn usage_counts(cortex: &[Pos], oracle: &[Pos]) -> UsageCounts {
     }
 }
 
+/// Whether the oracle's own goto-definition, asked at a usage cortex
+/// reported, lands on the declaration (same file and line). rust-analyzer can
+/// leave a use out of its references while its goto knows the link (axum's
+/// async trait-impl parameters), so a use confirmed this way is a true use.
+pub fn confirmed_by_goto(decl: &Pos, goto_answers: &[Pos]) -> bool {
+    goto_answers
+        .iter()
+        .any(|a| a.path == decl.path && a.line == decl.line)
+}
+
 /// Keep both answers on a result unless the tools fully agreed.
 pub fn attach_evidence(r: &mut SiteResult, cortex: Vec<Pos>, oracle: Vec<Pos>) {
     let agreed = match (r.def, r.usages) {
