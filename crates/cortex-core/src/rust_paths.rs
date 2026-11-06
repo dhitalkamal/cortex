@@ -24,7 +24,7 @@ pub(crate) fn qualifier(node: Node, rope: &Rope) -> Option<String> {
 /// The paths of the use groups around a node, outermost first, joined: the
 /// `a` of `use a::{b::c}`. A group whose own path holds the node is not a
 /// prefix of it (`routing` in `use x::routing::{..}` is qualified by `x`).
-fn group_prefix(node: Node, rope: &Rope) -> Option<String> {
+pub(crate) fn group_prefix(node: Node, rope: &Rope) -> Option<String> {
     let mut parts = Vec::new();
     let mut cur = node;
     while let Some(p) = cur.parent() {

@@ -63,8 +63,10 @@ mod infer_nodes;
 mod keyword_uses;
 mod lint;
 mod mutate;
+mod path_goto;
 mod refactor;
 mod self_keyword;
+mod syntax_goto;
 
 /// A language activated in this session: its grammar, tags query, and (if the
 /// grammar's highlight query is valid) a highlight configuration, built on first

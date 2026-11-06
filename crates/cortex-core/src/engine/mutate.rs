@@ -177,7 +177,11 @@ impl Engine {
             }
         }
         for imp in self.graph.imports_named(&target.name) {
-            if self.files.get(&imp.file).map(|f| f.lang) == target_lang
+            // `use a::b::{self}` is an import named `b` spelled `self`:
+            // rewriting it would replace the keyword
+            let spelled = imp.end_byte - imp.start_byte == imp.name.len();
+            if spelled
+                && self.files.get(&imp.file).map(|f| f.lang) == target_lang
                 && seen.insert((imp.file, imp.start_byte))
             {
                 occurrences.push(imp);

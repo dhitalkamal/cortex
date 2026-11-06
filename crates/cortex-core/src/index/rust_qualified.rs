@@ -244,6 +244,20 @@ impl<'g> Index<'g> {
                     out.extend(self.defs_through_reexports(next, name, candidates, seen));
                 }
             }
+            // `pub use self::m::*;` re-exports every public item of `m`
+            for glob in self.imports.get(&(f, "*")).into_iter().flatten() {
+                if !glob.exported {
+                    continue;
+                }
+                let next = glob
+                    .module
+                    .as_deref()
+                    .and_then(|base| self.qualified_target(f, base))
+                    .and_then(|t| self.modules.get(t.as_slice()));
+                if let Some(next) = next {
+                    out.extend(self.defs_through_reexports(next, name, candidates, seen));
+                }
+            }
         }
         out
     }

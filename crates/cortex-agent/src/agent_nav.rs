@@ -2,7 +2,7 @@
 //! agent or an editor can act on.
 
 use cortex_core::index::Index;
-use cortex_core::{FileId, Symbol};
+use cortex_core::{FileId, Symbol, SymbolRole};
 
 use crate::agent::Agent;
 use crate::types::Location;
@@ -16,6 +16,20 @@ impl Agent {
         if files.is_empty() {
             return vec![self.location(d)];
         }
+        self.file_start_locations(files)
+    }
+
+    /// A path segment naming a crate or a module lands on the first line of
+    /// the module's file.
+    fn path_segment_locations(&self, file: FileId, byte: usize) -> Vec<Location> {
+        let Some(path) = self.engine.path_segment_prefix(file, byte) else {
+            return vec![];
+        };
+        let files = Index::new(self.engine.graph()).rust_path_files(file, &path);
+        self.file_start_locations(files)
+    }
+
+    fn file_start_locations(&self, files: Vec<FileId>) -> Vec<Location> {
         files
             .into_iter()
             .map(|f| Location {
@@ -45,6 +59,13 @@ impl Agent {
             }
             return out;
         }
+        let via_syntax = self.engine.syntax_targets(file, byte);
+        if !via_syntax.is_empty() {
+            return via_syntax
+                .iter()
+                .flat_map(|d| self.definition_locations(d))
+                .collect();
+        }
         // A plain symbol under the cursor resolves through the graph; a method
         // call (nothing captured there) resolves by the receiver's type.
         let via_graph: Vec<Location> = match self.engine.graph().symbol_at(file, byte) {
@@ -53,12 +74,23 @@ impl Agent {
                 .graph()
                 .resolve(s)
                 .iter()
+                // an outside enum's glob (`use E::*`) only says the name may
+                // come from there, which is not a definition; nor is the
+                // `self` of `use a::b::{self}` (its range does not spell `b`)
+                .filter(|d| {
+                    !(d.role == SymbolRole::Import
+                        && (d.name == "*" || d.end_byte - d.start_byte != d.name.len()))
+                })
                 .flat_map(|d| self.definition_locations(d))
                 .collect(),
             None => vec![],
         };
         if !via_graph.is_empty() {
             return via_graph;
+        }
+        let via_path = self.path_segment_locations(file, byte);
+        if !via_path.is_empty() {
+            return via_path;
         }
         let via_type: Vec<Location> = self
             .engine

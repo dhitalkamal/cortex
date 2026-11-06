@@ -51,11 +51,23 @@ impl<'g> Index<'g> {
         let in_ns: Vec<&Symbol>;
         let ns_ref = matches!(reference.kind, SymbolKind::PathRef | SymbolKind::CallRef);
         let other_ns = ns_ref && all.iter().any(|d| !d.kind.in_namespace_of(reference.kind));
+        // a macro invoked by name (`json!`) never names a module of that name
+        let macro_name = lang == Some(Lang::Rust)
+            && reference.role == SymbolRole::Ref
+            && reference.attributed
+            && all.iter().any(|d| d.kind == SymbolKind::Module);
         let candidates: &[&Symbol] = if other_ns {
             in_ns = all
                 .iter()
                 .copied()
                 .filter(|d| d.kind.in_namespace_of(reference.kind))
+                .collect();
+            &in_ns
+        } else if macro_name {
+            in_ns = all
+                .iter()
+                .copied()
+                .filter(|d| d.kind != SymbolKind::Module)
                 .collect();
             &in_ns
         } else {
@@ -106,6 +118,13 @@ impl<'g> Index<'g> {
             .copied()
             // python: a method is reached through an object, never by bare name
             .filter(|d| !(python && d.kind == SymbolKind::Method))
+            // rust: a path qualifier (`ast` in `ast::Item`) is never a local
+            // variable; generic params are bindings too but capitalized
+            .filter(|d| {
+                !(reference.kind == SymbolKind::PathRef
+                    && d.kind == SymbolKind::Binding
+                    && d.name.starts_with(|c: char| c.is_lowercase()))
+            })
             .filter_map(|d| d.scope.map(|(lo, hi)| (d, lo, hi)))
             .filter(|(_, lo, hi)| reference.start_byte >= *lo && reference.start_byte < *hi)
             // python: a later def of the same name in one scope rebinds it, so

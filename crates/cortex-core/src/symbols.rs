@@ -244,6 +244,20 @@ pub fn extract_range(
                 if capture == "import.glob" || capture == "import.star" {
                     name = "*".to_string();
                 }
+                // `use a::b::{self}` imports module `b`: its name is the group
+                // path's last segment, not the keyword
+                let mut module = module;
+                if capture == "import.self" {
+                    if let Some(full) = module.take() {
+                        match full.rsplit_once("::") {
+                            Some((head, last)) => {
+                                name = last.to_string();
+                                module = Some(head.to_string());
+                            }
+                            None => name = full,
+                        }
+                    }
+                }
                 // an item-level macro call may define items: a marker import
                 // named `!` lets resolution give up on names it might make
                 if capture == "import.marker" {
