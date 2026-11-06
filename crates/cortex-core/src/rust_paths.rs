@@ -215,3 +215,50 @@ pub(crate) fn in_macro_definition(node: Node) -> bool {
     }
     false
 }
+
+/// The reference kind of a rust name by its position, using the walker's
+/// cheap parent lookup: `PathRef` for a path qualifier (`a` in `a::b`, also
+/// inside a longer path or a use group), `CallRef` for what a call calls
+/// (`f()`, `a::f()`, `f::<T>()`), else a plain `Reference`.
+pub(crate) fn namespace_kind<'t>(
+    node: Node<'t>,
+    up: &impl crate::walk::Up<'t>,
+) -> crate::types::SymbolKind {
+    use crate::types::SymbolKind;
+    let Some(parent) = up.up(node) else {
+        return SymbolKind::Reference;
+    };
+    let mut callee = node;
+    if is_path(parent) {
+        if parent.child_by_field_name("path") == Some(node) {
+            return SymbolKind::PathRef;
+        }
+        // the name of `x::name`: a qualifier itself when that path is the
+        // path of a longer one or of a use group
+        let outer = up.up(parent);
+        let qualifies = outer
+            .filter(|g| is_path(*g) || g.kind() == "scoped_use_list")
+            .and_then(|g| g.child_by_field_name("path"))
+            == Some(parent);
+        if qualifies {
+            return SymbolKind::PathRef;
+        }
+        if parent.kind() != "scoped_identifier" {
+            return SymbolKind::Reference;
+        }
+        callee = parent;
+    }
+    let mut above = up.up(callee);
+    if let Some(g) = above.filter(|p| p.kind() == "generic_function") {
+        callee = g;
+        above = up.up(g);
+    }
+    let called = above.is_some_and(|p| {
+        p.kind() == "call_expression" && p.child_by_field_name("function") == Some(callee)
+    });
+    if called {
+        SymbolKind::CallRef
+    } else {
+        SymbolKind::Reference
+    }
+}
