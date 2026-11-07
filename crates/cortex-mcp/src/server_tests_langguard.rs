@@ -131,6 +131,12 @@ fn manifest_language_counts_equal_disk_counts() {
     let actual = count_by_lang(in_manifest.iter().copied());
     let expected = count_by_lang(disk.iter().map(String::as_str));
     assert_eq!(actual, expected, "manifest per-language counts");
-    assert_eq!(expected.len(), 11, "fixture must cover all 11 languages");
+    // the six supported languages; java, c, c++, ruby and kotlin files are
+    // in the fixture but switched off
+    assert_eq!(
+        expected.len(),
+        6,
+        "fixture must cover the supported languages"
+    );
     assert_eq!(in_manifest.len(), disk.len());
 }

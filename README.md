@@ -12,7 +12,10 @@ next.
 ## What it does today
 
 - **Languages** (lazy-activated, one registry entry each): Rust, Python,
-  TypeScript, Go, JavaScript, Java, C, C++, Ruby, Kotlin.
+  TypeScript (ts, tsx), JavaScript (js, jsx), Go. Java, C, C++, Ruby and
+  Kotlin grammars are present but switched off: nothing links names across
+  their files yet, so `load_project` skips them and `open_file` refuses them
+  rather than report false errors and empty navigation.
 - **Resolution**: lexical scope + shadowing, typed symbols, language isolation,
   import-gated and module-aware cross-file resolution.
 - **Analysis** (live, on every keystroke): unresolved-reference, unused

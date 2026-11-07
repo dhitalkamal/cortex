@@ -34,13 +34,14 @@ pub const IGNORED_DIRS: &[&str] = &[
     ".cache",
 ];
 
-/// Whether a path is a source file the engine can index: it has a known
-/// language extension and sits in no ignored directory. Path separators are
+/// Whether a path is a source file the engine can index: it has a supported
+/// language extension (see `Lang::is_supported`) and sits in no ignored
+/// directory. Path separators are
 /// normalized to `/` so the rule holds on either platform.
 pub fn should_index(path: &str) -> bool {
     let norm = path.replace('\\', "/");
     if norm.split('/').any(|seg| IGNORED_DIRS.contains(&seg)) {
         return false;
     }
-    Lang::from_path(&norm).is_some()
+    Lang::from_path(&norm).is_some_and(|l| l.is_supported())
 }
