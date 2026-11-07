@@ -1,5 +1,5 @@
 {
-  "cortex_commit": "f4f43a176185",
+  "cortex_commit": "51940d2ed133",
   "oracle": "rust-analyzer 1.97.1 (8bab26f4 2026-07-14)",
   "repos": [
     {
@@ -168,8 +168,6 @@
         "ref_sites": 17117
       },
       "results": [
-        {"cortex":[{"col":1,"line":1,"path":"src/bin/bat/input.rs"},{"col":1,"line":1,"path":"src/bin/bat/input.rs"},{"col":1,"line":1,"path":"src/input.rs"},{"col":1,"line":1,"path":"src/input.rs"}],"def":"Pooled","oracle":[{"col":1,"line":1,"path":"src/input.rs"}],"site":{"byte":233,"in_macro":false,"name":"input","pos":{"col":12,"line":13,"path":"src/assets.rs"},"role":"Ref"},"usages":null},
-        {"cortex":[{"col":1,"line":1,"path":"src/assets.rs"},{"col":1,"line":1,"path":"src/assets.rs"},{"col":1,"line":1,"path":"src/bin/bat/assets.rs"},{"col":1,"line":1,"path":"src/bin/bat/assets.rs"}],"def":"Pooled","oracle":[{"col":1,"line":1,"path":"src/assets.rs"}],"site":{"byte":122,"in_macro":false,"name":"assets","pos":{"col":10,"line":8,"path":"src/bin/bat/assets.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":12,"line":523,"path":"src/theme.rs"},{"col":12,"line":541,"path":"src/theme.rs"}],"def":"Pooled","oracle":[{"col":12,"line":523,"path":"src/theme.rs"}],"site":{"byte":13967,"in_macro":false,"name":"should_detect","pos":{"col":42,"line":400,"path":"src/theme.rs"},"role":"Ref"},"usages":null},
         {"cortex":[{"col":54,"line":227,"path":"src/assets.rs"},{"col":50,"line":287,"path":"src/assets.rs"},{"col":50,"line":298,"path":"src/assets.rs"},{"col":50,"line":323,"path":"src/assets.rs"},{"col":50,"line":373,"path":"src/assets.rs"},{"col":60,"line":203,"path":"src/printer.rs"}],"def":null,"oracle":[{"col":48,"line":126,"path":"src/assets.rs"},{"col":54,"line":227,"path":"src/assets.rs"},{"col":50,"line":287,"path":"src/assets.rs"},{"col":50,"line":298,"path":"src/assets.rs"},{"col":50,"line":323,"path":"src/assets.rs"},{"col":50,"line":373,"path":"src/assets.rs"},{"col":52,"line":461,"path":"src/assets.rs"},{"col":60,"line":203,"path":"src/printer.rs"},{"col":35,"line":302,"path":"src/printer.rs"},{"col":35,"line":303,"path":"src/printer.rs"},{"col":42,"line":304,"path":"src/printer.rs"}],"site":{"byte":1010,"in_macro":false,"name":"syntax","pos":{"col":9,"line":43,"path":"src/assets.rs"},"role":"Decl"},"usages":{"fn_":5,"fp":0,"tp":6}},
         {"def":null,"oracle":[{"col":36,"line":246,"path":"src/printer.rs"}],"site":{"byte":3845,"in_macro":false,"name":"numbers","pos":{"col":12,"line":121,"path":"src/style.rs"},"role":"Decl"},"usages":{"fn_":1,"fp":0,"tp":0}},
@@ -179,16 +177,16 @@
       "sha": "408801f2a768a75f2db5b3608d9d2edac8406b20",
       "summary": {
         "def": {
-          "agree": 120,
+          "agree": 122,
           "both_empty": 48,
           "external": 119,
           "extra": 0,
           "import": 10,
           "missed": 0,
-          "pooled": 3,
+          "pooled": 1,
           "wrong": 0
         },
-        "def_precision": 0.975609756097561,
+        "def_precision": 0.991869918699187,
         "def_recall": 1.0,
         "excluded_cfg": 0,
         "excluded_macro": 0,
