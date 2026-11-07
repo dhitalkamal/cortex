@@ -1,20 +1,18 @@
 //! Incoming call hierarchy: the defs whose body uses `name`. Exact uses come
 //! from the graph; member calls whose receiver type the index could not pin
 //! (`self.x()` in a class the index did not narrow) get the same inferred-type
-//! resolution callees uses. Only member uses named like the def are tried, so
-//! the cost follows the name's fan-out, not the project size.
+//! resolution callees uses, for `self`/`this`/`cls` receivers only and under a
+//! fixed count cap, so the answer never depends on timing.
 
 use std::collections::HashSet;
-use std::time::{Duration, Instant};
 
 use super::Engine;
 use crate::hierarchy::enclosing_def_name;
 use crate::index::Index;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
-/// Most member uses of one name that callers will run type inference on.
+/// Most `self`/`this` member uses of one name that callers runs inference on.
 const MAX_INFERRED_USES: usize = 64;
-const INFERENCE_BUDGET: Duration = Duration::from_millis(250);
 
 impl Engine {
     /// Incoming call hierarchy: definitions that call `name`.
@@ -34,6 +32,13 @@ impl Engine {
             let have: HashSet<(FileId, usize)> =
                 uses.iter().map(|u| (u.file, u.start_byte)).collect();
             let reaches_def = |t: &Symbol| t.file == def.file && t.start_byte == def.start_byte;
+            // the index's precise targets are already in `uses`. Inference is
+            // the expensive path, so it runs only for `self`/`this`/`cls`
+            // receivers, where the index misses most. Other receivers
+            // (`dir.display()`, `a.b.c()`) can cost seconds each (a pytest
+            // fixture receiver took 1.5s) and are left to the index. Capped
+            // by count in a stable order: the def's own file first, then
+            // file id and byte
             let mut cands: Vec<&Symbol> = self
                 .graph
                 .symbols()
@@ -42,25 +47,16 @@ impl Engine {
                         && r.name == def.name
                         && r.kind != SymbolKind::Field
                         && !have.contains(&(r.file, r.start_byte))
+                        && self.has_self_receiver(r)
                 })
                 .collect();
-            // each inference re-queries its file, so a name with thousands of
-            // member uses (`json`, `get`) is capped: the def's own file goes
-            // first, then position order
             cands.sort_by_key(|r| (r.file != def.file, r.file, r.start_byte));
             cands.truncate(MAX_INFERRED_USES);
-            // some receivers chain through many files and cost 100ms each, so
-            // inference also stops at a wall-clock budget
-            let started = Instant::now();
             for r in cands {
-                if started.elapsed() > INFERENCE_BUDGET {
-                    break;
-                }
-                if index.member_targets(r).precise.is_empty()
-                    && self
-                        .resolve_method_call(r.file, r.start_byte)
-                        .iter()
-                        .any(reaches_def)
+                if self
+                    .resolve_method_call(r.file, r.start_byte)
+                    .iter()
+                    .any(reaches_def)
                 {
                     uses.push(r.clone());
                 }
@@ -113,5 +109,32 @@ impl Engine {
             inline_mod: None,
             trait_impl: false,
         }
+    }
+
+    /// Whether the member use is `self.x` / `this.x` / `cls.x`: the receiver
+    /// is the enclosing class, which inference resolves cheaply and well.
+    fn has_self_receiver(&self, r: &Symbol) -> bool {
+        let Some(state) = self.files.get(&r.file) else {
+            return false;
+        };
+        let Some(node) = state
+            .tree
+            .root_node()
+            .descendant_for_byte_range(r.start_byte, r.start_byte)
+        else {
+            return false;
+        };
+        let Some(parent) = node.parent() else {
+            return false;
+        };
+        let recv = ["object", "value", "operand"]
+            .iter()
+            .find_map(|f| parent.child_by_field_name(f));
+        recv.is_some_and(|n| {
+            matches!(
+                state.rope.byte_slice(n.byte_range()).to_string().as_str(),
+                "self" | "this" | "cls"
+            )
+        })
     }
 }
