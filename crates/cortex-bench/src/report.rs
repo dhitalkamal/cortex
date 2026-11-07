@@ -77,12 +77,12 @@ pub fn regressions(base: &Report, cur: &Report, tol: f64) -> Vec<String> {
 /// Agreements and exclusions are already counted in the summary, and a
 /// regression shows up as a site newly appearing here.
 pub fn disagreements(results: Vec<SiteResult>) -> Vec<SiteResult> {
-    use crate::model::DefOutcome::{Extra, Missed, Wrong};
+    use crate::model::DefOutcome::{Extra, Missed, Pooled, Wrong};
     results
         .into_iter()
         .filter(|r| r.excluded.is_none())
         .filter(|r| {
-            matches!(r.def, Some(Wrong | Missed | Extra))
+            matches!(r.def, Some(Wrong | Missed | Extra | Pooled))
                 || r.usages.is_some_and(|u| u.fp > 0 || u.fn_ > 0)
         })
         .collect()

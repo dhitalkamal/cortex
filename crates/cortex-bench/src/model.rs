@@ -46,8 +46,11 @@ pub struct RawLoc {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DefOutcome {
-    /// cortex and the oracle share at least one definition line
+    /// every cortex definition line is one the oracle reports
     Agree,
+    /// cortex names an oracle line but also lines the oracle lacks: the
+    /// right target is in there, next to a wrong one
+    Pooled,
     /// both answered, no overlap
     Wrong,
     /// oracle found an in-repo definition, cortex returned nothing
