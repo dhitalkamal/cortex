@@ -41,6 +41,13 @@ pub(crate) fn normalize_rel(path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// An absolute path with `.` and `..` folded out lexically. `None` for a
+/// relative path or one that climbs above the filesystem root.
+pub(crate) fn normalize_abs(path: &str) -> Option<String> {
+    let rest = path.strip_prefix('/')?;
+    Some(format!("/{}", normalize_rel(rest)?))
+}
+
 /// Collapse a snippet to one trimmed line (inner newlines become spaces).
 pub(crate) fn single_line(snippet: &str) -> String {
     snippet.split_whitespace().collect::<Vec<_>>().join(" ")
