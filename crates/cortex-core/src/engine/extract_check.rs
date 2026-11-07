@@ -142,7 +142,7 @@ impl Engine {
         refs.sort_by_key(|r| r.start_byte);
         let py = state.lang == Lang::Python;
         // `global x` makes x a module binding even when the function assigns it
-        let globals = if state.lang == Lang::Python {
+        let globals = if py {
             declared_names(
                 state.tree.root_node(),
                 &state.rope.to_string(),

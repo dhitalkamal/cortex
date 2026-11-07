@@ -199,3 +199,11 @@ fn py_import_used_in_an_if_guard_is_not_a_param() {
     let t = extract("t.py", src, "request.host");
     assert!(t.contains("def part():"), "{t}");
 }
+
+// `global x` covers only the function that declares it: here x is local to inner
+#[test]
+fn py_outer_global_does_not_cover_an_inner_local() {
+    let src = "x = 0\n\ndef outer():\n    global x\n    def inner(a):\n        x = a\n        print(x)\n    inner(1)\n";
+    let t = extract("t.py", src, "print(x)");
+    assert!(t.contains("def part(x):"), "{t}");
+}
