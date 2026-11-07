@@ -3,7 +3,9 @@
 
 pub mod agent;
 mod agent_edit;
+mod agent_load;
 mod agent_nav;
+mod agent_save;
 pub mod codemap;
 mod codemap_clusters;
 mod codemap_hubs;
