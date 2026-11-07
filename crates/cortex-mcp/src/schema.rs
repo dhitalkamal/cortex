@@ -142,7 +142,7 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "rename",
-            "Rename a symbol through the engine. Rewrites only its resolved occurrences; a same-named symbol in another language is left alone.",
+            "Rename a symbol through the engine. Rewrites only its resolved occurrences; a same-named symbol in another language is left alone. Changes cortex's in memory copy only; the file on disk is unchanged until you write the text from source.",
             {
                 let mut schema = lookup_schema();
                 schema["properties"]["new_name"] = json!({ "type": "string" });
@@ -171,12 +171,12 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "apply_quick_fix",
-            "Apply the quick-fix for an unresolved reference, creating the missing definition through an edit intent.",
+            "Apply the quick-fix for an unresolved reference, creating the missing definition through an edit intent. Changes cortex's in memory copy only; the file on disk is unchanged until you write the text from source.",
             symbol_schema(),
         ),
         tool(
             "extract",
-            "Extract a byte range into a new function and replace it with a call (mechanical; no param/return inference).",
+            "Extract a byte range into a new function and replace it with a call (mechanical; no param/return inference). Changes cortex's in memory copy only; the file on disk is unchanged until you write the text from source.",
             json!({
                 "type": "object",
                 "properties": {
@@ -190,7 +190,7 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "inline",
-            "Inline the local variable at a byte offset: replace its uses with its initializer and remove the declaration. No-op when it is shadowed, reassigned, or not a simple local.",
+            "Inline the local variable at a byte offset: replace its uses with its initializer and remove the declaration. No-op when it is shadowed, reassigned, or not a simple local. Changes cortex's in memory copy only; the file on disk is unchanged until you write the text from source.",
             json!({
                 "type": "object",
                 "properties": {

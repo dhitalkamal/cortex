@@ -131,7 +131,7 @@ impl Server {
             "apply_quick_fix" => {
                 let f = self.file(args)?;
                 let name = str_arg(args, "symbol")?;
-                Ok(pretty(&self.agent.apply_quick_fix(f, &name)))
+                Ok(edit_result(self.agent.apply_quick_fix(f, &name)))
             }
             "context" => {
                 let fmt = Format::parse(args)?;
@@ -180,7 +180,7 @@ impl Server {
                 let (f, b) = self.at(args)?;
                 let to = str_arg(args, "new_name")?;
                 validate_identifier(&to)?;
-                Ok(pretty(&self.agent.rename(f, b, &to)))
+                Ok(edit_result(self.agent.rename(f, b, &to)))
             }
             "extract" => {
                 let f = self.file(args)?;
@@ -189,12 +189,14 @@ impl Server {
                 let name = str_arg(args, "name")?;
                 validate_identifier(&name)?;
                 validate_range(&self.agent.source(f), start, end)?;
-                Ok(pretty(&self.agent.extract_function(f, start, end, &name)))
+                Ok(edit_result(
+                    self.agent.extract_function(f, start, end, &name),
+                ))
             }
             "inline" => {
                 let f = self.file(args)?;
                 let byte = num_arg(args, "byte")?;
-                Ok(pretty(&self.agent.inline_variable(f, byte)))
+                Ok(edit_result(self.agent.inline_variable(f, byte)))
             }
             "source" => Ok(self.agent.source(self.file(args)?)),
             other => Err(format!("unknown tool: {other}")),
@@ -239,6 +241,20 @@ impl Server {
         Ok((file, byte))
     }
 }
+
+/// An edit tool's result. The engine is a VFS: an edit changes cortex's
+/// in-memory copy only, so the result says so instead of a bare `applied`
+/// a caller would read as "the file changed".
+fn edit_result(report: cortex_agent::EditReport) -> String {
+    let mut v = serde_json::to_value(&report).unwrap_or_default();
+    if let Some(obj) = v.as_object_mut() {
+        obj.insert("on_disk".into(), json!(false));
+        obj.insert("note".into(), json!(EDIT_NOTE));
+    }
+    pretty(&v)
+}
+
+const EDIT_NOTE: &str = "in memory only: the file on disk is unchanged; read the new text with source and write it to the file";
 
 impl Default for Server {
     fn default() -> Self {
@@ -337,3 +353,7 @@ mod graph_html_tests;
 #[cfg(test)]
 #[path = "server_tests_lookup.rs"]
 mod lookup_tests;
+
+#[cfg(test)]
+#[path = "server_tests_edits.rs"]
+mod edits_tests;
