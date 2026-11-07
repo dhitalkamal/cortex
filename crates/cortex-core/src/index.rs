@@ -19,6 +19,7 @@ mod members;
 mod resolve;
 mod resolve_all;
 pub(crate) use resolve_all::imports_from_enum;
+mod cargo_targets;
 mod crate_aliases;
 mod rust_globs;
 mod rust_local;
@@ -80,6 +81,8 @@ struct Memo<'g> {
     star_reach: RefCell<HashMap<Vec<FileId>, Rc<HashSet<FileId>>>>,
     /// (file, imported name) -> what the name resolves to through its imports
     imported: RefCell<PerFile<Vec<&'g Symbol>>>,
+    /// each file's cargo target root, built on the first lookup
+    cargo_targets: RefCell<Option<Rc<cargo_targets::CargoTargets>>>,
 }
 
 /// The result of resolving every reference in the graph once.

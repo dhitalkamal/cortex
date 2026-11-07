@@ -22,7 +22,14 @@ impl<'g> Index<'g> {
             .and_then(|t| self.modules.get(t.as_slice()))
         {
             Some(files) => {
-                self.defs_through_reexports(files, &reference.name, candidates, &mut HashSet::new())
+                // a library and a binary share the crate root key
+                let files = self.module_path_files(reference.file, prefix, files.clone());
+                self.defs_through_reexports(
+                    &files,
+                    &reference.name,
+                    candidates,
+                    &mut HashSet::new(),
+                )
             }
             None => vec![],
         };

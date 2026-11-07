@@ -215,13 +215,15 @@ impl<'g> Index<'g> {
         }
         let mut target = self.module_of(decl.file).to_vec();
         target.push(decl.name.clone());
-        self.modules
+        let files = self
+            .modules
             .get(&target)
             .into_iter()
             .flatten()
             .copied()
             .filter(|f| *f != decl.file)
-            .collect()
+            .collect();
+        self.in_target_of(decl.file, files)
     }
 
     /// The files of the loaded module a rust path names (`crate::a`, a
@@ -245,19 +247,7 @@ impl<'g> Index<'g> {
             .and_then(|t| self.modules.get(t.as_slice()))
             .cloned()
             .unwrap_or_default();
-        if files.len() > 1 {
-            let paths: HashMap<FileId, &str> = self
-                .graph
-                .raw_paths()
-                .map(|(f, p)| (*f, p.as_str()))
-                .collect();
-            let root = |f: &FileId| paths.get(f).and_then(|p| target_root(p, &paths));
-            let mine = root(&file);
-            let same: Vec<FileId> = files.iter().copied().filter(|f| root(f) == mine).collect();
-            if !same.is_empty() {
-                files = same;
-            }
-        }
+        files = self.module_path_files(file, path, files);
         if files.len() > 1 {
             let lib: Vec<FileId> = files
                 .iter()
@@ -275,18 +265,4 @@ impl<'g> Index<'g> {
         files.sort_unstable();
         files
     }
-}
-
-/// The directory of the nearest `lib.rs` / `main.rs` at or above a file: the
-/// root of the cargo target it belongs to.
-fn target_root<'p>(path: &'p str, all: &HashMap<FileId, &str>) -> Option<&'p str> {
-    let mut dir = path;
-    while let Some((head, _)) = dir.rsplit_once('/') {
-        let has = |name: &str| all.values().any(|p| p.strip_prefix(head) == Some(name));
-        if has("/lib.rs") || has("/main.rs") {
-            return Some(head);
-        }
-        dir = head;
-    }
-    None
 }

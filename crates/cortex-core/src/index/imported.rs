@@ -22,10 +22,14 @@ impl<'g> Index<'g> {
         let target_files: HashSet<FileId> = imports
             .iter()
             .filter_map(|imp| imp.module.as_deref())
-            .filter_map(|prefix| self.target_module(reference.file, prefix))
-            .filter_map(|t| self.modules.get(t.as_slice()))
+            .filter_map(|prefix| {
+                let files = self
+                    .target_module(reference.file, prefix)
+                    .and_then(|t| self.modules.get(t.as_slice()))?;
+                // a library and a binary share the crate root key
+                Some(self.module_path_files(reference.file, prefix, files.clone()))
+            })
             .flatten()
-            .copied()
             .collect();
         // cross-language files may share a module path, but candidates are
         // language-filtered, so they never produce a cross-language match.
