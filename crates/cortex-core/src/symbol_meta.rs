@@ -263,12 +263,7 @@ pub(crate) fn is_attributed<'t>(node: Node<'t>, lang: Lang, rope: &Rope, up: &im
     let item = up.up(node);
     match lang {
         // a rust member of `impl Trait for X` is reached through its trait
-        Lang::Rust => {
-            in_trait_impl(node, up)
-                || item
-                    .and_then(|item| item.prev_sibling())
-                    .is_some_and(|s| s.kind() == "attribute_item")
-        }
+        Lang::Rust => in_trait_impl(node, up) || item.is_some_and(has_attribute_before),
         // a method of an object literal is a property any consumer reads
         Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
             item.is_some_and(|i| i.kind() == "method_definition")
@@ -283,6 +278,20 @@ pub(crate) fn is_attributed<'t>(node: Node<'t>, lang: Lang, rope: &Rope, up: &im
         }
         _ => false,
     }
+}
+
+/// Whether an `attribute_item` precedes `item`, looking back over comments
+/// (`#[test]`, `#[ignore]`, `// slow`, `fn ..`) and stacked attributes.
+fn has_attribute_before(item: Node) -> bool {
+    let mut prev = item.prev_sibling();
+    while let Some(p) = prev {
+        match p.kind() {
+            "attribute_item" => return true,
+            "line_comment" | "block_comment" => prev = p.prev_sibling(),
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// Whether the item is a member of `impl Trait for Type`: the trait, not a
