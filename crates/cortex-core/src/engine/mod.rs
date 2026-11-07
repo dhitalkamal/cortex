@@ -71,6 +71,7 @@ mod callees;
 mod callers;
 mod extract_call_ret;
 mod extract_check;
+mod extract_decl;
 mod extract_ret;
 mod extract_value;
 mod infer;
