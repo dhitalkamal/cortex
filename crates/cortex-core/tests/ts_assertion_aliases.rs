@@ -53,3 +53,12 @@ fn plain_unused_top_level_alias_is_still_reported() {
     let got = warnings("m.ts", src);
     assert!(got.iter().any(|m| m.contains("`Orphan`")), "{got:?}");
 }
+
+// `Expected...` and `Assertion...` are ordinary type names, not assertion helpers
+#[test]
+fn alias_of_expected_or_assertion_named_type_is_still_reported() {
+    let src = "type ExpectedShape<T> = T;\ntype AssertionError<T> = T;\ntype Res = ExpectedShape<string>;\ntype Err = AssertionError<number>;\nexport const x = 1;\n";
+    let got = warnings("m.ts", src);
+    assert!(got.iter().any(|m| m.contains("`Res`")), "{got:?}");
+    assert!(got.iter().any(|m| m.contains("`Err`")), "{got:?}");
+}

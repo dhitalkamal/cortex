@@ -47,5 +47,12 @@ pub(crate) fn is_assertion_alias<'t>(name: Node<'t>, rope: &Rope, up: &impl Up<'
 }
 
 fn is_assertion_name(name: &str) -> bool {
-    name.starts_with("Expect") || name.starts_with("Assert") || ASSERT_HELPERS.contains(&name)
+    ["Expect", "Assert"].iter().any(|p| helper_word(name, p)) || ASSERT_HELPERS.contains(&name)
+}
+
+// `Expect`, `ExpectTrue`, `AssertEqual`, but not `ExpectedShape` or
+// `AssertionError`: the prefix must be a whole camel-case word
+fn helper_word(name: &str, prefix: &str) -> bool {
+    name.strip_prefix(prefix)
+        .is_some_and(|rest| rest.chars().next().is_none_or(|c| c.is_ascii_uppercase()))
 }
