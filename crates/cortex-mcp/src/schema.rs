@@ -35,6 +35,17 @@ fn lookup_schema() -> Value {
     schema
 }
 
+/// Input of the call-hierarchy tools: a definition by name, with an optional
+/// `line` choosing among same-named defs (a field and a method, two impls).
+fn call_schema() -> Value {
+    let mut schema = symbol_schema();
+    schema["properties"]["line"] = json!({
+        "type": "integer",
+        "description": "optional 1-based line of the definition, when the name is defined more than once in the file"
+    });
+    schema
+}
+
 /// Add the optional `format` property (compact or json) to an input schema.
 /// Never listed in `required`.
 fn with_format(mut schema: Value) -> Value {
@@ -113,12 +124,12 @@ pub fn tool_schemas() -> Vec<Value> {
         tool(
             "callers",
             "Call hierarchy (incoming): the definitions that call this function. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
-            with_format(symbol_schema()),
+            with_format(call_schema()),
         ),
         tool(
             "callees",
             "Call hierarchy (outgoing): the definitions this function calls. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
-            with_format(symbol_schema()),
+            with_format(call_schema()),
         ),
         tool(
             "methods",

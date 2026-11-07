@@ -19,6 +19,7 @@ pub fn is_def_kind(kind: &str) -> bool {
             | "class_declaration"
             | "interface_declaration"
             | "method_definition"
+            | "method_declaration"
     )
 }
 

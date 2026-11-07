@@ -171,13 +171,15 @@ impl Server {
             "callers" => {
                 let fmt = Format::parse(args)?;
                 let f = self.file(args)?;
-                let v = self.agent.callers(f, &str_arg(args, "symbol")?);
+                let line = opt_num_arg(args, "line");
+                let v = self.agent.callers_at(f, &str_arg(args, "symbol")?, line);
                 Ok(fmt.render(&v, || render_defs(self.root.as_deref(), &v)))
             }
             "callees" => {
                 let fmt = Format::parse(args)?;
                 let f = self.file(args)?;
-                let v = self.agent.callees(f, &str_arg(args, "symbol")?);
+                let line = opt_num_arg(args, "line");
+                let v = self.agent.callees_at(f, &str_arg(args, "symbol")?, line);
                 Ok(fmt.render(&v, || render_defs(self.root.as_deref(), &v)))
             }
             "methods" | "subtypes" | "supertypes" => {
@@ -400,6 +402,10 @@ mod extract_tests;
 #[cfg(test)]
 #[path = "server_tests_edits.rs"]
 mod edits_tests;
+
+#[cfg(test)]
+#[path = "server_tests_callline.rs"]
+mod callline_tests;
 
 #[cfg(test)]
 #[path = "server_tests_open.rs"]
