@@ -16,6 +16,7 @@ use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 mod fxmap;
 mod imported;
 mod members;
+mod py_inherit;
 mod resolve;
 mod resolve_all;
 pub(crate) use resolve_all::imports_from_enum;
@@ -84,6 +85,8 @@ struct Memo<'g> {
     imported: RefCell<PerFile<Vec<&'g Symbol>>>,
     /// each file's cargo target root, built on the first lookup
     cargo_targets: RefCell<Option<Rc<cargo_targets::CargoTargets>>>,
+    /// python class tables and subclass closures
+    py: py_inherit::PyMemo,
 }
 
 /// The result of resolving every reference in the graph once.

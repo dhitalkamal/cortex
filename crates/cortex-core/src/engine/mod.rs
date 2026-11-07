@@ -257,6 +257,8 @@ impl Engine {
         self.graph
             .set_file_rust_blocks(id, crate::rust_blocks::rust_blocks(lang, &tree, &rope));
         self.graph
+            .set_file_py_classes(id, crate::python_classes::py_classes(lang, &tree, &rope));
+        self.graph
             .set_file_module(id, crate::module::module_path(path));
         self.graph.set_file_dir(id, crate::module::dir_path(path));
         self.graph

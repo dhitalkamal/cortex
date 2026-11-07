@@ -64,11 +64,15 @@ impl<'g> Index<'g> {
                 return (blanket, Possible::None);
             }
         }
-        let Some(ty) = m
-            .container
+        // python `self.attr.m()`: the receiver's type is the attribute's
+        // annotation, when the class declares one
+        let attr_ty = m
+            .module
             .as_deref()
-            .and_then(|c| self.project_type_name(c))
-        else {
+            .and_then(|x| x.strip_prefix(crate::member_refs::ATTR_PREFIX))
+            .and_then(|spec| self.py_attr_type(m, spec));
+        let container = attr_ty.as_deref().or(m.container.as_deref());
+        let Some(ty) = container.and_then(|c| self.project_type_name(c)) else {
             // a go package-qualified use reaches that package or nothing, never
             // a same-named method
             let possible = if lang == Some(Lang::Go) && self.go_import_of(m).is_some() {
@@ -84,6 +88,16 @@ impl<'g> Index<'g> {
             self.narrow_to_enum(m, ty, &mut exact);
             self.narrow_to_visible_type(m, ty, &mut exact);
         }
+        // python: no method of this name on the class itself, so a base
+        // class may define it
+        if exact.is_empty() && !field_use && lang == Some(Lang::Python) {
+            if let Some(found) = self.py_inherited(m, ty) {
+                return (
+                    found,
+                    Possible::These(self.py_narrow_to_subclasses(ty, rest)),
+                );
+            }
+        }
         if !exact.is_empty() {
             if lang == Some(Lang::Rust) && !field_use {
                 exact = super::inherent_first(exact);
@@ -91,6 +105,8 @@ impl<'g> Index<'g> {
             let static_dispatch = matches!(lang, Some(Lang::Rust | Lang::Go));
             let possible = if static_dispatch {
                 Possible::None
+            } else if lang == Some(Lang::Python) {
+                Possible::These(self.py_narrow_to_subclasses(ty, rest))
             } else {
                 Possible::These(rest)
             };
@@ -294,7 +310,7 @@ impl<'g> Index<'g> {
 
 /// Whether a definition can be the target of `receiver.name`: a method, or in
 /// python and ts/js a class nested in a class body (`self.Custom()`).
-fn is_member(d: &Symbol, lang: Option<Lang>) -> bool {
+pub(super) fn is_member(d: &Symbol, lang: Option<Lang>) -> bool {
     d.kind == SymbolKind::Method
         || (d.kind == SymbolKind::Class
             && d.container.is_some()

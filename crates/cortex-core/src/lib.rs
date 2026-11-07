@@ -31,6 +31,8 @@ pub mod refgraph;
 mod python_locals;
 mod python_refs;
 mod python_branches;
+mod python_classes;
+mod python_self;
 mod rust_blocks;
 mod rust_format;
 mod rust_infer_queries;
