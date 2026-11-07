@@ -253,7 +253,10 @@ impl Agent {
     // a refactor that changed nothing lists no changed files
 
     pub(crate) fn def_at(&self, file: FileId, byte: usize) -> Option<Symbol> {
-        let sym = self.engine.graph().symbol_at(file, byte)?;
+        // symbol_at skips member uses: those reach their def by receiver type
+        let Some(sym) = self.engine.graph().symbol_at(file, byte) else {
+            return self.member_target(file, byte);
+        };
         if sym.role == SymbolRole::Def {
             Some(sym.clone())
         } else {

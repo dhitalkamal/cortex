@@ -88,9 +88,14 @@ pub struct DiagnosticInfo {
 
 /// The result of an agent-issued edit. The agent never sees or writes text; it
 /// gets back what the engine changed.
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct EditReport {
     pub applied: bool,
     pub occurrences: usize,
     pub changed_files: Vec<String>,
+    /// Rename only: member uses (`obj.name`) whose receiver type is unknown,
+    /// so they may reach the renamed def. They were left unchanged and must
+    /// be checked by hand. Absent when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unverified_uses: Vec<Location>,
 }
