@@ -19,6 +19,7 @@ mod members;
 mod resolve;
 mod resolve_all;
 pub(crate) use resolve_all::imports_from_enum;
+pub(crate) use trait_assoc::inherent_first;
 mod cargo_targets;
 mod crate_aliases;
 mod rust_globs;

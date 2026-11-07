@@ -117,6 +117,7 @@ impl<'g> Index<'g> {
             attributed: false,
             quiet: true,
             inline_mod: None,
+            trait_impl: false,
         };
         let targets = self.resolve(&probe);
         let fn_item = !targets.is_empty()
@@ -166,4 +167,45 @@ fn innermost(blocks: &[RustBlock], byte: usize) -> Option<&RustBlock> {
         .iter()
         .filter(|b| !b.is_trait && inside(b, byte))
         .min_by_key(|b| b.hi - b.lo)
+}
+
+/// Rust method lookup tries a type's inherent items before its trait
+/// items: with `impl W { fn go }` and `impl Tr for W { fn go }`, both
+/// `w.go()` and `W::go()` call the inherent one (fd's `DirEntry::file_type`,
+/// tower's `ServiceBuilder::layer`). Drops the trait impl members when an
+/// inherent function of the name is among `defs`. Rust also picks by
+/// receiver form first (a by-value trait method can beat an `&self`
+/// inherent one); that rare case is not modeled.
+pub(crate) fn inherent_first<S: std::borrow::Borrow<Symbol>>(defs: Vec<S>) -> Vec<S> {
+    // the containers holding an inherent fn of the name; a trait's own
+    // declaration has the trait as container, so it never shadows an impl
+    let inherent: Vec<&str> = defs
+        .iter()
+        .map(|d| d.borrow())
+        .filter(|d| is_impl_member(d) && !d.trait_impl)
+        .filter_map(|d| d.container.as_deref())
+        .collect();
+    let shadowed = |d: &Symbol| {
+        d.trait_impl
+            && d.container
+                .as_deref()
+                .is_some_and(|c| inherent.contains(&c))
+    };
+    if !defs.iter().any(|d| shadowed(d.borrow())) {
+        return defs;
+    }
+    let keep: Vec<bool> = defs.iter().map(|d| !shadowed(d.borrow())).collect();
+    defs.into_iter()
+        .zip(keep)
+        .filter_map(|(d, k)| k.then_some(d))
+        .collect()
+}
+
+/// A rust impl or trait member: callable only through a receiver or a type
+/// path, never by bare name. A fn nested in a method body has the impl's
+/// type as container too, but also a scope, and is called bare.
+pub(crate) fn is_impl_member(d: &Symbol) -> bool {
+    matches!(d.kind, SymbolKind::Method | SymbolKind::Function)
+        && d.container.is_some()
+        && d.scope.is_none()
 }

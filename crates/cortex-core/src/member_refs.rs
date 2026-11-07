@@ -208,6 +208,7 @@ impl<'t> Collector<'t> {
                     attributed: false,
                     quiet: false,
                     inline_mod: None,
+                    trait_impl: false,
                 }
             })
             .collect()

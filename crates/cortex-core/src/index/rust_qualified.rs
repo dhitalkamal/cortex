@@ -204,6 +204,7 @@ impl<'g> Index<'g> {
             attributed: false,
             quiet: true,
             inline_mod: None,
+            trait_impl: false,
         };
         self.resolve(&probe)
             .into_iter()

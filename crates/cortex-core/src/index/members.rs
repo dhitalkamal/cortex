@@ -85,6 +85,9 @@ impl<'g> Index<'g> {
             self.narrow_to_visible_type(m, ty, &mut exact);
         }
         if !exact.is_empty() {
+            if lang == Some(Lang::Rust) && !field_use {
+                exact = super::inherent_first(exact);
+            }
             let static_dispatch = matches!(lang, Some(Lang::Rust | Lang::Go));
             let possible = if static_dispatch {
                 Possible::None
@@ -172,6 +175,7 @@ impl<'g> Index<'g> {
             attributed: false,
             quiet: false,
             inline_mod: m.inline_mod,
+            trait_impl: false,
         };
         let seen: Vec<_> = self
             .resolve(&probe)

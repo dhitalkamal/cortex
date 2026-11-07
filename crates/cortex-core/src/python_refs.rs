@@ -119,6 +119,7 @@ fn push_idents(part: Node, rope: &Rope, file: FileId, out: &mut Vec<Symbol>) {
             attributed: false,
             quiet: true,
             inline_mod: None,
+            trait_impl: false,
         });
     }
 }
@@ -303,6 +304,7 @@ pub(crate) fn fixture_uses(params: Node, rope: &Rope, file: FileId) -> Vec<Symbo
             attributed: false,
             quiet: false,
             inline_mod: None,
+            trait_impl: false,
         });
     }
     out

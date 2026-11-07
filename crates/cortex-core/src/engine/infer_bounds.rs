@@ -86,6 +86,7 @@ impl Engine {
             attributed: false,
             quiet: true,
             inline_mod: None,
+            trait_impl: false,
         };
         self.graph
             .resolve(&probe)

@@ -282,6 +282,9 @@ pub fn extract_range(
                 };
                 // items a macro call emits are never proven unused or duplicate
                 // a python import with a redundant alias or a noqa is an explicit re-export
+                let trait_impl = role == SymbolRole::Def
+                    && lang == Lang::Rust
+                    && crate::symbol_meta::in_trait_impl(node, &walker);
                 let attributed = match role {
                     SymbolRole::Def => in_macro || is_attributed(node, lang, rope, &walker),
                     SymbolRole::Import => {
@@ -329,6 +332,7 @@ pub fn extract_range(
                     } else {
                         crate::symbol_meta::inline_mod_at(&mod_bodies, range.start)
                     },
+                    trait_impl,
                 });
             }
         }
