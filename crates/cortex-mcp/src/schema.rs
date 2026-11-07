@@ -176,7 +176,7 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "extract",
-            "Extract a byte range into a new function and replace it with a call (mechanical; no param/return inference).",
+            "Extract a byte range into a new function and replace it with a call. Parameters are the outer locals it reads, typed as written; a single expression returns its inferred type. Refuses, with the reason, a range that uses self, declares a local used after it, or reads a local with no written type.",
             json!({
                 "type": "object",
                 "properties": {

@@ -189,6 +189,9 @@ impl Server {
                 let name = str_arg(args, "name")?;
                 validate_identifier(&name)?;
                 validate_range(&self.agent.source(f), start, end)?;
+                if let Some(why) = self.agent.extract_blocker(f, start, end) {
+                    return Err(format!("cannot extract: {why}"));
+                }
                 Ok(pretty(&self.agent.extract_function(f, start, end, &name)))
             }
             "inline" => {
@@ -337,3 +340,7 @@ mod graph_html_tests;
 #[cfg(test)]
 #[path = "server_tests_lookup.rs"]
 mod lookup_tests;
+
+#[cfg(test)]
+#[path = "server_tests_extract.rs"]
+mod extract_tests;

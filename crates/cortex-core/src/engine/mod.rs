@@ -58,6 +58,7 @@ fn package_json_dir(path: &str) -> Option<String> {
 }
 
 mod bound_uses;
+mod extract_check;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
