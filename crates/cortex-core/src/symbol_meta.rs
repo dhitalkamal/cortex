@@ -280,6 +280,7 @@ pub(crate) fn is_attributed<'t>(node: Node<'t>, lang: Lang, rope: &Rope, up: &im
             item.and_then(|item| up.up(item))
                 .is_some_and(|p| p.kind() == "decorated_definition")
                 || crate::python_refs::is_hook(node, rope, up)
+                || crate::python_branches::is_branch_twin(node, rope, up)
         }
         _ => false,
     }

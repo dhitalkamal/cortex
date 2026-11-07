@@ -301,5 +301,7 @@ const NAMES: &[&str] = &[
 
 /// whether `name` is a typescript/javascript built-in type or global
 pub fn is_builtin(name: &str) -> bool {
-    NAMES.contains(&name) || crate::ts_lib_names::is_es_lib_global(name)
+    NAMES.contains(&name)
+        || crate::ts_lib_names::is_es_lib_global(name)
+        || crate::ts_dom_names::is_dom_global(name)
 }

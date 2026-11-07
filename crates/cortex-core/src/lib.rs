@@ -14,7 +14,9 @@ pub mod index;
 pub mod inherit;
 pub mod inspect;
 pub mod intent;
+mod ts_asi;
 mod ts_builtins;
+mod ts_dom_names;
 mod ts_lib_names;
 #[macro_use]
 mod ts_queries;
@@ -27,6 +29,7 @@ pub mod quickfix;
 pub mod refgraph;
 mod python_locals;
 mod python_refs;
+mod python_branches;
 mod rust_blocks;
 mod rust_format;
 mod rust_infer_queries;
