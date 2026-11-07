@@ -16,7 +16,8 @@ fn opened() -> Server {
 
 fn edit_results() -> Vec<(&'static str, Value)> {
     let x = SRC.find("let x").unwrap() + 4;
-    let body = SRC.find("let x").unwrap();
+    // a selection extract accepts: a call that reads no locals
+    let call = SRC.find("missing()").unwrap();
     let calls = [
         (
             "rename",
@@ -25,7 +26,7 @@ fn edit_results() -> Vec<(&'static str, Value)> {
         ("inline", json!({ "path": "src/m.rs", "byte": x })),
         (
             "extract",
-            json!({ "path": "src/m.rs", "start": body, "end": body + 10, "name": "part" }),
+            json!({ "path": "src/m.rs", "start": call, "end": call + 9, "name": "part" }),
         ),
         (
             "apply_quick_fix",
