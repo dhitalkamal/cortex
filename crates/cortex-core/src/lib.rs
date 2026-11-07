@@ -41,6 +41,7 @@ mod symbol_lang;
 mod symbol_meta;
 mod walk;
 pub mod symbols;
+mod quickfix_stub;
 pub mod tags;
 mod test_globals;
 mod pkg_exports;
