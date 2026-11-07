@@ -58,6 +58,8 @@ fn package_json_dir(path: &str) -> Option<String> {
 }
 
 mod bound_uses;
+mod callees;
+mod extract_check;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
@@ -214,9 +216,17 @@ impl Engine {
             .unwrap();
         let tree = reparse(&mut self.parser, &rope, None);
 
-        let id = self.next_id;
-        self.next_id += 1;
-        self.ids.insert(path.to_string(), id);
+        // a path already open is replaced in place: a fresh id would leave the
+        // old copy in the graph with no path, doubling every query
+        let id = match self.ids.get(path) {
+            Some(&id) => id,
+            None => {
+                let id = self.next_id;
+                self.next_id += 1;
+                self.ids.insert(path.to_string(), id);
+                id
+            }
+        };
 
         let syms = symbols::extract(&self.langs[&lang].query, &tree, &rope, id, lang);
         self.graph.set_file(id, syms);
@@ -305,11 +315,6 @@ impl Engine {
     /// Incoming call hierarchy: definitions that call `name`.
     pub fn callers(&self, file: FileId, name: &str) -> Vec<Symbol> {
         crate::hierarchy::callers(&self.graph, |f| self.tree_of(f), file, name)
-    }
-
-    /// Outgoing call hierarchy: definitions that `name` calls.
-    pub fn callees(&self, file: FileId, name: &str) -> Vec<Symbol> {
-        crate::hierarchy::callees(&self.graph, |f| self.tree_of(f), file, name)
     }
 
     fn tree_of(&self, file: FileId) -> Option<&Tree> {

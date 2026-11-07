@@ -107,6 +107,11 @@ impl Agent {
                     .map(|i| i.start_byte)
             })
     }
+    /// Why `start..end` cannot be extracted without breaking the code, or
+    /// `None` when it can.
+    pub fn extract_blocker(&self, file: FileId, start: usize, end: usize) -> Option<String> {
+        self.engine.extract_blocker(file, start, end)
+    }
     /// Extract a byte range into a new function; replaces the range with a call.
     pub fn extract_function(
         &mut self,

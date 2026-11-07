@@ -1,8 +1,6 @@
 //! The two structural refactorings: extract a selection into a function, and
 //! inline a local variable into its uses.
 
-use std::collections::HashSet;
-
 use super::Engine;
 use crate::intent::IntentResult;
 use crate::parse::RawEdit;
@@ -12,6 +10,7 @@ impl Engine {
     /// Extract a selected range into a new function and replace the range with a
     /// call to it. Parameters are the selection's free typed variables; when the
     /// selection is a single inferable expression, its type becomes the return.
+    /// A no-op when `extract_blocker` says the result would not compile.
     pub(super) fn extract_function(
         &mut self,
         file: FileId,
@@ -19,37 +18,45 @@ impl Engine {
         end: usize,
         name: &str,
     ) -> IntentResult {
-        // Validate before touching anything that slices by these offsets.
-        // `extract_params`/`infer_selection` below both slice the rope at
-        // `start..end` internally - if that range doesn't land on a UTF-8
-        // char boundary, ropey panics. Reject invalid offsets here first so
-        // callers get a no-op instead of a crashed process.
+        // validate before anything slices the rope at these offsets: a range
+        // off a char boundary would panic in ropey
         let Some(state) = self.files.get(&file) else {
             return IntentResult::default();
         };
         let src = state.rope.to_string();
-        if start >= end
-            || end > src.len()
-            || !src.is_char_boundary(start)
-            || !src.is_char_boundary(end)
-        {
+        // surrounding whitespace stays where it is: only the code moves
+        let Some((start, end)) = super::extract_check::trimmed_span(&src, start, end) else {
+            return IntentResult::default();
+        };
+        if self.extract_blocker(file, start, end).is_some() {
             return IntentResult::default();
         }
 
-        let params = self.extract_params(file, start, end);
+        // the blocker check above guarantees every typed-language param has a type
+        let params: Vec<(String, String)> = self
+            .outer_locals(file, start, end)
+            .into_iter()
+            .map(|(n, t)| (n, t.unwrap_or_default()))
+            .collect();
         let ret = self.infer_selection(file, start, end);
         let Some(state) = self.files.get(&file) else {
             return IntentResult::default();
         };
-        let wrapped =
-            state
-                .lang
-                .wrap_function(name, &params, ret.as_deref(), src[start..end].trim());
+        let body = reindent(&src, start, end);
+        let wrapped = state
+            .lang
+            .wrap_function(name, &params, ret.as_deref(), &body);
         let args = params
             .iter()
             .map(|(n, _)| n.clone())
             .collect::<Vec<_>>()
             .join(", ");
+        // a run of statements becomes a call statement
+        let semi = if src[start..end].ends_with(';') {
+            ";"
+        } else {
+            ""
+        };
         let at = src.len();
         let mut edits = vec![
             RawEdit {
@@ -60,46 +67,11 @@ impl Engine {
             RawEdit {
                 start,
                 old_end: end,
-                new_text: format!("{name}({args})"),
+                new_text: format!("{name}({args}){semi}"),
             },
         ];
         edits.sort_by(|a, b| b.start.cmp(&a.start));
         self.edit_file(file, edits)
-    }
-    /// The free variables used in a selection - identifiers whose type is known
-    /// at the selection start (so they're bound outside it). These become the
-    /// extracted function's parameters, in first-appearance order.
-    fn extract_params(&self, file: FileId, start: usize, end: usize) -> Vec<(String, String)> {
-        let Some(state) = self.files.get(&file) else {
-            return vec![];
-        };
-        let mut ids: Vec<(usize, String)> = Vec::new();
-        let mut stack = vec![state.tree.root_node()];
-        while let Some(node) = stack.pop() {
-            if node.kind() == "identifier" && node.start_byte() >= start && node.end_byte() <= end {
-                ids.push((
-                    node.start_byte(),
-                    state.rope.byte_slice(node.byte_range()).to_string(),
-                ));
-            }
-            let mut cursor = node.walk();
-            for child in node.children(&mut cursor) {
-                stack.push(child);
-            }
-        }
-        ids.sort_by_key(|(b, _)| *b);
-
-        let mut params = Vec::new();
-        let mut seen = HashSet::new();
-        for (_, name) in ids {
-            if !seen.insert(name.clone()) {
-                continue;
-            }
-            if let Some(ty) = self.type_of(file, &name, start) {
-                params.push((name, ty));
-            }
-        }
-        params
     }
     /// Inline a local variable: replace its in-scope uses with its initializer
     /// and delete the declaration. Conservative by design: it returns a no-op
@@ -297,4 +269,29 @@ fn is_assignment_target(node: tree_sitter::Node) -> bool {
             "assignment_expression" | "augmented_assignment_expression" | "augmented_assignment"
         ) && p.child_by_field_name("left") == Some(node)
     })
+}
+
+/// The selection's lines with the selection's own indentation taken off, so
+/// `wrap_function`'s body indent applies to every line, not just the first.
+fn reindent(src: &str, start: usize, end: usize) -> String {
+    let line_start = src[..start].rfind('\n').map_or(0, |i| i + 1);
+    let base = src[line_start..start]
+        .chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .count();
+    src[start..end]
+        .split('\n')
+        .enumerate()
+        .map(|(i, line)| {
+            if i == 0 {
+                return line.to_string();
+            }
+            let cut = line
+                .char_indices()
+                .take_while(|(j, c)| *j < base && (*c == ' ' || *c == '\t'))
+                .count();
+            line[cut..].to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n    ")
 }
