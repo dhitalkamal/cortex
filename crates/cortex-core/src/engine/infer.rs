@@ -1,11 +1,9 @@
-use streaming_iterator::StreamingIterator;
-use tree_sitter::{Node, QueryCursor};
+use tree_sitter::Node;
 
 use super::infer_nodes::{field_read_at, method_call_at, receiver_and_method, receiver_type};
 use super::infer_wrap::{canon_type, is_wrapped, tuple_field, unwrap_try, wrapper_method};
 use super::Engine;
 use crate::lang::Lang;
-use crate::symbols::{self, RopeText};
 use crate::types::{FileId, Symbol, SymbolKind};
 
 /// Guards the recursive inferencer against cyclic `let` bindings
@@ -109,16 +107,18 @@ impl Engine {
         // (type, scope span) candidates; the tightest scope wins, and a
         // pattern binder whose type is unknown still shadows the others.
         let mut cands: Vec<(Option<String>, usize)> = Vec::new();
-        for (n, ty, lo, hi) in symbols::extract_bindings(&ls.bindings, &state.tree, &state.rope) {
-            if n == name && byte >= lo && byte < hi {
+        let binds = self.file_binds(file, state, ls);
+        for (ty, lo, hi) in binds.typed.get(name).into_iter().flatten() {
+            let (lo, hi) = (*lo, *hi);
+            if byte >= lo && byte < hi {
                 // a wrapped declared type (`Arc<Mutex<State>>`) keeps its layers
                 let ty = if ty.contains('<') {
-                    match canon_type(&ty, &|h| self.is_project_path_head(h)) {
+                    match canon_type(ty, &|h| self.is_project_path_head(h)) {
                         Some(t) => t,
                         None => continue,
                     }
                 } else {
-                    ty
+                    ty.clone()
                 };
                 cands.push((Some(ty), hi - lo));
             }
@@ -130,35 +130,13 @@ impl Engine {
         }
 
         // `let name = <expr>` — infer the initializer's type recursively.
-        let names = ls.value_bindings.capture_names();
-        let mut cursor = QueryCursor::new();
-        let mut it = cursor.matches(
-            &ls.value_bindings,
-            state.tree.root_node(),
-            RopeText { rope: &state.rope },
-        );
-        while let Some(m) = it.next() {
-            let mut name_node = None;
-            let mut value_node = None;
-            for cap in m.captures {
-                match names[cap.index as usize] {
-                    "name" => name_node = Some(cap.node),
-                    "value" => value_node = Some(cap.node),
-                    _ => {}
-                }
-            }
-            let (Some(nn), Some(vn)) = (name_node, value_node) else {
-                continue;
-            };
-            if state.rope.byte_slice(nn.byte_range()) != name {
-                continue;
-            }
-            let Some((lo, hi)) = symbols::binding_scope(nn) else {
-                continue;
-            };
-            if byte >= lo && byte < hi {
+        for vb in binds.values.get(name).into_iter().flatten() {
+            if byte >= vb.lo && byte < vb.hi {
+                let Some(vn) = vb.node(state.tree.root_node()) else {
+                    continue;
+                };
                 if let Some(ty) = self.infer_expr(file, vn, depth + 1) {
-                    cands.push((Some(ty), hi - lo));
+                    cands.push((Some(ty), vb.hi - vb.lo));
                 }
             }
         }

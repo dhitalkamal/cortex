@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Mutex;
 
 use ropey::Rope;
 use tree_sitter::{Language, Parser, Query, Tree};
@@ -77,6 +78,9 @@ mod extract_value;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
+mod infer_memo;
+#[cfg(test)]
+mod infer_memo_tests;
 mod infer_nodes;
 mod infer_pat;
 mod infer_tuples;
@@ -122,6 +126,8 @@ pub struct Engine {
     ids: HashMap<String, FileId>,
     next_id: FileId,
     graph: Graph,
+    // per-file binding tables shared while a batch query runs, see infer_memo
+    binds_memo: Mutex<Option<infer_memo::Memo>>,
 }
 
 impl Engine {
@@ -133,6 +139,7 @@ impl Engine {
             ids: HashMap::new(),
             next_id: 0,
             graph: Graph::new(),
+            binds_memo: Mutex::new(None),
         }
     }
 
