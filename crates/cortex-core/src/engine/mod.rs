@@ -66,6 +66,7 @@ mod infer_pat;
 mod infer_tuples;
 mod infer_visible;
 mod infer_wrap;
+mod inline_value;
 mod into_goto;
 mod keyword_uses;
 mod lint;

@@ -1,7 +1,7 @@
 // tests for the optional `format` argument (compact or json) on the 8 compact tools.
 use super::*;
 
-const FORMAT_TOOLS: [&str; 8] = [
+const FORMAT_TOOLS: [&str; 11] = [
     "find_usages",
     "callers",
     "callees",
@@ -10,6 +10,9 @@ const FORMAT_TOOLS: [&str; 8] = [
     "outline",
     "overview",
     "context",
+    "methods",
+    "subtypes",
+    "supertypes",
 ];
 
 fn fixture(name: &str) -> String {
@@ -36,6 +39,8 @@ fn args_for(tool: &str, root: &str) -> Value {
         }
         // helper has no callees, so use run_a which calls it
         "callees" => json!({ "path": format!("{root}/src/a.rs"), "symbol": "run_a" }),
+        // the compact fixture has no types; an empty listing still renders
+        "methods" | "subtypes" | "supertypes" => json!({ "name": "helper" }),
         _ => json!({}),
     }
 }
@@ -56,6 +61,9 @@ fn expected_json(tool: &str, agent: &Agent, root: &str) -> String {
         "outline" => pretty(&agent.outline()),
         "overview" => pretty(&agent.overview()),
         "context" => pretty(&agent.context(util.unwrap(), byte()).unwrap()),
+        "methods" => pretty(&agent.methods("helper")),
+        "subtypes" => pretty(&agent.subtypes("helper")),
+        "supertypes" => pretty(&agent.supertypes("helper")),
         other => panic!("{other}"),
     }
 }
@@ -240,7 +248,7 @@ fn tools_list() -> Vec<Value> {
 }
 
 #[test]
-fn schema_advertises_format_enum_on_all_eight_tools() {
+fn schema_advertises_format_enum_on_all_formatted_tools() {
     let tools = tools_list();
     for name in FORMAT_TOOLS {
         let t = tools.iter().find(|t| t["name"] == name).expect(name);
@@ -264,9 +272,6 @@ fn schema_has_no_format_on_other_tools() {
     for name in [
         "open_file",
         "load_project",
-        "methods",
-        "subtypes",
-        "supertypes",
         "rename",
         "quick_fixes",
         "apply_quick_fix",
@@ -280,4 +285,25 @@ fn schema_has_no_format_on_other_tools() {
             "{name} must not have format"
         );
     }
+}
+
+// methods, subtypes and supertypes answered in pretty JSON while every other
+// listing tool gives compact lines (warden cortex tour)
+#[test]
+fn type_listings_are_compact_by_default() {
+    let mut server = Server::new();
+    let src = "trait Draw {}\nstruct W;\nimpl W {\n    fn go(&self) {}\n}\nimpl Draw for W {}\n";
+    server
+        .dispatch("open_file", &json!({ "path": "src/t.rs", "text": src }))
+        .unwrap();
+    let methods = server.dispatch("methods", &json!({ "name": "W" })).unwrap();
+    assert_eq!(methods, "src/t.rs:4:8: fn go(&self) {}");
+    let subs = server
+        .dispatch("subtypes", &json!({ "name": "Draw" }))
+        .unwrap();
+    assert!(subs.starts_with("src/t.rs:2:"), "{subs}");
+    let json_out = server
+        .dispatch("methods", &json!({ "name": "W", "format": "json" }))
+        .unwrap();
+    assert!(json_out.trim_start().starts_with('['), "{json_out}");
 }

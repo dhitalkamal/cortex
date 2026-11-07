@@ -167,9 +167,16 @@ impl Server {
                 let v = self.agent.callees(f, &str_arg(args, "symbol")?);
                 Ok(fmt.render(&v, || render_defs(self.root.as_deref(), &v)))
             }
-            "methods" => Ok(pretty(&self.agent.methods(&str_arg(args, "name")?))),
-            "subtypes" => Ok(pretty(&self.agent.subtypes(&str_arg(args, "name")?))),
-            "supertypes" => Ok(pretty(&self.agent.supertypes(&str_arg(args, "name")?))),
+            "methods" | "subtypes" | "supertypes" => {
+                let fmt = Format::parse(args)?;
+                let ty = str_arg(args, "name")?;
+                let v = match name {
+                    "methods" => self.agent.methods(&ty),
+                    "subtypes" => self.agent.subtypes(&ty),
+                    _ => self.agent.supertypes(&ty),
+                };
+                Ok(fmt.render(&v, || render_defs(self.root.as_deref(), &v)))
+            }
             "goto_definition" => {
                 let fmt = Format::parse(args)?;
                 let (f, b) = self.at(args)?;

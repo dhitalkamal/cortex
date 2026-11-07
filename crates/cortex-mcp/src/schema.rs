@@ -122,18 +122,18 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "methods",
-            "The methods defined on a type (Rust impl blocks, Python/TS classes).",
-            name_schema(),
+            "The methods defined on a type (Rust impl blocks, Python/TS classes). Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
+            with_format(name_schema()),
         ),
         tool(
             "subtypes",
-            "Type hierarchy (incoming): types that implement or extend this type.",
-            name_schema(),
+            "Type hierarchy (incoming): types that implement or extend this type. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
+            with_format(name_schema()),
         ),
         tool(
             "supertypes",
-            "Type hierarchy (outgoing): types this type implements or extends.",
-            name_schema(),
+            "Type hierarchy (outgoing): types this type implements or extends. Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
+            with_format(name_schema()),
         ),
         tool(
             "goto_definition",
