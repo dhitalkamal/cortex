@@ -214,9 +214,17 @@ impl Engine {
             .unwrap();
         let tree = reparse(&mut self.parser, &rope, None);
 
-        let id = self.next_id;
-        self.next_id += 1;
-        self.ids.insert(path.to_string(), id);
+        // a path already open is replaced in place: a fresh id would leave the
+        // old copy in the graph with no path, doubling every query
+        let id = match self.ids.get(path) {
+            Some(&id) => id,
+            None => {
+                let id = self.next_id;
+                self.next_id += 1;
+                self.ids.insert(path.to_string(), id);
+                id
+            }
+        };
 
         let syms = symbols::extract(&self.langs[&lang].query, &tree, &rope, id, lang);
         self.graph.set_file(id, syms);
