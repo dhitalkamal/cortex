@@ -6,7 +6,8 @@ use serde_json::{json, Value};
 
 use crate::args::{num_arg, opt_num_arg, str_arg, validate_identifier, validate_range};
 use crate::compact::{
-    normalize_rel, render_context, render_defs, render_dependencies, render_locations,
+    normalize_abs, normalize_rel, render_context, render_defs, render_dependencies,
+    render_locations,
 };
 use crate::format::{pretty, Format};
 use crate::schema::tool_schemas;
@@ -97,7 +98,10 @@ impl Server {
             "open_file" => {
                 let path = str_arg(args, "path")?;
                 let text = str_arg(args, "text")?;
-                let id = self.agent.open(&path, &text);
+                // the key the project loaded the file under, so reopening a
+                // loaded file replaces it instead of adding a second copy
+                let key = self.open_key(&path);
+                let id = self.agent.open(&key, &text);
                 self.files.insert(path.clone(), id);
                 Ok(format!("opened {path}"))
             }
@@ -210,7 +214,17 @@ impl Server {
             .copied()
             .or_else(|| self.agent.id_of(&path))
             .or_else(|| self.agent.id_of(&self.under_root(&path)?))
+            .or_else(|| self.agent.id_of(&normalize_abs(&path)?))
             .ok_or_else(|| format!("file not open: {path}"))
+    }
+
+    /// Where open_file registers `path`: a relative path under the loaded
+    /// root, an absolute one with `.` and `..` folded out. Without a project
+    /// a relative path is kept as given.
+    fn open_key(&self, path: &str) -> String {
+        self.under_root(path)
+            .or_else(|| normalize_abs(path))
+            .unwrap_or_else(|| path.to_string())
     }
 
     /// A relative `path` joined onto the load_project root, the same base the
@@ -337,3 +351,7 @@ mod graph_html_tests;
 #[cfg(test)]
 #[path = "server_tests_lookup.rs"]
 mod lookup_tests;
+
+#[cfg(test)]
+#[path = "server_tests_open.rs"]
+mod open_tests;
