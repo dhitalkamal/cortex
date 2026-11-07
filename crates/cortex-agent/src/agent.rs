@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use cortex_core::index::Index;
 use cortex_core::{Engine, FileId, Severity, Symbol, SymbolRole};
@@ -14,28 +14,17 @@ use crate::types::{
 /// so its edits go through the engine's validated mutation path.
 pub struct Agent {
     pub(crate) engine: Engine,
+    /// fingerprint of each file's text as last read from or written to disk;
+    /// `save` compares against it (see agent_save.rs)
+    pub(crate) baselines: HashMap<FileId, u64>,
 }
 
 impl Agent {
     pub fn new() -> Self {
         Self {
             engine: Engine::new(),
+            baselines: HashMap::new(),
         }
-    }
-
-    pub fn open(&mut self, path: &str, text: &str) -> FileId {
-        self.engine.open(path, text)
-    }
-
-    /// Load an entire project rooted at `root`: walk the filesystem for indexable
-    /// source files, read them, and hand them to the engine as one program.
-    /// Returns how many files were newly indexed. This is where the agent side
-    /// does filesystem I/O; the engine itself stays a VFS. After this, queries
-    /// like find-usages and the dependency graph see the whole program.
-    pub fn load_project(&mut self, root: &str) -> usize {
-        let mut files = Vec::new();
-        crate::walk::collect_sources(std::path::Path::new(root), &mut files);
-        self.engine.load_files(files)
     }
 
     pub fn source(&self, file: FileId) -> String {

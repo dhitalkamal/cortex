@@ -213,6 +213,7 @@ impl Server {
                 Ok(edit_result(self.agent.inline_variable(f, byte)))
             }
             "source" => Ok(self.agent.source(self.file(args)?)),
+            "save" => self.save(args),
             other => Err(format!("unknown tool: {other}")),
         }
     }
@@ -278,7 +279,8 @@ fn edit_result(report: cortex_agent::EditReport) -> String {
     pretty(&v)
 }
 
-const EDIT_NOTE: &str = "in memory only: the file on disk is unchanged; read the new text with source and write it to the file";
+const EDIT_NOTE: &str =
+    "in memory only: the file on disk is unchanged; review it with source, then write it with save";
 
 impl Default for Server {
     fn default() -> Self {
@@ -297,6 +299,10 @@ fn error(id: Option<Value>, code: i32, message: &str) -> Value {
 fn tool_text(text: String, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
 }
+
+// the save tool, kept apart from dispatch so this file stays small
+#[path = "server_save.rs"]
+mod save;
 
 #[cfg(test)]
 #[path = "server_tests_validate.rs"]
@@ -389,3 +395,7 @@ mod edits_tests;
 #[cfg(test)]
 #[path = "server_tests_open.rs"]
 mod open_tests;
+
+#[cfg(test)]
+#[path = "server_tests_save.rs"]
+mod save_tests;

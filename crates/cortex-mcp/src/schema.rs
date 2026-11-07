@@ -142,7 +142,7 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "rename",
-            "Rename a symbol through the engine. Rewrites only its resolved occurrences; a same-named symbol in another language is left alone. Changes cortex's in memory copy only; the file on disk is unchanged until you write the text from source.",
+            "Rename a symbol through the engine. Rewrites only its resolved occurrences; a same-named symbol in another language is left alone. Changes cortex's in memory copy only; the file on disk is unchanged until you call save.",
             {
                 let mut schema = lookup_schema();
                 schema["properties"]["new_name"] = json!({ "type": "string" });
@@ -171,12 +171,12 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "apply_quick_fix",
-            "Apply the quick-fix for an unresolved reference, creating the missing definition through an edit intent. Changes cortex's in memory copy only; the file on disk is unchanged until you write the text from source.",
+            "Apply the quick-fix for an unresolved reference, creating the missing definition through an edit intent. Changes cortex's in memory copy only; the file on disk is unchanged until you call save.",
             symbol_schema(),
         ),
         tool(
             "extract",
-            "Extract a byte range into a new function and replace it with a call. Parameters are the outer locals it reads, typed as written; a single expression returns its inferred type. Refuses, with the reason, a range that uses self, declares a local used after it, or reads a local with no written type. Changes cortex's in memory copy only; the file on disk is unchanged until you write the text from source.",
+            "Extract a byte range into a new function and replace it with a call. Parameters are the outer locals it reads, typed as written; a single expression returns its inferred type. Refuses, with the reason, a range that uses self, declares a local used after it, or reads a local with no written type. Changes cortex's in memory copy only; the file on disk is unchanged until you call save.",
             json!({
                 "type": "object",
                 "properties": {
@@ -190,7 +190,7 @@ pub fn tool_schemas() -> Vec<Value> {
         ),
         tool(
             "inline",
-            "Inline the local variable at a byte offset: replace its uses with its initializer and remove the declaration. No-op when it is shadowed, reassigned, or not a simple local. Changes cortex's in memory copy only; the file on disk is unchanged until you write the text from source.",
+            "Inline the local variable at a byte offset: replace its uses with its initializer and remove the declaration. No-op when it is shadowed, reassigned, or not a simple local. Changes cortex's in memory copy only; the file on disk is unchanged until you call save.",
             json!({
                 "type": "object",
                 "properties": {
@@ -198,6 +198,15 @@ pub fn tool_schemas() -> Vec<Value> {
                     "byte": { "type": "integer", "description": "a byte offset in the variable's declaration" }
                 },
                 "required": ["path", "byte"]
+            }),
+        ),
+        tool(
+            "save",
+            "Write one file's in-memory edits (from rename, extract, inline, apply_quick_fix) to disk. Only inside the loaded project; refuses, with the reason, a file with no unsaved edits or one changed on disk since cortex read it.",
+            json!({
+                "type": "object",
+                "properties": { "path": { "type": "string", "description": "an open file's path" } },
+                "required": ["path"]
             }),
         ),
         tool(

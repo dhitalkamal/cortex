@@ -63,6 +63,13 @@ only used in `path`, not defined there; an optional `line` picks one use.
 A relative `path` is read against the `load_project` root, the same base the
 tools print paths relative to, so output can be passed straight back in.
 
+The refactor tools (`rename`, `extract`, `inline`, `apply_quick_fix`) change
+cortex's in-memory copy only; their results say `"on_disk": false`. Review a
+file with `source`, then write it with `save`. `save` takes one `path`, writes
+only inside the loaded project, and refuses (with the reason) a file that has
+no unsaved edits or that changed on disk since cortex read it, so it never
+overwrites someone else's change.
+
 ```sh
 cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp
 cargo install --path crates/cortex-mcp --locked   # puts cortex-mcp on PATH
