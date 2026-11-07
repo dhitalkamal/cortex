@@ -291,6 +291,14 @@ impl Graph {
             .collect()
     }
 
+    /// The member uses (`x.name`) in one file.
+    pub fn member_refs_in(&self, file: FileId) -> Vec<Symbol> {
+        self.symbols_of(file)
+            .filter(|s| s.role == SymbolRole::MemberRef)
+            .cloned()
+            .collect()
+    }
+
     /// Every reference across all files.
     pub fn references(&self) -> Vec<Symbol> {
         self.collect_role(SymbolRole::Ref)

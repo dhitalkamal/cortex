@@ -21,6 +21,16 @@ impl Agent {
             .map(|s| s.start_byte)
             .collect();
         occurrences.sort_unstable();
+        // member uses (`self.x`, `obj.m()`, `pkg.F`) come last, so a name the
+        // file defines or references plainly resolves exactly as before
+        let mut members: Vec<usize> = graph
+            .member_refs_in(file)
+            .into_iter()
+            .filter(|s| s.name == name)
+            .map(|s| s.start_byte)
+            .collect();
+        members.sort_unstable();
+        occurrences.extend(members);
         if let Some(line) = line {
             return occurrences.into_iter().find(|&b| {
                 self.engine
