@@ -23,6 +23,8 @@ pub struct Graph {
     raw_dirs: HashMap<FileId, String>,
     /// go: method names declared by each file's interface types
     go_ifaces: HashMap<FileId, Vec<String>>,
+    /// js/ts: the local name each file exports as its default
+    default_exports: HashMap<FileId, String>,
     /// rust: crates each file brings in under its own name, as (alias,
     /// crate); see `crate_alias`
     crate_aliases: HashMap<FileId, Vec<(String, String)>>,
@@ -81,6 +83,19 @@ impl Graph {
 
     pub(crate) fn crate_aliases(&self) -> impl Iterator<Item = (&FileId, &Vec<(String, String)>)> {
         self.crate_aliases.iter()
+    }
+
+    /// Record the name a js/ts file exports as its default.
+    pub fn set_file_default_export(&mut self, file: FileId, name: Option<String>) {
+        match name {
+            Some(n) => self.default_exports.insert(file, n),
+            None => self.default_exports.remove(&file),
+        };
+    }
+
+    /// The local name a js/ts file exports as its default, if it names one.
+    pub(crate) fn default_export_of(&self, file: FileId) -> Option<&str> {
+        self.default_exports.get(&file).map(String::as_str)
     }
 
     /// Record a rust file's impl and trait blocks.
@@ -288,6 +303,14 @@ impl Graph {
         self.collect_role(SymbolRole::Def)
             .into_iter()
             .filter(|d| d.kind != SymbolKind::Binding)
+            .collect()
+    }
+
+    /// The member uses (`x.name`) in one file.
+    pub fn member_refs_in(&self, file: FileId) -> Vec<Symbol> {
+        self.symbols_of(file)
+            .filter(|s| s.role == SymbolRole::MemberRef)
+            .cloned()
             .collect()
     }
 

@@ -50,6 +50,13 @@ fn check_params(file: FileId, func: Node, rope: &Rope, out: &mut Vec<Diagnostic>
         if param.kind() != "parameter" {
             continue; // `self_parameter`, `variadic_parameter`, etc.
         }
+        // `#[values(..)] x: T` (rstest) is bound by the attribute's macro
+        if param
+            .prev_sibling()
+            .is_some_and(|p| p.kind() == "attribute_item")
+        {
+            continue;
+        }
         let Some(pat) = param.child_by_field_name("pattern") else {
             continue;
         };
