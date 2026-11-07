@@ -24,6 +24,15 @@ fn fetch_lib_types_resolve() {
 }
 
 #[test]
+fn dom_node_and_crypto_param_types_resolve() {
+    let src = "export function f(\n\
+  a: NodeListOf<ChildNode>, b: CSSStyleSheet, c: RsaHashedImportParams, d: EcdsaParams,\n\
+  e: EcKeyImportParams, g: RsaPssParams, h: MathMLElement, i: FormDataEvent,\n\
+): void { caches.open('x'); addEventListener('fetch', () => {}); }\n";
+    assert_eq!(diags("a.ts", src), Vec::<String>::new());
+}
+
+#[test]
 fn deno_and_bun_are_runtime_globals() {
     let src = "export const a = Deno.env.get('X');\nexport const b = Bun.version;\n";
     assert_eq!(diags("a.ts", src), Vec::<String>::new());
