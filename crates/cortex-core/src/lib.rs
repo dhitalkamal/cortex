@@ -15,6 +15,7 @@ pub mod inherit;
 pub mod inspect;
 pub mod intent;
 mod ts_asi;
+mod ts_assert;
 mod ts_builtins;
 mod ts_default;
 mod ts_dom_names;
