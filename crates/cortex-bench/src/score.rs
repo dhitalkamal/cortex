@@ -36,10 +36,13 @@ pub fn def_outcome(cortex: &[Pos], oracle: &[Pos], oracle_external: bool) -> Def
         (false, true) if oracle_external => DefOutcome::Wrong,
         (false, true) => DefOutcome::Extra,
         (false, false) => {
-            if lines(cortex).is_disjoint(&lines(oracle)) {
+            let (c, o) = (lines(cortex), lines(oracle));
+            if c.is_disjoint(&o) {
                 DefOutcome::Wrong
-            } else {
+            } else if c.is_subset(&o) {
                 DefOutcome::Agree
+            } else {
+                DefOutcome::Pooled
             }
         }
     }
@@ -57,6 +60,16 @@ pub fn def_outcome_via_import(
         return DefOutcome::Import;
     }
     def_outcome(cortex, oracle, oracle_external)
+}
+
+/// A site's outcome once per-name design choices apply. Goto on `Self`
+/// answers the impl header (the oracle's line) and the self type's
+/// declaration, so its second line is intended, not a wrong target.
+pub fn for_site(name: &str, outcome: DefOutcome) -> DefOutcome {
+    match outcome {
+        DefOutcome::Pooled if name == "Self" => DefOutcome::Agree,
+        other => other,
+    }
 }
 
 pub fn usage_counts(cortex: &[Pos], oracle: &[Pos]) -> UsageCounts {
@@ -102,6 +115,9 @@ pub fn attach_evidence(r: &mut SiteResult, cortex: Vec<Pos>, oracle: Vec<Pos>) {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DefCounts {
     pub agree: usize,
+    // absent from baselines written before pooled sites were split out
+    #[serde(default)]
+    pub pooled: usize,
     pub wrong: usize,
     pub missed: usize,
     pub extra: usize,
@@ -160,6 +176,7 @@ pub fn summarize(results: &[SiteResult]) -> Summary {
         if let Some(d) = r.def {
             let slot = match d {
                 DefOutcome::Agree => &mut s.def.agree,
+                DefOutcome::Pooled => &mut s.def.pooled,
                 DefOutcome::Wrong => &mut s.def.wrong,
                 DefOutcome::Missed => &mut s.def.missed,
                 DefOutcome::Extra => &mut s.def.extra,
@@ -176,8 +193,10 @@ pub fn summarize(results: &[SiteResult]) -> Summary {
         }
     }
     let d = &s.def;
-    s.def_precision = ratio(d.agree, d.agree + d.wrong + d.extra);
-    s.def_recall = ratio(d.agree, d.agree + d.wrong + d.missed);
+    // a pooled answer found the target (recall) but also offers a wrong one
+    // (precision)
+    s.def_precision = ratio(d.agree, d.agree + d.pooled + d.wrong + d.extra);
+    s.def_recall = ratio(d.agree + d.pooled, d.agree + d.pooled + d.wrong + d.missed);
     let u = s.usages;
     s.usage_precision = ratio(u.tp, u.tp + u.fp);
     s.usage_recall = ratio(u.tp, u.tp + u.fn_);

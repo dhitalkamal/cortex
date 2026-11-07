@@ -60,13 +60,65 @@ fn def_agree_matches_on_line_not_column() {
     );
 }
 
+// the right target plus a wrong one: an agent acting on the answer can pick
+// the wrong one, so this is not an agreement (just `shell.command` listed a
+// same-named test struct's field beside the real one)
 #[test]
-fn def_any_overlap_agrees_when_cortex_returns_several() {
+fn def_overlap_with_lines_the_oracle_lacks_is_pooled() {
     let hits = [p("src/a.rs", 3, 1), p("src/b.rs", 7, 1)];
     assert_eq!(
         def_outcome(&hits, &[p("src/b.rs", 7, 4)], false),
+        DefOutcome::Pooled
+    );
+}
+
+// rust-analyzer itself can answer with several targets (cfg twins, a
+// shorthand field that is also a local): naming any of them is agreement
+#[test]
+fn def_inside_a_multi_target_oracle_answer_agrees() {
+    let oracle = [p("src/a.rs", 3, 4), p("src/b.rs", 7, 4)];
+    assert_eq!(
+        def_outcome(&[p("src/b.rs", 7, 1)], &oracle, false),
         DefOutcome::Agree
     );
+    let both = [p("src/a.rs", 3, 1), p("src/b.rs", 7, 1)];
+    assert_eq!(def_outcome(&both, &oracle, false), DefOutcome::Agree);
+}
+
+#[test]
+fn pooled_counts_against_precision_but_for_recall() {
+    use DefOutcome::*;
+    let s = summarize(&[
+        r(Some(Agree), None),
+        r(Some(Pooled), None),
+        r(Some(Missed), None),
+    ]);
+    assert_eq!(s.def.pooled, 1);
+    // precision: agree / (agree + pooled + wrong + extra) = 1 / 2
+    assert_eq!(s.def_precision, Some(0.5));
+    // recall: (agree + pooled) / (agree + pooled + wrong + missed) = 2 / 3
+    assert_eq!(s.def_recall, Some(2.0 / 3.0));
+}
+
+#[test]
+fn a_pooled_site_keeps_its_evidence() {
+    let mut x = r(Some(DefOutcome::Pooled), None);
+    cortex_bench::score::attach_evidence(
+        &mut x,
+        vec![p("a.rs", 1, 1), p("b.rs", 2, 1)],
+        vec![p("b.rs", 2, 1)],
+    );
+    assert_eq!(x.cortex.len(), 2);
+    assert_eq!(x.oracle.len(), 1);
+}
+
+// older baselines were written before the pooled count existed
+#[test]
+fn a_summary_without_a_pooled_count_still_loads() {
+    let json =
+        r#"{"agree":1,"wrong":0,"missed":0,"extra":0,"both_empty":0,"external":0,"import":0}"#;
+    let d: cortex_bench::score::DefCounts = serde_json::from_str(json).unwrap();
+    assert_eq!(d.pooled, 0);
 }
 
 #[test]
@@ -313,4 +365,14 @@ fn a_use_is_confirmed_when_the_oracles_goto_lands_on_the_declaration() {
     assert!(!confirmed_by_goto(&decl, &[]));
     // same line in another file does not confirm
     assert!(!confirmed_by_goto(&decl, &[p("src/b.rs", 145, 52)]));
+}
+
+// goto on `Self` answers the impl header (the oracle's line) and the self
+// type's declaration by design, so that second line is not a wrong target
+#[test]
+fn a_pooled_self_keyword_answer_agrees() {
+    use cortex_bench::score::for_site;
+    assert_eq!(for_site("Self", DefOutcome::Pooled), DefOutcome::Agree);
+    assert_eq!(for_site("Self", DefOutcome::Wrong), DefOutcome::Wrong);
+    assert_eq!(for_site("call", DefOutcome::Pooled), DefOutcome::Pooled);
 }

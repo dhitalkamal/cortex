@@ -44,7 +44,12 @@ in a pattern is a const or variant, so a reference.
 
 goto-definition outcomes, matched by (path, line):
 
-- agree: both point at the same line
+- agree: every line cortex names is one the oracle names too (the oracle
+  may name more, e.g. cfg twins)
+- pooled: cortex names an oracle line but also lines the oracle lacks, such
+  as a same-named type's member next to the real one. Goto on `Self` is
+  exempt: it answers the impl header and the self type's declaration by
+  design, so that pair scores as agree
 - wrong: both answered, no overlap; also cortex answering in-repo when the
   real target is outside the repo
 - missed: oracle found an in-repo target, cortex returned nothing
@@ -54,8 +59,9 @@ goto-definition outcomes, matched by (path, line):
 - import: oracle points outside the repo and cortex stopped at the in-repo
   `use` that names the item, the right answer for a repo-only index; not scored
 
-precision = agree / (agree + wrong + extra), recall = agree / (agree + wrong +
-missed). find-usages compares the sets of (path, line) both tools report;
+precision = agree / (agree + pooled + wrong + extra), recall = (agree +
+pooled) / (agree + pooled + wrong + missed): a pooled answer found the
+target but also offers a wrong one. find-usages compares the sets of (path, line) both tools report;
 cortex "maybe" usages are left out. rust-analyzer can leave a use out of its
 references while its own goto knows the link (axum's async trait-impl
 parameters), so a cortex usage the references miss is still counted as true

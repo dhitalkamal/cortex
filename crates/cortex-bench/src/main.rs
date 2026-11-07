@@ -52,20 +52,21 @@ fn pct(v: Option<f64>) -> String {
 
 fn print_table(r: &Report) {
     println!(
-        "{:<10} {:>8} {:>8} {:>8} {:>8}   agree/wrong/missed/extra/external/import",
+        "{:<10} {:>8} {:>8} {:>8} {:>8}   agree/pooled/wrong/missed/extra/external/import",
         "repo", "def P", "def R", "use P", "use R"
     );
     for x in &r.repos {
         let s = &x.summary;
         let d = &s.def;
         println!(
-            "{:<10} {:>8} {:>8} {:>8} {:>8}   {}/{}/{}/{}/{}/{}",
+            "{:<10} {:>8} {:>8} {:>8} {:>8}   {}/{}/{}/{}/{}/{}/{}",
             x.name,
             pct(s.def_precision),
             pct(s.def_recall),
             pct(s.usage_precision),
             pct(s.usage_recall),
             d.agree,
+            d.pooled,
             d.wrong,
             d.missed,
             d.extra,

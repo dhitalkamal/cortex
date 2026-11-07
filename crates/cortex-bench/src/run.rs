@@ -8,7 +8,8 @@ use crate::report::{disagreements, Pool, RepoReport};
 use crate::repos::Repo;
 use crate::sample::{imports_name_at, pick, sites};
 use crate::score::{
-    attach_evidence, confirmed_by_goto, def_outcome_via_import, relativize, summarize, usage_counts,
+    attach_evidence, confirmed_by_goto, def_outcome_via_import, for_site, relativize, summarize,
+    usage_counts,
 };
 use cortex_agent::{Agent, Location};
 use std::collections::{HashMap, HashSet};
@@ -172,7 +173,8 @@ fn score_site(agent: &Agent, or: &mut Oracle, site: Site) -> io::Result<SiteResu
             let raw = or.ra.definition(&abs, at.0, at.1)?;
             let (o, ext) = or.answer(raw);
             let o = or.visible(o)?;
-            r.def = Some(def_outcome_via_import(&c, &o, ext, all_imports));
+            let outcome = def_outcome_via_import(&c, &o, ext, all_imports);
+            r.def = Some(for_site(&r.site.name, outcome));
             (c, o)
         }
         Role::Decl if or.trait_member(&r.site.pos) => {
