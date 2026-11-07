@@ -59,7 +59,11 @@ fn package_json_dir(path: &str) -> Option<String> {
 
 mod bound_uses;
 mod callees;
+mod extract_call_ret;
 mod extract_check;
+mod extract_ret;
+mod extract_value;
+mod quickfix_types;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
@@ -307,6 +311,7 @@ impl Engine {
                 state.lang,
                 file,
                 byte,
+                &|s, e| self.arg_type(file, s, e),
             ),
             None => vec![],
         }

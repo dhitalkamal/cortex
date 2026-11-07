@@ -24,6 +24,7 @@ mod member_refs;
 pub mod module;
 pub mod parse;
 pub mod quickfix;
+mod quickfix_stub;
 pub mod refgraph;
 mod python_locals;
 mod python_refs;

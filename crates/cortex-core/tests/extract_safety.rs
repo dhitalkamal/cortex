@@ -81,8 +81,8 @@ fn f(n: u32) {
 // reference (navigation inference only keeps the head `Entry`)
 #[test]
 fn parameters_keep_their_declared_types() {
-    let src = "struct Entry { size: u64 }\nfn f(entry: &Entry, n: u32) -> u64 {\n    entry.size + n as u64\n}\n";
-    let (engine, file, why) = extract(src, "entry.size + n", "n as u64", "total");
+    let src = "struct Entry { size: u64 }\nfn show(_e: &Entry, _n: u32) {}\nfn f(entry: &Entry, n: u32) {\n    show(entry, n);\n}\n";
+    let (engine, file, why) = extract(src, "show(entry, n)", "show(entry, n)", "total");
     assert_eq!(why, None);
     let text = engine.text(file);
     assert!(text.contains("total(entry, n)"), "{text}");

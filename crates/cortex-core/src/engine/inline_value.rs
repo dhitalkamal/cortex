@@ -22,6 +22,7 @@ pub(super) fn is_primary(kind: &str) -> bool {
             | "subscript_expression"
             | "scoped_identifier"
             | "macro_invocation"
+            | "try_expression"
             | "parenthesized_expression"
             | "integer_literal"
             | "float_literal"
@@ -42,4 +43,11 @@ pub(super) fn is_primary(kind: &str) -> bool {
             | "list"
             | "array"
     )
+}
+
+/// Whether an inlined value can replace a name bare. `await_expression` is
+/// primary only in rust (`x.await`, postfix); in ts/js `await x` is a prefix
+/// operator and needs parentheses.
+pub(super) fn is_primary_value(kind: &str, text: &str) -> bool {
+    is_primary(kind) || (kind == "await_expression" && text.ends_with(".await"))
 }
