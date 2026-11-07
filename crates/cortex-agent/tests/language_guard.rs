@@ -129,31 +129,28 @@ fn build_fixture(tag: &str) -> PathBuf {
     root
 }
 
-// the fixture must exercise every language, or the guard proves nothing
+// the fixture must exercise every supported language, or the guard proves
+// nothing; files of the switched-off languages (java, c, c++, ruby, kotlin)
+// are in the fixture too, and none of them may be accepted
 #[test]
-fn reference_walk_covers_every_language() {
+fn reference_walk_covers_every_supported_language_and_skips_the_rest() {
     let root = build_fixture("cover");
     let mut disk = Vec::new();
     disk_accepted(&root, "", &mut disk);
     let counts = count_by_lang(disk.iter().map(String::as_str));
-    for lang in [
-        "Rust",
-        "Python",
-        "TypeScript",
-        "Tsx",
-        "Go",
-        "JavaScript",
-        "Java",
-        "C",
-        "Cpp",
-        "Ruby",
-        "Kotlin",
-    ] {
+    for lang in ["Rust", "Python", "TypeScript", "Tsx", "Go", "JavaScript"] {
         assert!(
             counts.get(lang).copied().unwrap_or(0) >= 2,
             "fixture lacks files for {lang}: {counts:?}"
         );
     }
+    for lang in ["Java", "C", "Cpp", "Ruby", "Kotlin"] {
+        assert!(
+            !counts.contains_key(lang),
+            "{lang} must not be indexed: {counts:?}"
+        );
+    }
+    assert!(FILES.iter().any(|(p, _)| p.ends_with(".java")));
     let _ = fs::remove_dir_all(&root);
 }
 

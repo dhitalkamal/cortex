@@ -98,6 +98,15 @@ impl Server {
             "open_file" => {
                 let path = str_arg(args, "path")?;
                 let text = str_arg(args, "text")?;
+                // checked here: the engine panics on a language it cannot parse
+                let supported =
+                    cortex_core::lang::Lang::from_path(&path).is_some_and(|l| l.is_supported());
+                if !supported {
+                    return Err(format!(
+                        "{path}: language not supported; cortex supports {}",
+                        cortex_core::lang::SUPPORTED
+                    ));
+                }
                 // the key the project loaded the file under, so reopening a
                 // loaded file replaces it instead of adding a second copy
                 let key = self.open_key(&path);
@@ -399,3 +408,7 @@ mod open_tests;
 #[cfg(test)]
 #[path = "server_tests_save.rs"]
 mod save_tests;
+
+#[cfg(test)]
+#[path = "server_tests_unsupported.rs"]
+mod unsupported_tests;

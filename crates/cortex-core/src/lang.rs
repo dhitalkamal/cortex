@@ -1,5 +1,8 @@
 use tree_sitter::Language;
 
+/// The supported languages, as error messages name them.
+pub const SUPPORTED: &str = "rust, python, typescript (ts, tsx), javascript (js, jsx), go";
+
 /// The language registry. A language is *activated* (its grammar + tags query
 /// built) only when a file of that type is first opened — the lazy-activation
 /// model. Adding a language is one variant plus its tags query.
@@ -27,6 +30,20 @@ impl Lang {
                 (self, other),
                 (Lang::TypeScript, Lang::Tsx) | (Lang::Tsx, Lang::TypeScript)
             )
+    }
+
+    /// Whether cortex supports this language end to end. Java, C, C++, Ruby
+    /// and Kotlin parse, but nothing links names across their files (no
+    /// import, include or package model), so a 2026-11-07 tour over real
+    /// repos found tens of thousands of false diagnostics and empty
+    /// navigation for them. They stay switched off, grammars and queries
+    /// kept, until that exists: the project walker skips their files and
+    /// open_file refuses them.
+    pub fn is_supported(&self) -> bool {
+        matches!(
+            self,
+            Lang::Rust | Lang::Python | Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Go
+        )
     }
 
     pub fn from_path(path: &str) -> Option<Lang> {
