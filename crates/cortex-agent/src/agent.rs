@@ -90,11 +90,12 @@ impl Agent {
                 kind: Some("import"),
                 ..self.location(&i)
             });
-        let usages: Vec<Location> = self
-            .usage_locations(&def)
-            .into_iter()
-            .chain(imports)
-            .collect();
+        let usages: Vec<Location> = crate::agent_nav::dedup_import_lines(
+            self.usage_locations(&def)
+                .into_iter()
+                .chain(imports)
+                .collect(),
+        );
         Some(SymbolContext {
             name: def.name.clone(),
             kind: def.kind.label().into(),
@@ -136,8 +137,13 @@ impl Agent {
 
     /// Definitions that call `name` (the incoming call hierarchy).
     pub fn callers(&self, file: FileId, name: &str) -> Vec<DefInfo> {
+        self.callers_at(file, name, None)
+    }
+
+    /// `callers` for the def on 1-based `line` when several share the name.
+    pub fn callers_at(&self, file: FileId, name: &str, line: Option<usize>) -> Vec<DefInfo> {
         self.engine
-            .callers(file, name)
+            .callers_at(file, name, line)
             .into_iter()
             .map(|d| self.def_info(&d))
             .collect()
@@ -145,8 +151,13 @@ impl Agent {
 
     /// Definitions `name` calls (the outgoing call hierarchy).
     pub fn callees(&self, file: FileId, name: &str) -> Vec<DefInfo> {
+        self.callees_at(file, name, None)
+    }
+
+    /// `callees` for the def on 1-based `line` when several share the name.
+    pub fn callees_at(&self, file: FileId, name: &str, line: Option<usize>) -> Vec<DefInfo> {
         self.engine
-            .callees(file, name)
+            .callees_at(file, name, line)
             .into_iter()
             .map(|d| self.def_info(&d))
             .collect()
@@ -252,7 +263,10 @@ impl Agent {
     // a refactor that changed nothing lists no changed files
 
     pub(crate) fn def_at(&self, file: FileId, byte: usize) -> Option<Symbol> {
-        let sym = self.engine.graph().symbol_at(file, byte)?;
+        // symbol_at skips member uses: those reach their def by receiver type
+        let Some(sym) = self.engine.graph().symbol_at(file, byte) else {
+            return self.member_target(file, byte);
+        };
         if sym.role == SymbolRole::Def {
             Some(sym.clone())
         } else {

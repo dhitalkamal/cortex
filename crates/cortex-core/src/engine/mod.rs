@@ -68,7 +68,11 @@ fn runner_config(path: &str) -> Option<(String, String)> {
 
 mod bound_uses;
 mod callees;
+mod callers;
+mod extract_call_ret;
 mod extract_check;
+mod extract_ret;
+mod extract_value;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
@@ -83,6 +87,7 @@ mod keyword_uses;
 mod lint;
 mod mutate;
 mod path_goto;
+mod quickfix_types;
 mod refactor;
 mod self_keyword;
 mod syntax_goto;
@@ -248,6 +253,8 @@ impl Engine {
         self.graph
             .set_file_crate_aliases(id, crate::crate_alias::crate_aliases(lang, &tree, &rope));
         self.graph
+            .set_file_default_export(id, crate::ts_default::default_export(lang, &tree, &rope));
+        self.graph
             .set_file_rust_blocks(id, crate::rust_blocks::rust_blocks(lang, &tree, &rope));
         self.graph
             .set_file_module(id, crate::module::module_path(path));
@@ -324,14 +331,10 @@ impl Engine {
                 state.lang,
                 file,
                 byte,
+                &|s, e| self.arg_type(file, s, e),
             ),
             None => vec![],
         }
-    }
-
-    /// Incoming call hierarchy: definitions that call `name`.
-    pub fn callers(&self, file: FileId, name: &str) -> Vec<Symbol> {
-        crate::hierarchy::callers(&self.graph, |f| self.tree_of(f), file, name)
     }
 
     fn tree_of(&self, file: FileId) -> Option<&Tree> {

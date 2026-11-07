@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::graph::Graph;
 use crate::index::Index;
 use crate::lang::Lang;
+use crate::rust_inspect::{is_primitive, is_type_path, rust_include_files, rust_unchecked_files};
 use crate::types::{Diagnostic, FileId, Severity, Symbol, SymbolKind, SymbolRole};
 
 /// All diagnostics for the current graph, ordered by file then position.
@@ -10,6 +11,8 @@ pub fn diagnostics(g: &Graph) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     per_symbol(g, &mut out);
     duplicate_defs(g, &mut out);
+    let skipped = rust_unchecked_files(g);
+    out.retain(|d| !skipped.contains(&d.file));
     out.sort_by(|a, b| a.file.cmp(&b.file).then(a.start_byte.cmp(&b.start_byte)));
     out
 }
@@ -89,6 +92,9 @@ struct TraitHints<'g> {
     traits: HashSet<&'g str>,
     /// (module, name) of every rust import some reference actually uses
     named: HashSet<(Option<&'g str>, &'g str)>,
+    /// rust files with a method call or a `Type::f()` call: an outside trait
+    /// imported there may be what makes the call compile
+    calls: HashSet<FileId>,
 }
 
 impl<'g> TraitHints<'g> {
@@ -96,14 +102,28 @@ impl<'g> TraitHints<'g> {
         let mut hints = TraitHints {
             traits: HashSet::new(),
             named: HashSet::new(),
+            calls: HashSet::new(),
         };
-        for s in g.symbols().filter(|s| g.lang_of(s.file) == Some(Lang::Rust)) {
+        for s in g
+            .symbols()
+            .filter(|s| g.lang_of(s.file) == Some(Lang::Rust))
+        {
             match s.role {
                 SymbolRole::Def if s.kind == SymbolKind::Trait => {
                     hints.traits.insert(s.name.as_str());
                 }
                 SymbolRole::Import if res.import_is_used(s) => {
                     hints.named.insert((s.module.as_deref(), s.name.as_str()));
+                }
+                SymbolRole::MemberRef => {
+                    hints.calls.insert(s.file);
+                }
+                // `Time::zero()`: a call whose qualifier is a type
+                SymbolRole::Ref
+                    if s.kind == SymbolKind::CallRef
+                        && s.module.as_deref().is_some_and(is_type_path) =>
+                {
+                    hints.calls.insert(s.file);
                 }
                 _ => {}
             }
@@ -124,22 +144,18 @@ impl<'g> TraitHints<'g> {
         if name.len() > 3 && name.ends_with("Ext") || self.traits.contains(name) {
             return true;
         }
-        g.is_whole_program()
-            && name.starts_with(|c: char| c.is_ascii_uppercase())
-            && !index.import_targets_project(s)
-            && !self.named.contains(&(s.module.as_deref(), name))
+        if !name.starts_with(|c: char| c.is_ascii_uppercase()) || index.import_targets_project(s) {
+            return false;
+        }
+        self.calls.contains(&s.file)
+            || g.is_whole_program() && !self.named.contains(&(s.module.as_deref(), name))
     }
 }
 
 /// `use std::str;` brings a module that shares its name with a primitive type;
 /// the type is what the code usually means, so the import cannot be judged.
 fn is_primitive_named(g: &Graph, s: &Symbol) -> bool {
-    g.lang_of(s.file) == Some(Lang::Rust)
-        && matches!(
-            s.name.as_str(),
-            "bool" | "char" | "str" | "f32" | "f64" | "i8" | "i16" | "i32" | "i64" | "i128"
-                | "isize" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
-        )
+    g.lang_of(s.file) == Some(Lang::Rust) && is_primitive(&s.name)
 }
 
 /// A rust name starting with `_` is intentionally unused: rustc never warns.
@@ -176,6 +192,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
     let index = Index::new(g);
     let res = index.resolve_all();
     let hints = TraitHints::new(g, &res);
+    let includes = rust_include_files(g);
     // rust names a file invokes as a macro (`json!`): a macro lives in its own
     // namespace, so a local value of that name (`fn json`) cannot clash with it
     let macro_only: HashSet<(FileId, &str)> = g
@@ -191,7 +208,11 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             // like `std`, a plain identifier use) that matches nothing points
             // outside what cortex models, so it stays silent
             SymbolRole::Ref
-                if res.is_unresolved(s) && !is_builtin(g, s) && s.module.is_none() && !s.quiet =>
+                if res.is_unresolved(s)
+                    && !is_builtin(g, s)
+                    && s.module.is_none()
+                    && !s.quiet
+                    && !includes.contains(&s.file) =>
             {
                 let what = if s.kind == SymbolKind::TypeRef {
                     "type"
@@ -261,6 +282,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
             }
             SymbolRole::Import
                 if !res.import_is_used(s)
+                    && !includes.contains(&s.file)
                     && !s.attributed
                     && !is_builtin(g, s)
                     && !is_underscore_ignored(g, s)

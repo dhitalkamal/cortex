@@ -7,30 +7,37 @@
 use std::collections::HashSet;
 
 use super::Engine;
+use crate::hierarchy::{def_body_range, enclosing_def_name_start};
 use crate::index::Index;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 impl Engine {
     /// Outgoing call hierarchy: definitions that `name` calls.
     pub fn callees(&self, file: FileId, name: &str) -> Vec<Symbol> {
-        let Some(def) = self
-            .graph
-            .definitions()
-            .into_iter()
-            .find(|d| d.file == file && d.name == name)
-        else {
+        self.callees_at(file, name, None)
+    }
+
+    /// `callees` for the def named `name` on 1-based `line`, or the best
+    /// callable def of that name when no line is given.
+    pub fn callees_at(&self, file: FileId, name: &str, line: Option<usize>) -> Vec<Symbol> {
+        let Some(def) = self.call_def(file, name, line) else {
             return vec![];
         };
         let Some(tree) = self.tree_of(file) else {
             return vec![];
         };
-        let Some((lo, hi)) = crate::hierarchy::enclosing_def_range(tree, def.start_byte) else {
+        let Some((lo, hi)) = def_body_range(tree, def.start_byte) else {
             return vec![];
         };
         let index = Index::new(&self.graph);
         let mut out = Vec::new();
         let mut seen = HashSet::new();
-        let in_body = |s: &&Symbol| s.start_byte >= lo && s.start_byte < hi;
+        // a nested def owns the calls in its own body, not its parent
+        let in_body = |s: &&Symbol| {
+            s.start_byte >= lo
+                && s.start_byte < hi
+                && enclosing_def_name_start(tree, s.start_byte) == Some(def.start_byte)
+        };
         for r in self.graph.symbols_of(file).filter(in_body) {
             let targets: Vec<Symbol> = match r.role {
                 SymbolRole::Ref => index.resolve(r).into_iter().cloned().collect(),
@@ -52,6 +59,29 @@ impl Engine {
             }
         }
         out
+    }
+
+    /// The def a call-hierarchy query means. With a line, the def whose name
+    /// sits on it; without, the first callable def of that name (a field
+    /// `dirs` must not hide a method `dirs`), then any def of that name.
+    pub(super) fn call_def(&self, file: FileId, name: &str, line: Option<usize>) -> Option<Symbol> {
+        let mut defs: Vec<Symbol> = self
+            .graph
+            .definitions()
+            .into_iter()
+            .filter(|d| d.file == file && d.name == name)
+            .collect();
+        defs.sort_by_key(|d| d.start_byte);
+        match line {
+            Some(l) => defs.into_iter().find(|d| {
+                self.line_of(file, d.start_byte)
+                    .is_some_and(|(at, _, _)| at + 1 == l)
+            }),
+            None => {
+                let callable = defs.iter().position(|d| is_callable(d.kind));
+                defs.into_iter().nth(callable.unwrap_or(0))
+            }
+        }
     }
 }
 

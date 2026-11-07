@@ -300,7 +300,14 @@ pub fn extract_range(
                 // be followed by name, so it binds locally (see index.rs)
                 let alias_import =
                     role == SymbolRole::Import && lang == Lang::Rust && capture == "import.alias";
-                let quiet = alias_import
+                // js/ts: a default import (`import X from 'm'`) is quiet too:
+                // X is no name the module defines, so it follows the module's
+                // default export instead (see Index::resolve_imported)
+                let default_import = role == SymbolRole::Import
+                    && lang != Lang::Rust
+                    && node.parent().is_some_and(|p| p.kind() == "import_clause");
+                let quiet_import = alias_import || default_import;
+                let quiet = quiet_import
                     || role == SymbolRole::Ref
                     && match lang {
                         Lang::Rust => {
@@ -370,9 +377,23 @@ pub fn extract_range(
         .filter(|s| s.role == SymbolRole::Ref && !s.quiet)
         .map(|s| (s.start_byte, s.end_byte))
         .collect();
-    out.retain(|s| !s.quiet || !strong_refs.contains(&(s.start_byte, s.end_byte)));
+    // (a js/ts default import is quiet and shares its range with the plain
+    // identifier ref, so imports are never dropped here)
+    out.retain(|s| {
+        !s.quiet
+            || (s.role == SymbolRole::Import && lang != Lang::Rust)
+            || !strong_refs.contains(&(s.start_byte, s.end_byte))
+    });
     if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
         dedupe_refs(&mut out);
+    }
+    // js/ts: a capitalized `const X = () => ..` matches both the function
+    // and the component pattern, which is one def
+    if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
+        let mut seen: HashSet<(usize, usize, SymbolKind)> = HashSet::new();
+        out.retain(|s| {
+            s.role != SymbolRole::Def || seen.insert((s.start_byte, s.end_byte, s.kind))
+        });
     }
     // a declarator can be both a function/component def and a local binding;
     // keep the richer def so exports and kinds stay intact

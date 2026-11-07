@@ -102,7 +102,7 @@ pub fn resolve_import(
     match lang {
         Lang::Rust => resolve_prefix(current_module, prefix),
         Lang::Python => resolve_python(current_dir, prefix),
-        Lang::TypeScript | Lang::Tsx => resolve_ts(current_dir, prefix),
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => resolve_ts(current_dir, prefix),
         _ => None,
     }
 }
