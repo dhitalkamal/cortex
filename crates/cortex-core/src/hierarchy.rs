@@ -33,36 +33,6 @@ pub fn callers<'a>(
     out
 }
 
-/// Definitions the references inside `name`'s body resolve to (outgoing calls).
-pub fn callees<'a>(
-    graph: &Graph,
-    tree_of: impl Fn(FileId) -> Option<&'a Tree>,
-    file: FileId,
-    name: &str,
-) -> Vec<Symbol> {
-    let Some(def) = def_named(graph, file, name) else {
-        return vec![];
-    };
-    let Some(tree) = tree_of(file) else {
-        return vec![];
-    };
-    let Some((lo, hi)) = enclosing_def_range(tree, def.start_byte) else {
-        return vec![];
-    };
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for r in graph.references() {
-        if r.file == file && r.start_byte >= lo && r.start_byte < hi {
-            for callee in graph.resolve(&r) {
-                if seen.insert((callee.file, callee.start_byte)) {
-                    out.push(callee);
-                }
-            }
-        }
-    }
-    out
-}
-
 fn def_named(graph: &Graph, file: FileId, name: &str) -> Option<Symbol> {
     graph
         .definitions()
