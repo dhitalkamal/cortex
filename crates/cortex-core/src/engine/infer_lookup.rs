@@ -7,15 +7,25 @@ use crate::symbols;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 impl Engine {
-    /// The declared type of field `name` on type `ty`, auto-deref'd. Several
-    /// same-named types may declare it (ripgrep has eight `Config`s): the one
-    /// in the use's own file wins, else all must agree, else no answer.
-    pub(super) fn field_type(&self, file: FileId, ty: &str, name: &str) -> Option<String> {
+    /// The declared type of field `name` on type `ty`, auto-deref'd, for a
+    /// read at `byte`. Several same-named types may declare it (ripgrep has
+    /// eight `Config`s): only those visible from the read count, then the one
+    /// in the read's own file wins, else all must agree, else no answer.
+    pub(super) fn field_type(
+        &self,
+        file: FileId,
+        byte: usize,
+        ty: &str,
+        name: &str,
+    ) -> Option<String> {
         let mut types: Vec<(FileId, Option<String>)> = Vec::new();
-        for d in self.graph.methods_of(ty) {
-            if d.kind != SymbolKind::Field || d.name != name {
-                continue;
-            }
+        let fields = self
+            .graph
+            .methods_of(ty)
+            .into_iter()
+            .filter(|d| d.kind == SymbolKind::Field && d.name == name)
+            .collect();
+        for d in self.narrow_to_visible(file, byte, ty, fields) {
             let st = self.files.get(&d.file)?;
             let decl = st
                 .tree

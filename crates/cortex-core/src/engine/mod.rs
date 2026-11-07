@@ -64,6 +64,7 @@ mod infer_lookup;
 mod infer_nodes;
 mod infer_pat;
 mod infer_tuples;
+mod infer_visible;
 mod infer_wrap;
 mod into_goto;
 mod keyword_uses;

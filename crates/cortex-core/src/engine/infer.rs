@@ -67,13 +67,15 @@ impl Engine {
         }
         // a type name is not unique across languages (a python `Config` and a ts
         // `Config` are unrelated), so constrain the member to the caller's language.
-        self.graph
+        let cands = self
+            .graph
             .methods_of(&ty)
             .into_iter()
             .filter(|m| m.name == member_name)
             .filter(|m| (m.kind == SymbolKind::Field) == want_field)
             .filter(|m| self.files.get(&m.file).map(|s| s.lang) == Some(lang))
-            .collect()
+            .collect();
+        self.narrow_to_visible(file, recv.start_byte(), &ty, cands)
     }
 
     /// The inferred type of the expression a selection covers, if it is a
@@ -264,7 +266,7 @@ impl Engine {
                 if is_wrapped(&recv_ty) {
                     return None;
                 }
-                self.field_type(file, &recv_ty, &text(field))
+                self.field_type(file, node.start_byte(), &recv_ty, &text(field))
             }
             // ts `new Config()`: the constructed type is the constructor name.
             "new_expression" => node.child_by_field_name("constructor").map(text),
