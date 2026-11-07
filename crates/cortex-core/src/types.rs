@@ -175,6 +175,10 @@ pub struct Symbol {
     /// Python: the start of the conditional block (`try`, `if`, ..) a def or
     /// import is bound in, so alternatives in sibling branches do not clash.
     pub inline_mod: Option<usize>,
+    /// Rust: a definition inside `impl Trait for Type`. Method lookup tries
+    /// a type's inherent items first, so such a member answers only when no
+    /// inherent one of the name exists.
+    pub trait_impl: bool,
 }
 
 impl Symbol {

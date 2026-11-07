@@ -287,7 +287,7 @@ pub(crate) fn is_attributed<'t>(node: Node<'t>, lang: Lang, rope: &Rope, up: &im
 
 /// Whether the item is a member of `impl Trait for Type`: the trait, not a
 /// call site in the program, is what reaches it.
-fn in_trait_impl<'t>(node: Node<'t>, up: &impl Up<'t>) -> bool {
+pub(crate) fn in_trait_impl<'t>(node: Node<'t>, up: &impl Up<'t>) -> bool {
     let mut cur = up.up(node);
     while let Some(p) = cur {
         match p.kind() {

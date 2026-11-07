@@ -75,7 +75,7 @@ impl Engine {
             .filter(|m| (m.kind == SymbolKind::Field) == want_field)
             .filter(|m| self.files.get(&m.file).map(|s| s.lang) == Some(lang))
             .collect();
-        self.narrow_to_visible(file, recv.start_byte(), &ty, cands)
+        crate::index::inherent_first(self.narrow_to_visible(file, recv.start_byte(), &ty, cands))
     }
 
     /// The inferred type of the expression a selection covers, if it is a

@@ -143,5 +143,6 @@ fn anchor(file: FileId, node: Node) -> Symbol {
         attributed: false,
         quiet: true,
         inline_mod: None,
+        trait_impl: false,
     }
 }

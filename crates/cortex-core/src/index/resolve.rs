@@ -18,6 +18,18 @@ impl<'g> Index<'g> {
         if matches!(reference.kind, SymbolKind::PathRef | SymbolKind::CallRef) {
             found.retain(|d| d.kind.in_namespace_of(reference.kind));
         }
+        if self.graph.lang_of(reference.file) == Some(Lang::Rust) {
+            // a bare name (`call(..)`) never reaches an impl member. Only a
+            // free candidate displaces them: a parser that left an impl open
+            // to the end of the file (bat's build script) files later free
+            // fns as members, and those must not go unresolved
+            if reference.module.is_none()
+                && found.iter().any(|d| !super::trait_assoc::is_impl_member(d))
+            {
+                found.retain(|d| !super::trait_assoc::is_impl_member(d));
+            }
+            found = super::inherent_first(found);
+        }
         // a macro invoked by name (`json!`) is no item the index defines
         // (macro_rules is not indexed): only the import that brings it in
         // can be its answer, never a function or method of that name

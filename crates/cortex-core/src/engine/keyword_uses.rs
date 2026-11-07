@@ -116,6 +116,7 @@ impl Engine {
                     attributed: false,
                     quiet: true,
                     inline_mod: None,
+                    trait_impl: false,
                 };
                 let same = index
                     .resolve(&probe)
@@ -216,6 +217,7 @@ fn keyword_symbol(file: FileId, node: Node, name: &str) -> Symbol {
         attributed: false,
         quiet: true,
         inline_mod: None,
+        trait_impl: false,
     }
 }
 

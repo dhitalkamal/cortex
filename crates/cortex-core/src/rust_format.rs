@@ -104,6 +104,7 @@ fn push_captures(node: Node, rope: &Rope, file: FileId, out: &mut Vec<Symbol>) {
             attributed: false,
             quiet: true,
             inline_mod: None,
+            trait_impl: false,
         });
     }
 }

@@ -69,6 +69,7 @@ impl Engine {
                 attributed: false,
                 quiet: true,
                 inline_mod: None,
+                trait_impl: false,
             };
             // one def can come back twice through glob imports
             let mut defs = self.graph.resolve(&probe);
