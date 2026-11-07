@@ -58,6 +58,7 @@ fn package_json_dir(path: &str) -> Option<String> {
 }
 
 mod bound_uses;
+mod callees;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
@@ -312,11 +313,6 @@ impl Engine {
     /// Incoming call hierarchy: definitions that call `name`.
     pub fn callers(&self, file: FileId, name: &str) -> Vec<Symbol> {
         crate::hierarchy::callers(&self.graph, |f| self.tree_of(f), file, name)
-    }
-
-    /// Outgoing call hierarchy: definitions that `name` calls.
-    pub fn callees(&self, file: FileId, name: &str) -> Vec<Symbol> {
-        crate::hierarchy::callees(&self.graph, |f| self.tree_of(f), file, name)
     }
 
     fn tree_of(&self, file: FileId) -> Option<&Tree> {
