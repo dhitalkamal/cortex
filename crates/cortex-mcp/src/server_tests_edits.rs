@@ -4,7 +4,7 @@
 // result and each tool description now says where the edit lives.
 use super::*;
 
-const SRC: &str = "fn helper() -> i32 {\n    let x = 1;\n    x + missing()\n}\n";
+const SRC: &str = "fn helper() -> i32 {\n    let x = 1;\n    missing();\n    x\n}\n";
 
 fn opened() -> Server {
     let mut server = Server::new();
