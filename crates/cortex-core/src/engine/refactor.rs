@@ -204,7 +204,8 @@ impl Engine {
         }
 
         // delete the whole declaration line (from its line start through the
-        // trailing newline), and replace each use with the parenthesized value.
+        // trailing newline), and replace each use with the value, in
+        // parentheses unless it is a primary expression.
         let line_start = state
             .rope
             .line_to_byte(state.rope.byte_to_line(stmt_span.0));
@@ -221,7 +222,11 @@ impl Engine {
             edits.push(RawEdit {
                 start: *s,
                 old_end: *e,
-                new_text: format!("({value_text})"),
+                new_text: if super::inline_value::is_primary(value_node.kind()) {
+                    value_text.clone()
+                } else {
+                    format!("({value_text})")
+                },
             });
         }
         edits.sort_by(|a, b| b.start.cmp(&a.start));
