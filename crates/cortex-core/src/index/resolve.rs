@@ -132,8 +132,13 @@ impl<'g> Index<'g> {
         // js/ts: a module-level method (a class or object literal member) is
         // reached through its object; a function nested in a method also
         // carries the method kind but has a scope and is found above
-        let by_object =
-            python || matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
+        // go: a method is reached through a selector too, so `func (p *P) exec()`
+        // must not capture a bare `exec` (the `os/exec` import)
+        let by_object = python
+            || matches!(
+                lang,
+                Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Go)
+            );
         let innermost = same_file
             .iter()
             .copied()

@@ -258,6 +258,12 @@ impl Graph {
         self.packages.add_package_json(dir, text);
     }
 
+    /// Register a vitest/jest config file so its runner's globals resolve in
+    /// the test files below `dir`.
+    pub fn add_runner_config(&mut self, dir: &str, file_name: &str) {
+        self.test_envs.add_runner_config(dir, file_name);
+    }
+
     pub(crate) fn packages(&self) -> &Packages {
         &self.packages
     }

@@ -288,6 +288,7 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !is_underscore_ignored(g, s)
                     && !is_primitive_named(g, s)
                     && !is_plain_module_import(g, &index, s)
+                    && !is_python_reexport(g, s)
                     && !is_rust_reexport(g, s)
                     && !is_rust_method_trait(g, s)
                     && !hints.may_be_method_trait(g, &index, s)
@@ -314,6 +315,15 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
 fn is_plain_module_import(g: &Graph, index: &Index, s: &Symbol) -> bool {
     g.lang_of(s.file) == Some(Lang::Python)
         && (s.module.is_none() || !index.import_targets_project(s))
+}
+
+/// A python dunder import (`__version__`, `__author__`): package metadata that
+/// tools read by name, usually re-exported from `__init__.py`.
+fn is_python_reexport(g: &Graph, s: &Symbol) -> bool {
+    g.lang_of(s.file) == Some(Lang::Python)
+        && s.name.len() > 4
+        && s.name.starts_with("__")
+        && s.name.ends_with("__")
 }
 
 /// A conventional entry point or harness hook, never flagged unused even when

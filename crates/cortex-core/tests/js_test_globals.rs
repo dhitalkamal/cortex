@@ -53,9 +53,11 @@ fn production_code_does_not_get_test_globals() {
 }
 
 #[test]
-fn nearest_package_json_decides() {
+fn runner_of_a_sibling_package_does_not_apply() {
+    // a runner in an ancestor package.json is inherited by nested packages
+    // (workspace hoisting), but a sibling package's runner is not
     let got = load(&[
-        ("/p/package.json", MOCHA_PKG),
+        ("/p/mocha-pkg/package.json", MOCHA_PKG),
         ("/p/other/package.json", PLAIN_PKG),
         ("/p/other/test/a.js", SPEC),
     ]);

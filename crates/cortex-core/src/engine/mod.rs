@@ -57,6 +57,15 @@ fn package_json_dir(path: &str) -> Option<String> {
     }
 }
 
+/// (dir, file name) of a `vitest.config.*` or `jest.config.*` path.
+fn runner_config(path: &str) -> Option<(String, String)> {
+    let norm = path.replace('\\', "/");
+    let (dir, name) = norm.rsplit_once('/').unwrap_or(("", norm.as_str()));
+    let stem = name.split('.').next()?;
+    let is_config = matches!(stem, "vitest" | "jest") && name[stem.len()..].starts_with(".config.");
+    is_config.then(|| (dir.to_string(), name.to_string()))
+}
+
 mod bound_uses;
 mod callees;
 mod callers;
@@ -219,7 +228,11 @@ impl Engine {
         self.parser
             .set_language(&self.langs[&lang].language)
             .unwrap();
-        let tree = reparse(&mut self.parser, &rope, None);
+        let tree = if lang == Lang::TypeScript {
+            crate::ts_asi::parse_ts(&mut self.parser, &rope)
+        } else {
+            reparse(&mut self.parser, &rope, None)
+        };
 
         // a path already open is replaced in place: a fresh id would leave the
         // old copy in the graph with no path, doubling every query
@@ -283,6 +296,10 @@ impl Engine {
             }
             if Lang::from_path(&path).is_none() || self.ids.contains_key(&path) {
                 continue;
+            }
+            // a vitest/jest config is source, but also marks its dir's runner
+            if let Some((dir, name)) = runner_config(&path) {
+                self.graph.add_runner_config(&dir, &name);
             }
             self.open(&path, &text);
             loaded += 1;

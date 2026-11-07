@@ -85,6 +85,10 @@ impl Runner {
                 "afterEach",
                 "suite",
                 "bench",
+                "expectTypeOf",
+                "assertType",
+                "onTestFinished",
+                "onTestFailed",
             ],
             Runner::React => &["React"],
             Runner::Jasmine => &[
@@ -113,6 +117,8 @@ impl Runner {
 pub struct TestEnvs {
     // (package dir as a raw path key, runners listed there)
     packages: Vec<(String, Vec<Runner>)>,
+    // (dir holding a vitest/jest config file, its runner)
+    configs: Vec<(String, Runner)>,
 }
 
 impl TestEnvs {
@@ -125,27 +131,53 @@ impl TestEnvs {
         self.packages.push((raw_path_key(dir), runners));
     }
 
+    /// Register a runner config file (`vitest.config.ts`, `jest.config.js`)
+    /// found in `dir`: its runner applies to the test files below it.
+    pub fn add_runner_config(&mut self, dir: &str, file_name: &str) {
+        let runner = if file_name.starts_with("vitest.") {
+            Runner::Vitest
+        } else if file_name.starts_with("jest.") {
+            Runner::Jest
+        } else {
+            return;
+        };
+        self.configs.push((raw_path_key(dir), runner));
+    }
+
     /// Whether `name` is a package global for the file at `path`: its nearest
     /// package.json must list a package that installs `name`, and a test
-    /// runner's names apply only in test files.
+    /// runner's names apply only in test files. In a test file a runner named
+    /// by any ancestor package.json or config file counts too, so a workspace
+    /// package inherits the runner of the repo root.
     pub fn is_test_global(&self, path: &str, name: &str) -> bool {
         let in_test = is_test_path(path);
         let key = raw_path_key(path);
+        let above =
+            |dir: &str| dir.is_empty() || key.strip_prefix(dir).is_some_and(|r| r.starts_with('/'));
         let nearest = self
             .packages
             .iter()
-            .filter(|(dir, _)| {
-                dir.is_empty()
-                    || key
-                        .strip_prefix(dir.as_str())
-                        .is_some_and(|r| r.starts_with('/'))
-            })
+            .filter(|(dir, _)| above(dir))
             .max_by_key(|(dir, _)| dir.len());
-        nearest.is_some_and(|(_, runners)| {
+        let own = nearest.is_some_and(|(_, runners)| {
             runners
                 .iter()
                 .any(|r| (in_test || !r.test_only()) && r.globals().contains(&name))
-        })
+        });
+        if own || !in_test {
+            return own;
+        }
+        let from_package = self
+            .packages
+            .iter()
+            .filter(|(dir, _)| above(dir))
+            .flat_map(|(_, runners)| runners)
+            .any(|r| r.test_only() && r.globals().contains(&name));
+        from_package
+            || self
+                .configs
+                .iter()
+                .any(|(dir, r)| above(dir) && r.globals().contains(&name))
     }
 }
 
