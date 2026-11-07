@@ -285,7 +285,14 @@ fn edit_result(report: cortex_agent::EditReport) -> String {
     let mut v = serde_json::to_value(&report).unwrap_or_default();
     if let Some(obj) = v.as_object_mut() {
         obj.insert("on_disk".into(), json!(false));
-        obj.insert("note".into(), json!(EDIT_NOTE));
+        let note = match report.unverified_uses.len() {
+            0 => EDIT_NOTE.to_string(),
+            n => format!(
+                "{EDIT_NOTE}. {n} receiver call(s) may reach the renamed symbol but their \
+                 receiver type is unknown: they were NOT renamed (see unverified_uses), check each"
+            ),
+        };
+        obj.insert("note".into(), json!(note));
     }
     pretty(&v)
 }
@@ -418,3 +425,7 @@ mod save_tests;
 #[cfg(test)]
 #[path = "server_tests_unsupported.rs"]
 mod unsupported_tests;
+
+#[cfg(test)]
+#[path = "server_tests_rename_unverified.rs"]
+mod rename_unverified_tests;

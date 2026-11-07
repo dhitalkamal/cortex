@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use super::Index;
 use crate::lang::Lang;
-use crate::types::{FileId, Symbol};
+use crate::types::{FileId, Symbol, SymbolKind};
 
 impl<'g> Index<'g> {
     /// The cross-file tail of `resolve_names`: the name is imported, so look
@@ -19,6 +19,18 @@ impl<'g> Index<'g> {
         lang: Option<Lang>,
         js_like: bool,
     ) -> Vec<&'g Symbol> {
+        // js/ts: a default import follows its module's default export, never
+        // a same-named def elsewhere; named imports go on as before
+        if js_like && imports.iter().any(|i| i.quiet) {
+            let (defaults, named): (Vec<&Symbol>, Vec<&Symbol>) =
+                imports.iter().copied().partition(|i| i.quiet);
+            let mut out = self.resolve_default_imports(reference, &defaults);
+            if !named.is_empty() {
+                out.extend(self.resolve_imported(reference, &named, candidates, lang, js_like));
+            }
+            out.dedup_by_key(|d| (d.file, d.start_byte));
+            return out;
+        }
         let target_files: HashSet<FileId> = imports
             .iter()
             .filter_map(|imp| imp.module.as_deref())
@@ -94,9 +106,71 @@ impl<'g> Index<'g> {
                 return variants;
             }
         }
-        if found.is_empty() && lang.is_some_and(|l| l.imports_bind_locally()) {
+        if found.is_empty() && (js_like || lang.is_some_and(|l| l.imports_bind_locally())) {
             return imports.to_vec();
         }
         found
+    }
+    /// The defs a js/ts default import reaches: the default export of each
+    /// module it names. A module the project does not hold, or one whose
+    /// default is anonymous, leaves the import as the local binding.
+    fn resolve_default_imports(
+        &self,
+        reference: &Symbol,
+        imports: &[&'g Symbol],
+    ) -> Vec<&'g Symbol> {
+        let mut out: Vec<&'g Symbol> = Vec::new();
+        for imp in imports {
+            let Some(spec) = imp.module.as_deref() else {
+                continue;
+            };
+            let mut files: Vec<FileId> = self
+                .module_files(reference.file, spec)
+                .iter()
+                .copied()
+                .collect();
+            files.sort_unstable();
+            for f in files {
+                if f == reference.file {
+                    continue;
+                }
+                let Some(name) = self.graph.default_export_of(f) else {
+                    continue;
+                };
+                out.extend(self.module_level_named(f, name));
+            }
+        }
+        if out.is_empty() {
+            return imports.to_vec();
+        }
+        out
+    }
+
+    /// The module-level defs of one name in a file: items, or failing those
+    /// the widest-scoped binding (`const x = ..` at the top of a module).
+    fn module_level_named(&self, file: FileId, name: &str) -> Vec<&'g Symbol> {
+        let defs: &[&Symbol] = self
+            .file_defs
+            .get(&(file, name))
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let items: Vec<&Symbol> = defs
+            .iter()
+            .copied()
+            .filter(|d| d.scope.is_none() && d.kind != SymbolKind::Method)
+            .collect();
+        if !items.is_empty() {
+            return items;
+        }
+        let widest = defs
+            .iter()
+            .filter(|d| d.kind == SymbolKind::Binding)
+            .filter_map(|d| d.scope)
+            .map(|(lo, hi)| hi - lo)
+            .max();
+        defs.iter()
+            .copied()
+            .filter(|d| d.kind == SymbolKind::Binding && d.scope.map(|(lo, hi)| hi - lo) == widest)
+            .collect()
     }
 }

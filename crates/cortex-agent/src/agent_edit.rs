@@ -13,7 +13,16 @@ impl Agent {
     /// the engine resolves the symbol and rewrites exactly its occurrences.
     pub fn rename(&mut self, file: FileId, byte: usize, new_name: &str) -> EditReport {
         let mut changed: BTreeSet<String> = BTreeSet::new();
+        let mut unverified_uses = vec![];
+        // a cursor on a member use renames the def that use reaches
+        let (file, byte) = match self.engine.graph().symbol_at(file, byte) {
+            None => self
+                .member_target(file, byte)
+                .map_or((file, byte), |d| (d.file, d.start_byte)),
+            Some(_) => (file, byte),
+        };
         if let Some(def) = self.def_at(file, byte) {
+            unverified_uses = self.unverified_uses(&def);
             self.record_path(&mut changed, def.file);
             for u in self.engine.graph().usages(&def) {
                 self.record_path(&mut changed, u.file);
@@ -28,6 +37,7 @@ impl Agent {
             applied: r.occurrences > 0,
             occurrences: r.occurrences,
             changed_files: changed.into_iter().collect(),
+            unverified_uses,
         }
     }
     pub fn edit(&mut self, file: FileId, start: usize, old_end: usize, text: &str) -> EditReport {
@@ -41,6 +51,7 @@ impl Agent {
             applied: true,
             occurrences: r.occurrences,
             changed_files: vec![self.engine.path_of(file).unwrap_or_default()],
+            unverified_uses: vec![],
         }
     }
     /// Quick-fix titles available for an unresolved reference named `name`.
@@ -58,11 +69,7 @@ impl Agent {
     /// Apply the first available quick-fix for an unresolved reference, through
     /// the intent path.
     pub fn apply_quick_fix(&mut self, file: FileId, name: &str) -> EditReport {
-        let none = EditReport {
-            applied: false,
-            occurrences: 0,
-            changed_files: vec![],
-        };
+        let none = EditReport::default();
         let Some(byte) = self.unresolved_byte(file, name) else {
             return none;
         };
@@ -73,6 +80,7 @@ impl Agent {
                     applied: true,
                     occurrences: 1,
                     changed_files: vec![self.engine.path_of(file).unwrap_or_default()],
+                    unverified_uses: vec![],
                 }
             }
             None => none,
@@ -138,6 +146,7 @@ impl Agent {
             } else {
                 vec![]
             },
+            unverified_uses: vec![],
         }
     }
     /// Inline the local variable at a position: its uses become its initializer

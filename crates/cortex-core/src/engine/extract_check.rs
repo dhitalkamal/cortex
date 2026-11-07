@@ -7,6 +7,7 @@
 //! language (it cannot become a typed parameter), and one that reads an owned
 //! rust local used again after it (the by-value parameter would move it).
 
+use super::extract_value::Shape;
 use super::Engine;
 use crate::index::Index;
 use crate::lang::Lang;
@@ -22,6 +23,13 @@ impl Engine {
         let rust = state.lang == Lang::Rust;
         if rust && has_node(state.tree.root_node(), "self", s, e) {
             return Some("the selection uses `self`, and extract makes a free function".into());
+        }
+        // the new function is not async: an await in it would not parse
+        let root = state.tree.root_node();
+        if has_node(root, "await_expression", s, e) || has_node(root, "await", s, e) {
+            return Some(
+                "the selection uses `await`, and the new function would not be async".into(),
+            );
         }
         let index = Index::new(&self.graph);
         for d in self.graph.symbols_of(file) {
@@ -43,7 +51,8 @@ impl Engine {
         }
         // python and js parameters carry no type; typed languages need one
         let typed = !matches!(state.lang, Lang::Python | Lang::JavaScript);
-        for (name, ty, at) in self.outer_locals_at(file, s, e) {
+        let locals = self.outer_locals_at(file, s, e);
+        for (name, ty, at) in locals.iter().cloned() {
             let Some(ty) = ty else {
                 if typed {
                     return Some(format!("`{name}` comes from outside the selection and has no written type, so it cannot become a parameter"));
@@ -67,6 +76,14 @@ impl Engine {
                     "`{name}` is used after the selection, and passing it in would move it"
                 ));
             }
+        }
+        // an expression is returned, and rust and go must say its type
+        let typed_locals: Vec<_> = locals.into_iter().map(|(n, t, _)| (n, t)).collect();
+        if matches!(
+            self.selection_shape(file, s, e, &typed_locals),
+            Shape::Unresolved
+        ) {
+            return Some("the selection is an expression whose type cannot be determined, so the new function cannot declare its return type".into());
         }
         None
     }
@@ -111,17 +128,20 @@ impl Engine {
             if out.iter().any(|(n, _, _)| *n == r.name) {
                 continue;
             }
+            // only locals of an enclosing function become parameters: module
+            // and file level bindings stay visible to the new function
             let binding = index
                 .resolve(r)
                 .into_iter()
-                .find(|t| t.file == file && t.kind == SymbolKind::Binding && t.start_byte < s);
+                .find(|t| t.file == file && t.start_byte < s && is_outer_local(&state.tree, t, s));
             let Some(b) = binding else {
                 continue;
             };
+            let written = written_type(&state.tree, &state.rope, b.start_byte);
             let ty = if state.lang == Lang::Rust {
-                written_type(&state.tree, &state.rope, b.start_byte)
+                written
             } else {
-                self.type_of(file, &r.name, s)
+                written.or_else(|| self.type_of(file, &r.name, s))
             };
             out.push((r.name.clone(), ty, b.start_byte));
         }
@@ -129,16 +149,69 @@ impl Engine {
     }
 }
 
-/// The type written at a rust binding whose name starts at `byte`: a
-/// parameter's `type`, or a `let`'s annotation.
-fn written_type(tree: &tree_sitter::Tree, rope: &ropey::Rope, byte: usize) -> Option<String> {
+/// The type written at a binding whose name starts at `byte`: a rust
+/// parameter or `let` annotation, a ts parameter or declarator annotation
+/// (`a: number`, stored with its leading colon), a go parameter or `var` type.
+/// An optional ts parameter is left out: its real type is `T | undefined`.
+pub(super) fn written_type(
+    tree: &tree_sitter::Tree,
+    rope: &ropey::Rope,
+    byte: usize,
+) -> Option<String> {
     let name = tree.root_node().descendant_for_byte_range(byte, byte)?;
     let decl = name.parent()?;
-    if !matches!(decl.kind(), "parameter" | "let_declaration") {
+    if !matches!(
+        decl.kind(),
+        "parameter"
+            | "let_declaration"
+            | "required_parameter"
+            | "variable_declarator"
+            | "parameter_declaration"
+            | "var_spec"
+    ) {
         return None;
     }
     let ty = decl.child_by_field_name("type")?;
-    Some(rope.byte_slice(ty.byte_range()).to_string())
+    let text = rope.byte_slice(ty.byte_range()).to_string();
+    let text = text.strip_prefix(':').unwrap_or(&text).trim();
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+/// Whether a definition is a local the new function cannot see: a binding
+/// inside some function, or a scoped definition around the selection (a
+/// nested function, or a `const App = <C />` the grammar rules call one).
+fn is_outer_local(tree: &tree_sitter::Tree, d: &crate::types::Symbol, s: usize) -> bool {
+    if d.kind == SymbolKind::Binding {
+        return inside_function(tree, d.start_byte);
+    }
+    d.scope.is_some_and(|(lo, hi)| lo <= s && s < hi) && inside_function(tree, d.start_byte)
+}
+
+/// Whether `byte` lies inside a function, method, closure or lambda.
+fn inside_function(tree: &tree_sitter::Tree, byte: usize) -> bool {
+    let mut node = tree.root_node().descendant_for_byte_range(byte, byte);
+    while let Some(n) = node {
+        if matches!(
+            n.kind(),
+            "function_item"
+                | "closure_expression"
+                | "function_definition"
+                | "lambda"
+                | "function_declaration"
+                | "method_declaration"
+                | "func_literal"
+                | "arrow_function"
+                | "function_expression"
+                | "function"
+                | "method_definition"
+                | "generator_function"
+                | "generator_function_declaration"
+        ) {
+            return true;
+        }
+        node = n.parent();
+    }
+    false
 }
 
 /// Whether a written rust type is Copy as far as extract needs: a shared or

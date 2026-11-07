@@ -99,6 +99,59 @@ impl Lang {
         }
     }
 
+    /// A function stub taking `params` (name, type). A `None` type is unknown:
+    /// rust gets a generic parameter for it and go/ts get `any`, so the call
+    /// still compiles; python and js take names only.
+    pub fn function_stub_with(&self, name: &str, params: &[(String, Option<String>)]) -> String {
+        let names = params
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let typed = |unknown: &str| {
+            params
+                .iter()
+                .map(|(n, t)| format!("{n}: {}", t.as_deref().unwrap_or(unknown)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        match self {
+            Lang::Rust => {
+                // one generic per unknown type: T1, T2, ...
+                let mut generics = Vec::new();
+                let ps = params
+                    .iter()
+                    .map(|(n, t)| match t {
+                        Some(t) => format!("{n}: {t}"),
+                        None => {
+                            generics.push(format!("T{}", generics.len() + 1));
+                            format!("{n}: {}", generics[generics.len() - 1])
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let g = if generics.is_empty() {
+                    String::new()
+                } else {
+                    format!("<{}>", generics.join(", "))
+                };
+                format!("fn {name}{g}({ps}) {{}}")
+            }
+            Lang::Python => format!("def {name}({names}):\n    pass"),
+            Lang::JavaScript => format!("function {name}({names}) {{}}"),
+            Lang::TypeScript | Lang::Tsx => format!("function {name}({}) {{}}", typed("any")),
+            Lang::Go => {
+                let ps = params
+                    .iter()
+                    .map(|(n, t)| format!("{n} {}", t.as_deref().unwrap_or("any")))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("func {name}({ps}) {{}}")
+            }
+            _ => self.function_stub(name),
+        }
+    }
+
     /// A minimal type definition stub, used by the "create type" quick-fix.
     pub fn type_stub(&self, name: &str) -> String {
         match self {
@@ -254,6 +307,18 @@ impl Lang {
             }
             Lang::Ruby => tree_sitter_ruby::HIGHLIGHTS_QUERY.to_string(),
             Lang::Kotlin => KOTLIN_HIGHLIGHTS.to_string(),
+        }
+    }
+
+    /// A body that is a single expression, as the function's return statement.
+    /// Rust returns its tail expression as is; python parenthesizes a
+    /// multi-line value so the line breaks stay legal.
+    pub fn return_body(&self, expr: &str) -> String {
+        match self {
+            Lang::Rust => expr.to_string(),
+            Lang::Python if expr.contains('\n') => format!("return ({expr})"),
+            Lang::Python | Lang::Go => format!("return {expr}"),
+            _ => format!("return {expr};"),
         }
     }
 

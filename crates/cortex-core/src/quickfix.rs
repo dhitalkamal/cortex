@@ -62,6 +62,7 @@ pub fn for_position(
     lang: Lang,
     file: FileId,
     byte: usize,
+    arg_type: &dyn Fn(usize, usize) -> Option<String>,
 ) -> Vec<QuickFix> {
     let Some(sym) = graph.symbol_at(file, byte) else {
         return vec![];
@@ -72,13 +73,27 @@ pub fn for_position(
             return vec![];
         }
         let at = rope.len_bytes();
-        let (word, stub) = if sym.kind == SymbolKind::TypeRef {
-            ("type", lang.type_stub(&sym.name))
+        let (title, stub) = if sym.kind == SymbolKind::TypeRef {
+            (
+                format!("Create type `{}`", sym.name),
+                lang.type_stub(&sym.name),
+            )
         } else {
-            ("function", lang.function_stub(&sym.name))
+            // a call we cannot mirror gets no fix rather than a wrong stub
+            let Some(fix) = crate::quickfix_stub::create_function(
+                lang,
+                tree,
+                rope,
+                sym.start_byte,
+                &sym.name,
+                arg_type,
+            ) else {
+                return vec![];
+            };
+            fix
         };
         return vec![QuickFix {
-            title: format!("Create {word} `{}`", sym.name),
+            title,
             file,
             start: at,
             old_end: at,

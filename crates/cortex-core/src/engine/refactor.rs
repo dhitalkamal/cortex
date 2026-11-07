@@ -1,6 +1,7 @@
 //! The two structural refactorings: extract a selection into a function, and
 //! inline a local variable into its uses.
 
+use super::extract_value::Shape;
 use super::Engine;
 use crate::intent::IntentResult;
 use crate::parse::RawEdit;
@@ -38,11 +39,22 @@ impl Engine {
             .into_iter()
             .map(|(n, t)| (n, t.unwrap_or_default()))
             .collect();
-        let ret = self.infer_selection(file, start, end);
+        let locals: Vec<_> = params
+            .iter()
+            .map(|(n, t)| (n.clone(), Some(t.clone()).filter(|t| !t.is_empty())))
+            .collect();
+        // an expression selection hands its value back; statements do not
+        let (ret, is_value) = match self.selection_shape(file, start, end, &locals) {
+            Shape::Value(ret) => (ret, true),
+            _ => (None, false),
+        };
         let Some(state) = self.files.get(&file) else {
             return IntentResult::default();
         };
-        let body = reindent(&src, start, end);
+        let mut body = reindent(&src, start, end);
+        if is_value {
+            body = state.lang.return_body(&body);
+        }
         let wrapped = state
             .lang
             .wrap_function(name, &params, ret.as_deref(), &body);
@@ -222,7 +234,7 @@ impl Engine {
             edits.push(RawEdit {
                 start: *s,
                 old_end: *e,
-                new_text: if super::inline_value::is_primary(value_node.kind()) {
+                new_text: if super::inline_value::is_primary_value(value_node.kind(), &value_text) {
                     value_text.clone()
                 } else {
                     format!("({value_text})")

@@ -13,7 +13,7 @@ fn extract_rejects_non_char_boundary_offsets_without_panicking() {
     let mut server = Server::new();
     // "fn f(){ aé }" - é spans bytes 9..11; end=10 lands mid-character.
     // This exact input used to crash the whole process.
-    open(&mut server, "e.rs", "fn f(){ aé }");
+    open(&mut server, "e.rs", "fn f(){ a\u{e9}; }");
 
     let err = server
         .dispatch(
@@ -78,7 +78,7 @@ fn rename_rejects_empty_name() {
 #[test]
 fn extract_with_valid_char_boundary_offsets_still_works() {
     let mut server = Server::new();
-    open(&mut server, "e.rs", "fn f(){ aé }");
+    open(&mut server, "e.rs", "fn f(){ a\u{e9}; }");
 
     // start=8 (before 'a'), end=11 (right after the 2-byte é) are both
     // valid boundaries - this must keep working after the fix.
