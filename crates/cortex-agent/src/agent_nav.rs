@@ -153,9 +153,13 @@ impl Agent {
                 kind: Some("impl"),
                 ..self.location(&s)
             });
-        self.usage_locations_in(&index, &d)
+        let usages = self
+            .usage_locations_in(&index, &d)
             .into_iter()
             .chain(imports)
+            .collect();
+        dedup_import_lines(usages)
+            .into_iter()
             .chain(keywords)
             .chain(impls)
             .collect()
@@ -185,4 +189,26 @@ impl Agent {
         });
         exact.chain(typed).chain(maybe).collect()
     }
+}
+
+/// A js/ts import specifier is both a use of the name and an import line, so
+/// the two lists can hold one position twice. Keep one entry per position, at
+/// the place of the first, tagged as the import when any of them was.
+pub(crate) fn dedup_import_lines(locs: Vec<Location>) -> Vec<Location> {
+    let mut at: std::collections::HashMap<(String, usize, usize), usize> = Default::default();
+    let mut out: Vec<Location> = Vec::with_capacity(locs.len());
+    for l in locs {
+        match at.get(&(l.path.clone(), l.line, l.column)) {
+            Some(&i) => {
+                if l.kind == Some("import") {
+                    out[i].kind = Some("import");
+                }
+            }
+            None => {
+                at.insert((l.path.clone(), l.line, l.column), out.len());
+                out.push(l);
+            }
+        }
+    }
+    out
 }
