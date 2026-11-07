@@ -59,6 +59,7 @@ fn package_json_dir(path: &str) -> Option<String> {
 
 mod bound_uses;
 mod callees;
+mod callers;
 mod extract_call_ret;
 mod extract_check;
 mod extract_ret;
@@ -317,11 +318,6 @@ impl Engine {
             ),
             None => vec![],
         }
-    }
-
-    /// Incoming call hierarchy: definitions that call `name`.
-    pub fn callers(&self, file: FileId, name: &str) -> Vec<Symbol> {
-        crate::hierarchy::callers(&self.graph, |f| self.tree_of(f), file, name)
     }
 
     fn tree_of(&self, file: FileId) -> Option<&Tree> {

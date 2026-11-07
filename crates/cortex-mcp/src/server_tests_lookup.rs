@@ -80,10 +80,18 @@ fn only_lookup_tools_advertise_line() {
             .get("line")
             .is_some()
     };
-    for t in ["goto_definition", "find_usages", "context", "rename"] {
+    // callers/callees pick a def by name, so they take line to choose one
+    for t in [
+        "goto_definition",
+        "find_usages",
+        "context",
+        "rename",
+        "callers",
+        "callees",
+    ] {
         assert!(has_line(t), "{t} looks up by name, so it takes line");
     }
-    for t in ["callers", "callees", "quick_fixes", "apply_quick_fix"] {
+    for t in ["quick_fixes", "apply_quick_fix"] {
         assert!(!has_line(t), "{t} does not use the lookup, so no line");
     }
 }

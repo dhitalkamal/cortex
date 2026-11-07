@@ -137,8 +137,13 @@ impl Agent {
 
     /// Definitions that call `name` (the incoming call hierarchy).
     pub fn callers(&self, file: FileId, name: &str) -> Vec<DefInfo> {
+        self.callers_at(file, name, None)
+    }
+
+    /// `callers` for the def on 1-based `line` when several share the name.
+    pub fn callers_at(&self, file: FileId, name: &str, line: Option<usize>) -> Vec<DefInfo> {
         self.engine
-            .callers(file, name)
+            .callers_at(file, name, line)
             .into_iter()
             .map(|d| self.def_info(&d))
             .collect()
@@ -146,8 +151,13 @@ impl Agent {
 
     /// Definitions `name` calls (the outgoing call hierarchy).
     pub fn callees(&self, file: FileId, name: &str) -> Vec<DefInfo> {
+        self.callees_at(file, name, None)
+    }
+
+    /// `callees` for the def on 1-based `line` when several share the name.
+    pub fn callees_at(&self, file: FileId, name: &str, line: Option<usize>) -> Vec<DefInfo> {
         self.engine
-            .callees(file, name)
+            .callees_at(file, name, line)
             .into_iter()
             .map(|d| self.def_info(&d))
             .collect()
