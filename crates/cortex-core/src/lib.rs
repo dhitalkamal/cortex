@@ -15,6 +15,7 @@ pub mod inherit;
 pub mod inspect;
 pub mod intent;
 mod ts_builtins;
+mod ts_default;
 mod ts_lib_names;
 #[macro_use]
 mod ts_queries;

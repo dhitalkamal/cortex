@@ -90,11 +90,12 @@ impl Agent {
                 kind: Some("import"),
                 ..self.location(&i)
             });
-        let usages: Vec<Location> = self
-            .usage_locations(&def)
-            .into_iter()
-            .chain(imports)
-            .collect();
+        let usages: Vec<Location> = crate::agent_nav::dedup_import_lines(
+            self.usage_locations(&def)
+                .into_iter()
+                .chain(imports)
+                .collect(),
+        );
         Some(SymbolContext {
             name: def.name.clone(),
             kind: def.kind.label().into(),
