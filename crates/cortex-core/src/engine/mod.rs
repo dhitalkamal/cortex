@@ -73,6 +73,7 @@ mod callers;
 mod callers_infer;
 mod extract_call_ret;
 mod extract_check;
+mod extract_decl;
 mod extract_ret;
 mod extract_value;
 mod infer;
@@ -264,6 +265,8 @@ impl Engine {
             .set_file_default_export(id, crate::ts_default::default_export(lang, &tree, &rope));
         self.graph
             .set_file_rust_blocks(id, crate::rust_blocks::rust_blocks(lang, &tree, &rope));
+        self.graph
+            .set_file_py_classes(id, crate::python_classes::py_classes(lang, &tree, &rope));
         self.graph
             .set_file_module(id, crate::module::module_path(path));
         self.graph.set_file_dir(id, crate::module::dir_path(path));
