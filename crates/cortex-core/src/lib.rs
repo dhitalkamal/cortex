@@ -19,6 +19,7 @@ mod ts_assert;
 mod ts_builtins;
 mod ts_default;
 mod ts_dom_names;
+mod ts_infer_scope;
 mod ts_lib_names;
 #[macro_use]
 mod ts_queries;
@@ -32,6 +33,8 @@ pub mod refgraph;
 mod python_locals;
 mod python_refs;
 mod python_branches;
+mod python_classes;
+mod python_self;
 mod rust_blocks;
 mod rust_format;
 mod rust_infer_queries;
