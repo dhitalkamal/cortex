@@ -18,6 +18,7 @@ mod ts_asi;
 mod ts_builtins;
 mod ts_default;
 mod ts_dom_names;
+mod ts_infer_scope;
 mod ts_lib_names;
 #[macro_use]
 mod ts_queries;
