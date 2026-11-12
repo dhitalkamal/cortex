@@ -217,7 +217,11 @@ impl Lang {
             // go: typed parameter `c Config` and typed `var x Config`.
             Lang::Go => {
                 "(parameter_declaration name: (identifier) @name type: (type_identifier) @type)\n\
-                 (var_spec name: (identifier) @name type: (type_identifier) @type)"
+                 (parameter_declaration name: (identifier) @name \
+                    type: (pointer_type (type_identifier) @type))\n\
+                 (var_spec name: (identifier) @name type: (type_identifier) @type)\n\
+                 (var_spec name: (identifier) @name \
+                    type: (pointer_type (type_identifier) @type))"
             }
             _ => "",
         }

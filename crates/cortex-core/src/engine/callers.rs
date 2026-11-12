@@ -1,8 +1,9 @@
 //! Incoming call hierarchy: the defs whose body uses `name`. Exact uses come
 //! from the graph; member calls whose receiver type the index could not pin
-//! (`self.x()` in a class the index did not narrow) get the same inferred-type
-//! resolution callees uses, for `self`/`this`/`cls` receivers only and under a
-//! fixed count cap, so the answer never depends on timing.
+//! (`self.x()` in a class the index did not narrow, `cfg.x()` on a typed
+//! param or local) get the same inferred-type resolution callees uses (see
+//! callers_infer.rs), under a fixed count cap, so the answer never depends
+//! on timing.
 
 use std::collections::HashSet;
 
@@ -10,9 +11,6 @@ use super::Engine;
 use crate::hierarchy::enclosing_def_name;
 use crate::index::Index;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
-
-/// Most `self`/`this` member uses of one name that callers runs inference on.
-const MAX_INFERRED_USES: usize = 64;
 
 impl Engine {
     /// Incoming call hierarchy: definitions that call `name`.
@@ -29,38 +27,7 @@ impl Engine {
         let index = Index::new(&self.graph);
         let mut uses = self.graph.usages_in(&index, &def);
         if matches!(def.kind, SymbolKind::Method | SymbolKind::Function) {
-            let have: HashSet<(FileId, usize)> =
-                uses.iter().map(|u| (u.file, u.start_byte)).collect();
-            let reaches_def = |t: &Symbol| t.file == def.file && t.start_byte == def.start_byte;
-            // the index's precise targets are already in `uses`. Inference is
-            // the expensive path, so it runs only for `self`/`this`/`cls`
-            // receivers, where the index misses most. Other receivers
-            // (`dir.display()`, `a.b.c()`) can cost seconds each (a pytest
-            // fixture receiver took 1.5s) and are left to the index. Capped
-            // by count in a stable order: the def's own file first, then
-            // file id and byte
-            let mut cands: Vec<&Symbol> = self
-                .graph
-                .symbols()
-                .filter(|r| {
-                    r.role == SymbolRole::MemberRef
-                        && r.name == def.name
-                        && r.kind != SymbolKind::Field
-                        && !have.contains(&(r.file, r.start_byte))
-                        && self.has_self_receiver(r)
-                })
-                .collect();
-            cands.sort_by_key(|r| (r.file != def.file, r.file, r.start_byte));
-            cands.truncate(MAX_INFERRED_USES);
-            for r in cands {
-                if self
-                    .resolve_method_call(r.file, r.start_byte)
-                    .iter()
-                    .any(reaches_def)
-                {
-                    uses.push(r.clone());
-                }
-            }
+            uses.extend(self.inferred_member_uses(&def, &uses));
             uses.sort_by_key(|u| (u.file, u.start_byte));
         }
         let mut out = Vec::new();
@@ -113,7 +80,7 @@ impl Engine {
 
     /// Whether the member use is `self.x` / `this.x` / `cls.x`: the receiver
     /// is the enclosing class, which inference resolves cheaply and well.
-    fn has_self_receiver(&self, r: &Symbol) -> bool {
+    pub(super) fn has_self_receiver(&self, r: &Symbol) -> bool {
         let Some(state) = self.files.get(&r.file) else {
             return false;
         };
