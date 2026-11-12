@@ -7,6 +7,7 @@
 //! language (it cannot become a typed parameter), and one that reads an owned
 //! rust local used again after it (the by-value parameter would move it).
 
+use super::extract_decl::{declared_names, Decl};
 use super::extract_value::Shape;
 use super::Engine;
 use crate::index::Index;
@@ -32,6 +33,21 @@ impl Engine {
             );
         }
         let index = Index::new(&self.graph);
+        if state.lang == Lang::Python {
+            let nonlocal = declared_names(root, &src, s, Decl::Nonlocal);
+            let used = self.graph.symbols_of(file).find(|r| {
+                r.role == SymbolRole::Ref
+                    && r.start_byte >= s
+                    && r.start_byte < e
+                    && nonlocal.contains(&r.name)
+            });
+            if let Some(r) = used {
+                return Some(format!(
+                    "`{}` is declared nonlocal, and the new function could not rebind it",
+                    r.name
+                ));
+            }
+        }
         for d in self.graph.symbols_of(file) {
             let inside = d.start_byte >= s && d.start_byte < e;
             if d.role != SymbolRole::Def || d.kind != SymbolKind::Binding || !inside {
@@ -124,16 +140,27 @@ impl Engine {
             .filter(|r| r.role == SymbolRole::Ref && r.start_byte >= s && r.start_byte < e)
             .collect();
         refs.sort_by_key(|r| r.start_byte);
+        let py = state.lang == Lang::Python;
+        // `global x` makes x a module binding even when the function assigns it
+        let globals = if py {
+            declared_names(
+                state.tree.root_node(),
+                &state.rope.to_string(),
+                s,
+                Decl::Global,
+            )
+        } else {
+            vec![]
+        };
         for r in refs {
-            if out.iter().any(|(n, _, _)| *n == r.name) {
+            if out.iter().any(|(n, _, _)| *n == r.name) || globals.contains(&r.name) {
                 continue;
             }
             // only locals of an enclosing function become parameters: module
             // and file level bindings stay visible to the new function
-            let binding = index
-                .resolve(r)
-                .into_iter()
-                .find(|t| t.file == file && t.start_byte < s && is_outer_local(&state.tree, t, s));
+            let binding = index.resolve(r).into_iter().find(|t| {
+                t.file == file && t.start_byte < s && is_outer_local(&state.tree, t, s, py)
+            });
             let Some(b) = binding else {
                 continue;
             };
@@ -180,8 +207,9 @@ pub(super) fn written_type(
 /// Whether a definition is a local the new function cannot see: a binding
 /// inside some function, or a scoped definition around the selection (a
 /// nested function, or a `const App = <C />` the grammar rules call one).
-fn is_outer_local(tree: &tree_sitter::Tree, d: &crate::types::Symbol, s: usize) -> bool {
-    if d.kind == SymbolKind::Binding {
+fn is_outer_local(tree: &tree_sitter::Tree, d: &crate::types::Symbol, s: usize, py: bool) -> bool {
+    // a python import inside a function binds a local name like an assignment
+    if d.kind == SymbolKind::Binding || (py && d.role == SymbolRole::Import) {
         return inside_function(tree, d.start_byte);
     }
     d.scope.is_some_and(|(lo, hi)| lo <= s && s < hi) && inside_function(tree, d.start_byte)
