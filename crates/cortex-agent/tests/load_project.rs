@@ -2,7 +2,7 @@
 // and confirm the noise dirs are skipped and cross-file resolution works without
 // opening any file by hand.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use cortex_agent::Agent;
 
@@ -14,7 +14,7 @@ fn temp_root(tag: &str) -> PathBuf {
     dir
 }
 
-fn write(root: &PathBuf, rel: &str, text: &str) {
+fn write(root: &Path, rel: &str, text: &str) {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();

@@ -12,7 +12,7 @@ fn text<'a>(node: Node, src: &'a str) -> &'a str {
 
 /// The last path segment of a possibly-qualified name (`crate::Foo` -> `Foo`).
 fn leaf(name: &str) -> String {
-    name.rsplit(|c| c == ':' || c == '.')
+    name.rsplit([':', '.'])
         .next()
         .unwrap_or(name)
         .to_string()

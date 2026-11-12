@@ -89,7 +89,7 @@ fn save_needs_a_loaded_project() {
         .dispatch("save", &json!({ "path": path }))
         .unwrap_err();
     assert!(err.contains("load_project"), "{err}");
-    assert_eq!(fs::read_to_string(&path).unwrap(), LIB);
+    assert_eq!(fs::read_to_string(path).unwrap(), LIB);
 }
 
 #[test]

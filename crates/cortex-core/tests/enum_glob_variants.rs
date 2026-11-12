@@ -82,7 +82,7 @@ fn an_enum_glob_does_not_claim_a_name_the_enum_lacks() {
 
 #[test]
 fn a_glob_of_an_enum_outside_the_project_stays_opaque() {
-    let (e, f) = engine();
+    let (e, _f) = engine();
     let d: Vec<String> = e.diagnostics().into_iter().map(|d| d.message).collect();
     assert!(!d.iter().any(|m| m.contains("`Less`")), "{d:?}");
 }

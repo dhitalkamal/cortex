@@ -4,7 +4,7 @@
 // they are navigation only, like keyword uses. `Self::Rejection` inside an
 // impl means that impl's own type, never a sibling impl's.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use cortex_agent::Agent;
 
@@ -66,7 +66,7 @@ fn load(tag: &str) -> (Agent, PathBuf) {
     (a, root)
 }
 
-fn at(a: &Agent, root: &PathBuf, rel: &str, needle: &str) -> (cortex_core::FileId, usize) {
+fn at(a: &Agent, root: &Path, rel: &str, needle: &str) -> (cortex_core::FileId, usize) {
     let path = root.join(rel);
     let f = a.id_of(path.to_str().unwrap()).unwrap();
     let src = fs::read_to_string(&path).unwrap();
@@ -75,7 +75,7 @@ fn at(a: &Agent, root: &PathBuf, rel: &str, needle: &str) -> (cortex_core::FileI
 
 fn usages(
     a: &Agent,
-    root: &PathBuf,
+    root: &Path,
     rel: &str,
     needle: &str,
 ) -> Vec<(String, Option<&'static str>)> {
