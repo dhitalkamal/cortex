@@ -87,6 +87,8 @@ impl Runner {
                 "bench",
                 "expectTypeOf",
                 "assertType",
+                "assert",
+                "chai",
                 "onTestFinished",
                 "onTestFailed",
             ],

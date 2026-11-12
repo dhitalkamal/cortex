@@ -70,7 +70,10 @@ fn insert_semicolons(src: &mut [u8]) -> bool {
             }
         } else if !b.is_ascii_whitespace() {
             if let (b'<', Some(nl), Some(p)) = (b, pending_nl, last_sig) {
-                let after_type_args = src[p] == b'>' && !(p > 0 && src[p - 1] == b'=');
+                // a type can also end in a name, a tuple or a parenthesized type
+                let after_type_args = (src[p] == b'>' && !(p > 0 && src[p - 1] == b'='))
+                    || matches!(src[p], b']' | b')' | b'_' | b'$')
+                    || src[p].is_ascii_alphanumeric();
                 if after_type_args {
                     src[nl] = b';';
                     changed = true;

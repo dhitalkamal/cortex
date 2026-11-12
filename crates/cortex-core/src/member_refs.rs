@@ -40,6 +40,11 @@ pub(crate) fn qualifier(module: Option<&str>) -> Option<&str> {
     module?.split(' ').find_map(|p| p.strip_prefix(QUAL_PREFIX))
 }
 
+/// Prefix of the `module` marker on a python member use whose receiver is
+/// `self.attr`: the rest is `Class.attr`, resolved against the class's
+/// annotations by the index.
+pub(crate) const ATTR_PREFIX: &str = "attr:";
+
 /// Prefix of the `module` marker on a ts/js member ref whose receiver is a
 /// bare identifier of unknown type: the rest is the identifier, which may
 /// name a namespace (`Std.Props`).
@@ -237,10 +242,18 @@ fn receiver_type<'t>(
         _ => false,
     };
     if selfish {
-        return match container_of(recv, rope, up) {
+        let class = if lang == Lang::Python {
+            crate::python_self::self_class(recv, rope, up)
+        } else {
+            container_of(recv, rope, up)
+        };
+        return match class {
             Some(c) => (Some(c), Some(SELF_RECEIVER.to_string())),
             None => (None, None),
         };
+    }
+    if lang == Lang::Python && recv.kind() == "attribute" {
+        return (None, self_attr_marker(recv, rope, up));
     }
     if recv.kind() != "identifier" {
         return (None, None);
@@ -323,4 +336,16 @@ fn type_qualifier<'t>(ty: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> Option<Str
         return container_of(ty, rope, up);
     }
     (!q.is_empty()).then(|| q.to_string())
+}
+
+/// The `attr:Class.name` marker for a python `self.name` receiver.
+fn self_attr_marker<'t>(recv: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> Option<String> {
+    let obj = recv.child_by_field_name("object")?;
+    let attr = recv.child_by_field_name("attribute")?;
+    let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
+    if obj.kind() != "identifier" || !matches!(text(obj).as_str(), "self" | "cls") {
+        return None;
+    }
+    let class = crate::python_self::self_class(obj, rope, up)?;
+    Some(format!("{ATTR_PREFIX}{class}.{}", text(attr)))
 }
