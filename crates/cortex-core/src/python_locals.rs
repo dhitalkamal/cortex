@@ -28,8 +28,14 @@ pub(crate) fn expand<'t, 'q>(
 fn collect<'t>(node: Node<'t>, out: &mut Vec<Node<'t>>) {
     match node.kind() {
         "identifier" => out.push(node),
-        "pattern_list" | "tuple_pattern" | "list_pattern" | "list_splat_pattern"
-        | "tuple" | "list" | "as_pattern_target" | "parenthesized_expression" => {
+        "pattern_list"
+        | "tuple_pattern"
+        | "list_pattern"
+        | "list_splat_pattern"
+        | "tuple"
+        | "list"
+        | "as_pattern_target"
+        | "parenthesized_expression" => {
             let mut c = node.walk();
             for child in node.named_children(&mut c) {
                 collect(child, out);

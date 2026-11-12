@@ -29,9 +29,15 @@ impl<'g> Index<'g> {
             return;
         }
         let mut cache: HashMap<(FileId, &str), Option<Vec<String>>> = HashMap::new();
-        for s in g.symbols().filter(|s| g.lang_of(s.file) == Some(Lang::Rust)) {
+        for s in g
+            .symbols()
+            .filter(|s| g.lang_of(s.file) == Some(Lang::Rust))
+        {
             let is_import = s.role == SymbolRole::Import;
-            let Some(prefix) = s.module.as_deref().filter(|_| is_import || s.role == SymbolRole::Ref)
+            let Some(prefix) = s
+                .module
+                .as_deref()
+                .filter(|_| is_import || s.role == SymbolRole::Ref)
             else {
                 continue;
             };

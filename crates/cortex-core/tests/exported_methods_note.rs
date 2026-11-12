@@ -50,6 +50,11 @@ fn python_public_method_of_public_class() {
 fn open_file_mode_has_no_note() {
     let mut e = Engine::new();
     e.open("m.py", "class A:\n    def run(self):\n        pass\n");
-    let d = e.graph().definitions().into_iter().find(|d| d.name == "run").unwrap();
+    let d = e
+        .graph()
+        .definitions()
+        .into_iter()
+        .find(|d| d.name == "run")
+        .unwrap();
     assert_eq!(e.graph().reach_note(&d), None);
 }

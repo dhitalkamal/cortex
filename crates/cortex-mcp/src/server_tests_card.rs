@@ -24,7 +24,12 @@ fn rel(root: Option<&str>, path: &str) -> String {
 fn usage_line(root: Option<&str>, l: &cortex_agent::Location) -> String {
     let snippet = l.snippet.split_whitespace().collect::<Vec<_>>().join(" ");
     let tag = l.kind.map(|k| format!("[{k}] ")).unwrap_or_default();
-    format!("{}:{}:{}: {tag}{snippet}", rel(root, &l.path), l.line, l.column)
+    format!(
+        "{}:{}:{}: {tag}{snippet}",
+        rel(root, &l.path),
+        l.line,
+        l.column
+    )
 }
 
 // (line 1, line 2, sorted usage lines) derived from the engine's card

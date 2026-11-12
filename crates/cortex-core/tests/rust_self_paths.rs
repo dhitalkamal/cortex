@@ -10,7 +10,12 @@ fn counts(src: &str, names: &[&str]) -> Vec<usize> {
     names
         .iter()
         .map(|n| {
-            let d = engine.graph().definitions().into_iter().find(|d| d.name == *n).unwrap();
+            let d = engine
+                .graph()
+                .definitions()
+                .into_iter()
+                .find(|d| d.name == *n)
+                .unwrap();
             res.use_count(&d)
         })
         .collect()
@@ -31,6 +36,11 @@ fn self_path_stays_within_its_own_type() {
     let mut engine = Engine::new();
     engine.load_files(vec![("src/lib.rs".to_string(), src.to_string())]);
     let res = Index::new(engine.graph()).resolve_all();
-    let go_b = engine.graph().definitions().into_iter().find(|d| d.name == "go" && d.container.as_deref() == Some("B")).unwrap();
+    let go_b = engine
+        .graph()
+        .definitions()
+        .into_iter()
+        .find(|d| d.name == "go" && d.container.as_deref() == Some("B"))
+        .unwrap();
     assert_eq!(res.use_count(&go_b), 0);
 }

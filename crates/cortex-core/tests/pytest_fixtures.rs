@@ -42,7 +42,10 @@ def helper():
 #[test]
 fn fixture_is_used_by_test_and_fixture_parameters_below_it() {
     let test = "def test_get(httpbin, server):\n    assert httpbin\n\nclass TestX:\n    def test_m(self, httpbin):\n        pass\n";
-    let e = engine(&[("tests/conftest.py", CONFTEST), ("tests/sub/test_a.py", test)]);
+    let e = engine(&[
+        ("tests/conftest.py", CONFTEST),
+        ("tests/sub/test_a.py", test),
+    ]);
     // test_get, TestX.test_m, and the `server` fixture's own parameter
     assert_eq!(fixture_uses(&e, "tests/conftest.py", "httpbin"), 3);
     assert_eq!(fixture_uses(&e, "tests/conftest.py", "server"), 1);
@@ -57,7 +60,10 @@ fn fixture_is_not_used_outside_its_subtree_or_by_plain_functions() {
         ("elsewhere/test_b.py", other),
         ("tests/util.py", plain),
     ]);
-    assert_eq!(fixture_uses(&e, "tests/conftest.py", "httpbin"), 1 /* server */);
+    assert_eq!(
+        fixture_uses(&e, "tests/conftest.py", "httpbin"),
+        1 /* server */
+    );
 }
 
 #[test]

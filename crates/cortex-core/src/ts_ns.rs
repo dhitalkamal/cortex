@@ -137,10 +137,7 @@ pub(crate) fn filter_capture<'t>(
         if node.kind() == "identifier" && in_params_error && is_variance_word(node, rope) {
             return Capture::Skip;
         }
-        if capture == "def.binding"
-            && parent.is_some_and(|p| p.is_error())
-            && !in_params_error
-        {
+        if capture == "def.binding" && parent.is_some_and(|p| p.is_error()) && !in_params_error {
             return Capture::Skip;
         }
     }

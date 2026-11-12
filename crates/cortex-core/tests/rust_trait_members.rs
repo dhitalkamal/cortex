@@ -5,8 +5,17 @@ use cortex_core::Engine;
 
 fn messages(files: &[(&str, &str)]) -> Vec<String> {
     let mut engine = Engine::new();
-    engine.load_files(files.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect());
-    engine.diagnostics().into_iter().map(|d| d.message).collect()
+    engine.load_files(
+        files
+            .iter()
+            .map(|(p, t)| (p.to_string(), t.to_string()))
+            .collect(),
+    );
+    engine
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 #[test]
@@ -30,9 +39,15 @@ fn inline_test_mod_may_reuse_a_function_name() {
 #[test]
 fn module_declaration_does_not_shadow_a_value_import() {
     let msgs = messages(&[
-        ("src/lib.rs", "mod hostname;\npub use self::hostname::hostname;\n"),
+        (
+            "src/lib.rs",
+            "mod hostname;\npub use self::hostname::hostname;\n",
+        ),
         ("src/hostname.rs", "pub fn hostname() -> u8 { 1 }\n"),
-        ("src/main.rs", "mod hostname;\nuse hostname::hostname;\nfn main() { hostname(); }\n"),
+        (
+            "src/main.rs",
+            "mod hostname;\nuse hostname::hostname;\nfn main() { hostname(); }\n",
+        ),
     ]);
     assert!(!msgs.iter().any(|m| m.contains("shadowed")), "{msgs:?}");
 }
@@ -72,15 +87,24 @@ fn imported_fn_called_from_a_same_named_method_is_used() {
             "use crate::interpolate::interpolate;\nmod interpolate;\n\
              pub trait Caps { fn interpolate(&self, r: &[u8]) -> Vec<u8> { interpolate(r) } }\n",
         ),
-        ("src/interpolate.rs", "pub fn interpolate(r: &[u8]) -> Vec<u8> { r.to_vec() }\n"),
+        (
+            "src/interpolate.rs",
+            "pub fn interpolate(r: &[u8]) -> Vec<u8> { r.to_vec() }\n",
+        ),
     ]);
-    assert!(!msgs.iter().any(|m| m.contains("unused import")), "{msgs:?}");
+    assert!(
+        !msgs.iter().any(|m| m.contains("unused import")),
+        "{msgs:?}"
+    );
 }
 
 #[test]
 fn mod_and_fn_with_one_name_are_not_duplicates() {
     let msgs = messages(&[
-        ("src/main.rs", "mod search;\nfn search() -> u8 { search::run() }\nfn main() { search(); }\n"),
+        (
+            "src/main.rs",
+            "mod search;\nfn search() -> u8 { search::run() }\nfn main() { search(); }\n",
+        ),
         ("src/search.rs", "pub fn run() -> u8 { 1 }\n"),
     ]);
     assert!(!msgs.iter().any(|m| m.contains("duplicate")), "{msgs:?}");

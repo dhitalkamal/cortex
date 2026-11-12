@@ -55,7 +55,11 @@ pub(crate) fn inline_mod_at(bodies: &[(usize, usize)], byte: usize) -> Option<us
 /// T = 1 }` gives `N`; the innermost one for nested namespaces, and the last
 /// segment of `namespace A.B`). `None` for anything in a function or class
 /// body, and for `module "x"` augmentations.
-pub(crate) fn namespace_container<'t>(node: Node<'t>, rope: &Rope, up: &impl Up<'t>) -> Option<String> {
+pub(crate) fn namespace_container<'t>(
+    node: Node<'t>,
+    rope: &Rope,
+    up: &impl Up<'t>,
+) -> Option<String> {
     let mut cur = up.up(node);
     while let Some(p) = cur {
         match p.kind() {
@@ -101,7 +105,10 @@ pub(crate) fn container_of<'t>(node: Node<'t>, rope: &Rope, up: &impl Up<'t>) ->
                 return Some(rope.byte_slice(name.byte_range()).to_string());
             }
             // rust trait default methods and associated items belong to the trait
-            "trait_item" | "class_definition" | "class_declaration" | "abstract_class_declaration" => {
+            "trait_item"
+            | "class_definition"
+            | "class_declaration"
+            | "abstract_class_declaration" => {
                 let name = parent.child_by_field_name("name")?;
                 // a class is not a member of itself: its container is the
                 // class around it, if any
@@ -210,7 +217,10 @@ fn ts_is_exported<'t>(node: Node<'t>, may_declare: bool, up: &impl Up<'t>) -> bo
     while let Some(d) = decl {
         match d.kind() {
             "method_definition" => {
-                return up.up(d).and_then(|body| up.up(body)).is_some_and(under_export);
+                return up
+                    .up(d)
+                    .and_then(|body| up.up(body))
+                    .is_some_and(under_export);
             }
             "nested_identifier" | "variable_declarator" => decl = up.up(d),
             _ => return under_export(d),

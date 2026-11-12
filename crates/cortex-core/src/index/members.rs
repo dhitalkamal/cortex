@@ -314,5 +314,8 @@ pub(super) fn is_member(d: &Symbol, lang: Option<Lang>) -> bool {
     d.kind == SymbolKind::Method
         || (d.kind == SymbolKind::Class
             && d.container.is_some()
-            && matches!(lang, Some(Lang::Python | Lang::TypeScript | Lang::JavaScript)))
+            && matches!(
+                lang,
+                Some(Lang::Python | Lang::TypeScript | Lang::JavaScript)
+            ))
 }

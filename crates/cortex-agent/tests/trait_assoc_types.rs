@@ -73,12 +73,7 @@ fn at(a: &Agent, root: &Path, rel: &str, needle: &str) -> (cortex_core::FileId, 
     (f, src.find(needle).unwrap_or_else(|| panic!("{needle}")))
 }
 
-fn usages(
-    a: &Agent,
-    root: &Path,
-    rel: &str,
-    needle: &str,
-) -> Vec<(String, Option<&'static str>)> {
+fn usages(a: &Agent, root: &Path, rel: &str, needle: &str) -> Vec<(String, Option<&'static str>)> {
     let (f, b) = at(a, root, rel, needle);
     a.find_usages(f, b)
         .into_iter()

@@ -5,8 +5,17 @@ use cortex_core::Engine;
 
 fn messages(files: &[(&str, &str)]) -> Vec<String> {
     let mut engine = Engine::new();
-    engine.load_files(files.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect());
-    engine.diagnostics().into_iter().map(|d| d.message).collect()
+    engine.load_files(
+        files
+            .iter()
+            .map(|(p, t)| (p.to_string(), t.to_string()))
+            .collect(),
+    );
+    engine
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 #[test]

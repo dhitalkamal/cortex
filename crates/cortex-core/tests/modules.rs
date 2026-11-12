@@ -54,7 +54,7 @@ fn python_parent_relative_import_climbs_packages() {
     let mut engine = Engine::new();
     let a = engine.open("a/a.py", "def helper() -> int:\n    return 0\n");
     engine.open("a/b/other.py", "def helper() -> int:\n    return 9\n"); // decoy
-    // from a/b/main.py, `from ..a import helper` -> package a, module a.a.
+                                                                         // from a/b/main.py, `from ..a import helper` -> package a, module a.a.
     let main = engine.open(
         "a/b/main.py",
         "from ..a import helper\ndef run() -> int:\n    return helper()\n",
@@ -102,8 +102,14 @@ fn ts_relative_import_disambiguates() {
 #[test]
 fn ts_parent_relative_import_climbs_directories() {
     let mut engine = Engine::new();
-    let a = engine.open("src/lib/a.ts", "export function helper(): number { return 0; }\n");
-    engine.open("src/lib/b.ts", "export function helper(): number { return 1; }\n"); // decoy
+    let a = engine.open(
+        "src/lib/a.ts",
+        "export function helper(): number { return 0; }\n",
+    );
+    engine.open(
+        "src/lib/b.ts",
+        "export function helper(): number { return 1; }\n",
+    ); // decoy
     let main = engine.open(
         "src/lib/sub/main.ts",
         "import { helper } from '../a';\nfunction run(): number { return helper(); }\n",

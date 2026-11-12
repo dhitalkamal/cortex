@@ -177,9 +177,7 @@ fn is_decl(node: Node, name: &str) -> bool {
     };
     let is_field = |f: &str| owner.child_by_field_name(f) == Some(top);
     match owner.kind() {
-        "let_declaration" | "parameter" | "let_condition" | "for_expression" => {
-            is_field("pattern")
-        }
+        "let_declaration" | "parameter" | "let_condition" | "for_expression" => is_field("pattern"),
         // a guard (`Some(m) if flag`) is an expression, not a pattern
         "match_pattern" => !is_field("condition"),
         // closure params have no field name, they are direct children

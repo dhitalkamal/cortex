@@ -12,10 +12,7 @@ fn text<'a>(node: Node, src: &'a str) -> &'a str {
 
 /// The last path segment of a possibly-qualified name (`crate::Foo` -> `Foo`).
 fn leaf(name: &str) -> String {
-    name.rsplit([':', '.'])
-        .next()
-        .unwrap_or(name)
-        .to_string()
+    name.rsplit([':', '.']).next().unwrap_or(name).to_string()
 }
 
 /// Every inheritance edge in a file, read directly from the syntax tree. Uses

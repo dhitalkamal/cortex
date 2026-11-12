@@ -11,10 +11,10 @@ use ropey::Rope;
 use tree_sitter::Node;
 
 use crate::lang::Lang;
-use crate::symbol_meta::container_of;
 use crate::scope::binding_scope_in;
-use crate::walk::Up;
+use crate::symbol_meta::container_of;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
+use crate::walk::Up;
 
 /// The `module` marker on a member ref whose receiver is the enclosing
 /// type itself (`self`, `this`, `cls`).

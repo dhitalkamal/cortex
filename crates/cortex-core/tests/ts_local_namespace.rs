@@ -5,12 +5,22 @@ use cortex_core::Engine;
 
 fn load(files: &[(&str, &str)]) -> Engine {
     let mut engine = Engine::new();
-    engine.load_files(files.iter().map(|(p, s)| (p.to_string(), s.to_string())).collect());
+    engine.load_files(
+        files
+            .iter()
+            .map(|(p, s)| (p.to_string(), s.to_string()))
+            .collect(),
+    );
     engine
 }
 
 fn messages(engine: &Engine) -> Vec<String> {
-    engine.graph().diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .graph()
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 // total uses (precise) of the named definition via the resolution maps
@@ -51,7 +61,10 @@ fn value_member_through_local_namespace_is_a_use() {
 
 #[test]
 fn same_file_namespace_use() {
-    let e = load(&[("a.ts", "namespace N {\n  export type T = string;\n}\nexport const v: N.T = '';\n")]);
+    let e = load(&[(
+        "a.ts",
+        "namespace N {\n  export type T = string;\n}\nexport const v: N.T = '';\n",
+    )]);
     assert!(uses(&e, "a.ts", "T") > 0);
 }
 
@@ -81,7 +94,11 @@ fn outside_qualifiers_stay_quiet() {
         "export function f(r: React.ReactNode, o: Foo.Bar) { return JSON.stringify(r) + Math.max(1) + o; }\n",
     )]);
     let m = messages(&e);
-    assert!(!m.iter().any(|x| x.contains("ReactNode") || x.contains("Bar") || x.contains("stringify")), "{m:?}");
+    assert!(
+        !m.iter()
+            .any(|x| x.contains("ReactNode") || x.contains("Bar") || x.contains("stringify")),
+        "{m:?}"
+    );
 }
 
 #[test]
@@ -106,7 +123,10 @@ fn nested_namespace_member_belongs_to_the_innermost() {
 
 #[test]
 fn dotted_namespace_name_uses_the_last_segment() {
-    let e = load(&[("a.ts", "namespace A.B {\n  export type T = string;\n}\nexport const v: B.T = '';\n")]);
+    let e = load(&[(
+        "a.ts",
+        "namespace A.B {\n  export type T = string;\n}\nexport const v: B.T = '';\n",
+    )]);
     assert!(uses(&e, "a.ts", "T") > 0);
 }
 
@@ -119,8 +139,16 @@ fn definition_inside_a_function_in_a_namespace_is_not_a_member() {
 
 #[test]
 fn namespace_members_are_not_methods() {
-    let e = load(&[("a.ts", "namespace N {\n  export function make() { return 1; }\n}\nexport const v = N.make();\n")]);
+    let e = load(&[(
+        "a.ts",
+        "namespace N {\n  export function make() { return 1; }\n}\nexport const v = N.make();\n",
+    )]);
     let id = e.id_of("a.ts").unwrap();
-    let d = e.graph().definitions().into_iter().find(|d| d.file == id && d.name == "make").unwrap();
+    let d = e
+        .graph()
+        .definitions()
+        .into_iter()
+        .find(|d| d.file == id && d.name == "make")
+        .unwrap();
     assert_ne!(d.kind, cortex_core::SymbolKind::Method);
 }

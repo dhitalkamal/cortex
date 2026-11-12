@@ -50,7 +50,8 @@ def plain():
 
 #[test]
 fn go_entry_points() {
-    let src = "package p\nfunc TestX() {}\nfunc BenchmarkY() {}\nfunc init() {}\nfunc Helper() {}\n";
+    let src =
+        "package p\nfunc TestX() {}\nfunc BenchmarkY() {}\nfunc init() {}\nfunc Helper() {}\n";
     assert_eq!(note("p/a.go", src, "TestX"), Some("entry point"));
     assert_eq!(note("p/a.go", src, "BenchmarkY"), Some("entry point"));
     assert_eq!(note("p/a.go", src, "init"), Some("entry point"));

@@ -48,6 +48,11 @@ fn concrete_type_sharing_the_assoc_name_does_not_steal_the_use() {
     let mut engine = Engine::new();
     engine.load_files(vec![("src/lib.rs".to_string(), src.to_string())]);
     let res = Index::new(engine.graph()).resolve_all();
-    let trait_io = engine.graph().definitions().into_iter().find(|d| d.name == "io" && d.container.as_deref() == Some("Err")).unwrap();
+    let trait_io = engine
+        .graph()
+        .definitions()
+        .into_iter()
+        .find(|d| d.name == "io" && d.container.as_deref() == Some("Err"))
+        .unwrap();
     assert_eq!(res.use_count(&trait_io), 1);
 }
