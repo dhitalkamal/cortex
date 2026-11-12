@@ -1,7 +1,12 @@
 use serde_json::{json, Value};
 
 fn tool(name: &str, description: &str, input_schema: Value) -> Value {
-    json!({ "name": name, "description": description, "inputSchema": input_schema })
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": input_schema,
+        "annotations": crate::tool_hints::hints(name),
+    })
 }
 
 fn name_schema() -> Value {
