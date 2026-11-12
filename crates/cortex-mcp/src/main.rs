@@ -9,9 +9,11 @@ mod cache;
 mod cli;
 mod compact;
 mod format;
+mod protocol;
 mod schema;
 mod scope;
 mod server;
+mod tool_hints;
 
 use server::Server;
 
