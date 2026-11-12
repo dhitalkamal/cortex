@@ -5,7 +5,12 @@ use cortex_core::Engine;
 fn diags(src: &str) -> Vec<String> {
     let mut engine = Engine::new();
     engine.open("a.ts", src);
-    engine.graph().diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .graph()
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 fn unresolved(src: &str, name: &str) -> bool {
@@ -71,7 +76,8 @@ fn infer_unresolved_outside_conditional() {
 
 #[test]
 fn sibling_conditionals_do_not_share_infer() {
-    let src = "export type P<T> = T extends { a(): infer J } ? J : T extends { b(): infer K } ? K : J;\n";
+    let src =
+        "export type P<T> = T extends { a(): infer J } ? J : T extends { b(): infer K } ? K : J;\n";
     assert!(unresolved(src, "J"), "{:?}", diags(src));
     assert!(!unresolved(src, "K"), "{:?}", diags(src));
 }

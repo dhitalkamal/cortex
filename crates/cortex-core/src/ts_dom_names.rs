@@ -56,6 +56,9 @@ const NAMES: &[&str] = &[
     "CloseEvent",
     "ErrorEvent",
     "WebSocket",
+    "BinaryType",
+    "Cache",
+    "HTMLTitleElement",
     "Worker",
     "BroadcastChannel",
     // crypto and misc web apis
