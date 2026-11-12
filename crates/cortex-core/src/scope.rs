@@ -38,6 +38,9 @@ fn is_python_body<'t>(block: Node<'t>, up: &impl Up<'t>) -> bool {
 /// block or loop for typescript const/let. Parameters live outside a function's body block and
 /// a lambda has no block, so `enclosing_scope` would miss both.
 pub(crate) fn local_binding_scope<'t>(node: Node<'t>, lang: Lang, up: &impl Up<'t>) -> Option<(usize, usize)> {
+    if let Some(range) = crate::ts_infer_scope::infer_binding_scope(node, up) {
+        return Some(range);
+    }
     let mut current = up.up(node);
     let mut root = node;
     // set once the walk passes a `var` declaration, which is function scoped
