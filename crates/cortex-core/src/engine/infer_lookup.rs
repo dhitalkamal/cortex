@@ -3,7 +3,6 @@
 
 use super::infer_wrap::canon_type;
 use super::Engine;
-use crate::symbols;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 impl Engine {
@@ -139,8 +138,9 @@ impl Engine {
         // answer is the same on every load
         let mut exact = None;
         let mut by_name = None;
-        for st in self.files.values().filter(|s| s.lang == lang) {
-            for (cont, n, ret) in symbols::extract_typed_returns(&ls.returns, &st.tree, &st.rope) {
+        for (fid, st) in self.files.iter().filter(|(_, s)| s.lang == lang) {
+            for (cont, n, ret) in self.file_returns(*fid, st, ls).iter() {
+                let (cont, ret) = (cont.clone(), ret.clone());
                 if n != name {
                     continue;
                 }
