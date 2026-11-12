@@ -21,12 +21,12 @@ fn same_either_way(path: &str, src: &str) {
         .iter()
         .map(|&(f, b)| key(e.resolve_method_call(f, b)))
         .collect();
-    e.memo_begin();
+    let guard = e.memo_begin();
     let memo: Vec<_> = uses
         .iter()
         .map(|&(f, b)| key(e.resolve_method_call(f, b)))
         .collect();
-    e.memo_end();
+    drop(guard);
     assert_eq!(plain, memo, "{path}");
     assert!(
         plain.iter().any(|v| !v.is_empty()),
@@ -63,4 +63,21 @@ fn memo_is_off_after_callers() {
     );
     e.callers(f, "run");
     assert!(e.binds_memo.lock().unwrap().is_none());
+}
+
+// a panic between begin and end (caught by a caller) must not leave stale
+// tables behind for later queries
+#[test]
+fn memo_is_off_after_a_panic() {
+    let e = Engine::new();
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _memo = e.memo_begin();
+        panic!("boom");
+    }));
+    assert!(r.is_err());
+    assert!(e
+        .binds_memo
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .is_none());
 }

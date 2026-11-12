@@ -57,15 +57,23 @@ pub(super) struct Memo {
     returns: HashMap<FileId, Arc<Vec<TypedReturn>>>,
 }
 
-impl Engine {
-    /// Start sharing binding tables across `type_at` calls.
-    pub(super) fn memo_begin(&self) {
-        *self.binds_memo.lock().expect("memo lock") = Some(Memo::default());
-    }
+/// Drops the shared tables when it goes out of scope.
+pub(super) struct MemoGuard<'e>(&'e Engine);
 
-    /// Stop sharing and drop the tables.
-    pub(super) fn memo_end(&self) {
-        *self.binds_memo.lock().expect("memo lock") = None;
+impl Drop for MemoGuard<'_> {
+    fn drop(&mut self) {
+        // never panic in drop: a poisoned lock still gets cleared
+        let mut m = self.0.binds_memo.lock().unwrap_or_else(|p| p.into_inner());
+        *m = None;
+    }
+}
+
+impl Engine {
+    /// Start sharing binding tables across `type_at` calls until the returned
+    /// guard drops, on every exit path including a panic.
+    pub(super) fn memo_begin(&self) -> MemoGuard<'_> {
+        *self.binds_memo.lock().expect("memo lock") = Some(Memo::default());
+        MemoGuard(self)
     }
 
     pub(super) fn file_binds(

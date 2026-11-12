@@ -46,7 +46,7 @@ impl Engine {
             .iter()
             .filter_map(|u| self.enclosing_start(u))
             .collect();
-        self.memo_begin();
+        let _memo = self.memo_begin();
         let mut out = Vec::new();
         let mut budget = MAX_INFERRED_USES;
         for r in cands {
@@ -67,7 +67,6 @@ impl Engine {
                 out.push(r.clone());
             }
         }
-        self.memo_end();
         out
     }
 
