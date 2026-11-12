@@ -265,11 +265,13 @@ pub(crate) fn is_attributed<'t>(node: Node<'t>, lang: Lang, rope: &Rope, up: &im
         // a rust member of `impl Trait for X` is reached through its trait
         Lang::Rust => in_trait_impl(node, up) || item.is_some_and(has_attribute_before),
         // a method of an object literal is a property any consumer reads
+        // and a type assertion alias is read by the compiler, not by name
         Lang::TypeScript | Lang::Tsx | Lang::JavaScript => {
-            item.is_some_and(|i| i.kind() == "method_definition")
+            (item.is_some_and(|i| i.kind() == "method_definition")
                 && item
                     .and_then(|i| up.up(i))
-                    .is_some_and(|p| p.kind() == "object")
+                    .is_some_and(|p| p.kind() == "object"))
+                || crate::ts_assert::is_assertion_alias(node, rope, up)
         }
         Lang::Python => {
             item.and_then(|item| up.up(item))
