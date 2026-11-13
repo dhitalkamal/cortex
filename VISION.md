@@ -294,23 +294,18 @@ structs/enums/classes have real usage counts and go-to-definition works on
 them — a type name at its own definition site is captured as both and the
 self-reference is filtered out.
 
-Rust, Python, TypeScript, Go, JavaScript, Java, C, C++, Ruby, and Kotlin are
-supported, and each new
-one proved the lazy-registry claim: a `Lang` variant, an extension mapping, a
-grammar, a tags query, and the stub/wrap strings — nothing in resolution, the
-incremental engine, the agent API, the MCP server, or the UI changed, and a file
-in the new language immediately worked end-to-end (context, find-usages, rename,
-diagnostics, hierarchies) through all of them. Java and C were added this way in
-one commit each, then C++, Ruby, and Kotlin the same way (C++ reuses the C
-grammar's node shapes; Ruby resolves the explicit-parens call form, since a bare
-`helper` is lexically a variable read; Kotlin's grammar crate ships no highlights
-query, so a minimal one is authored inline). Type inference now covers Rust,
-Python, TypeScript, Java, Go, and (constructor-only) JavaScript (method-call
-resolution and chains); the
-remaining deep layers (most inspections, and type inference for the other
-languages) stay
-Rust-focused, so those languages get structure, navigation, and highlighting but
-not yet type-aware resolution.
+Rust, Python, TypeScript, JavaScript, and Go are the supported languages in
+the 0.1.0 release. Java, C, C++, Ruby, and Kotlin were each added through the
+lazy registry (a `Lang` variant, an extension mapping, a grammar, a tags query,
+and the stub/wrap strings, with nothing in resolution, the engine, the agent,
+or the MCP server changed), which proved the registry claim. They are switched
+off for now: parsing a language is cheap, but linking names across its files
+(imports, packages, headers, classpaths) is per-language work that was never
+done for them. A tour over open-source repos showed what that costs, with
+32,758 false diagnostics on one Java project and empty navigation on C, so
+`load_project` skips those files and `open_file` refuses them rather than
+answer wrongly. The grammars stay in the build so a language can come back
+once its cross-file linking exists.
 
 The human half of the thesis, a native GPUI editor (`cortex-ui`), was removed on
 2026-10-28. It proved the engine runs under a real cursor (keystroke edits as

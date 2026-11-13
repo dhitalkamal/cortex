@@ -78,9 +78,9 @@ about what each requires so they aren't mistaken for quick wins.
   does not expand unused-detection: the engine's open-world view can't prove a
   top-level definition unused, so that stays whole-program work, not visibility.
 - **More languages**: Java and C, then C++, Ruby, and Kotlin, added through the
-  lazy registry with no changes to the engine, agent, MCP, or UI. (C++ reuses the
-  C grammar's node shapes; Ruby resolves the explicit-parens call form; Kotlin
-  ships no highlights query in its grammar crate, so a minimal one is inline.)
+  lazy registry with no changes to the engine, agent, MCP, or UI. Switched off
+  in 0.1.0 (skipped by `load_project`, refused by `open_file`) until each gets
+  cross-file name linking; see "Re-enable switched-off languages" below.
 - **Whole-program loading**: `load_project` indexes an entire directory tree
   (skipping build/vendor/vcs dirs) so find-usages, resolution, dependencies, and
   the overview see the complete program. The engine stays a VFS: the pure
@@ -182,7 +182,11 @@ functions.
 
 ## Smaller, cleanly-buildable follow-ups
 
-- More languages (~10 lines of registry each): next candidates e.g. PHP, Scala, Swift, Lua.
+- Re-enable switched-off languages (Java, C, C++, Ruby, Kotlin): each needs its
+  own cross-file linking (Java packages and classpath, C/C++ headers, Ruby
+  requires, Kotlin packages) before diagnostics and navigation are trustworthy.
+- More languages after that: the registry part is ~10 lines each, the linking
+  part is the real work.
 - Agent: richer refactor tools over the intent path. Inline-variable is done
   (conservative: no-ops on shadowing/reassignment); inline-function and
   change-signature are next.
