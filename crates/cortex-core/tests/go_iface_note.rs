@@ -42,7 +42,10 @@ fn method_named_in_a_project_interface_is_noted_interface() {
 fn interface_in_another_file_counts() {
     let a = "package p\ntype s struct{}\nfunc (x s) Swap() {}\n";
     let b = "package p\ntype L interface { Swap() }\n";
-    assert_eq!(note(&[("p/a.go", a), ("p/b.go", b)], "Swap"), Some("interface"));
+    assert_eq!(
+        note(&[("p/a.go", a), ("p/b.go", b)], "Swap"),
+        Some("interface")
+    );
 }
 
 #[test]

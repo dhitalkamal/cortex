@@ -2,7 +2,7 @@
 // b is a use of a.Fn, and b depends on a. the import path is mapped to a
 // directory through the module line of go.mod. real directory, real agent.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use cortex_agent::Agent;
 
@@ -13,7 +13,7 @@ fn temp_root(tag: &str) -> PathBuf {
     dir
 }
 
-fn write(root: &PathBuf, rel: &str, text: &str) {
+fn write(root: &Path, rel: &str, text: &str) {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
@@ -80,7 +80,7 @@ fn two_packages(tag: &str, a_src: &str, b_src: &str) -> PathBuf {
     root
 }
 
-fn usage_lines(agent: &Agent, root: &PathBuf, rel: &str, name: &str) -> Vec<(String, usize)> {
+fn usage_lines(agent: &Agent, root: &Path, rel: &str, name: &str) -> Vec<(String, usize)> {
     let id = agent.id_of(root.join(rel).to_str().unwrap()).unwrap();
     let byte = agent.locate(id, name).unwrap();
     agent

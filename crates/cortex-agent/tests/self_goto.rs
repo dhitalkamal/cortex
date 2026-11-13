@@ -3,7 +3,7 @@
 // inside a trait on the trait header; inside a type's own definition on that
 // type.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cortex_agent::Agent;
@@ -73,14 +73,14 @@ fn project() -> PathBuf {
     root
 }
 
-fn agent(root: &PathBuf) -> Agent {
+fn agent(root: &Path) -> Agent {
     let mut a = Agent::new();
     a.load_project(root.to_str().unwrap());
     a
 }
 
 /// goto at the `Self` that starts `needle`, as line numbers in lib.rs
-fn goto_lines(a: &Agent, root: &PathBuf, needle: &str) -> Vec<usize> {
+fn goto_lines(a: &Agent, root: &Path, needle: &str) -> Vec<usize> {
     let lib = root.join("src/lib.rs");
     let f = a.id_of(lib.to_str().unwrap()).unwrap();
     let at = MAIN.find(needle).unwrap() + needle.find("Self").unwrap();

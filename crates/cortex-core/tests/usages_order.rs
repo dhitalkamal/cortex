@@ -4,10 +4,7 @@ use cortex_core::Engine;
 
 #[test]
 fn usages_come_back_in_file_then_position_order() {
-    let mut files = vec![(
-        "src/lib.rs".to_string(),
-        "pub fn target() {}\n".to_string(),
-    )];
+    let mut files = vec![("src/lib.rs".to_string(), "pub fn target() {}\n".to_string())];
     for i in 0..24 {
         files.push((
             format!("src/m{i:02}.rs"),
@@ -38,7 +35,10 @@ fn usages_come_back_in_file_then_position_order() {
 fn imports_named_come_back_in_file_then_position_order() {
     let mut files = vec![("src/lib.rs".to_string(), "pub fn target() {}\n".to_string())];
     for i in 0..24 {
-        files.push((format!("src/m{i:02}.rs"), "use crate::target;\n".to_string()));
+        files.push((
+            format!("src/m{i:02}.rs"),
+            "use crate::target;\n".to_string(),
+        ));
     }
     let mut engine = Engine::new();
     engine.load_files(files);

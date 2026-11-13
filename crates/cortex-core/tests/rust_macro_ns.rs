@@ -6,7 +6,12 @@ use cortex_core::Engine;
 fn messages(src: &str) -> Vec<String> {
     let mut engine = Engine::new();
     engine.open("src/main.rs", src);
-    engine.graph().diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .graph()
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 #[test]

@@ -28,7 +28,11 @@ fn import_counts_once_next_to_calls() {
     let helpers = "def url_for():\n    pass\n\ndef lonely():\n    pass\n";
     let init = "from .helpers import url_for as url_for\n";
     let user = "from .helpers import url_for\n\ndef f():\n    url_for()\n    url_for()\n";
-    let e = load(&[("pkg/helpers.py", helpers), ("pkg/__init__.py", init), ("pkg/user.py", user)]);
+    let e = load(&[
+        ("pkg/helpers.py", helpers),
+        ("pkg/__init__.py", init),
+        ("pkg/user.py", user),
+    ]);
     let url_for = def(&e, "pkg/helpers.py", "url_for");
     // code uses stay exact; the total adds one per importing line
     assert_eq!(e.graph().use_count(&url_for), 2);
@@ -42,7 +46,11 @@ fn def_total(e: &Engine, d: &Symbol) -> usize {
     let index = Index::new(e.graph());
     let res = index.resolve_all();
     res.use_count(d)
-        + index.import_counts().get(&(d.file, d.start_byte)).copied().unwrap_or(0)
+        + index
+            .import_counts()
+            .get(&(d.file, d.start_byte))
+            .copied()
+            .unwrap_or(0)
 }
 
 #[test]
@@ -58,13 +66,24 @@ fn rust_use_counts_as_a_use() {
 fn exported_toplevel_without_uses_is_noted_in_whole_program_mode() {
     let src = "def api():\n    pass\n\ndef _private():\n    pass\n\nclass A:\n    def m(self):\n        pass\n";
     let e = load(&[("m.py", src)]);
-    assert_eq!(e.graph().reach_note(&def(&e, "m.py", "api")), Some("exported"));
+    assert_eq!(
+        e.graph().reach_note(&def(&e, "m.py", "api")),
+        Some("exported")
+    );
     assert_eq!(e.graph().reach_note(&def(&e, "m.py", "_private")), None);
-    assert_eq!(e.graph().reach_note(&def(&e, "m.py", "m")), Some("exported")); // public method of a public class
-    // an open file is not a closed world
+    assert_eq!(
+        e.graph().reach_note(&def(&e, "m.py", "m")),
+        Some("exported")
+    ); // public method of a public class
+       // an open file is not a closed world
     let mut open = Engine::new();
     open.open("m.py", src);
-    let d = open.graph().definitions().into_iter().find(|d| d.name == "api").unwrap();
+    let d = open
+        .graph()
+        .definitions()
+        .into_iter()
+        .find(|d| d.name == "api")
+        .unwrap();
     assert_eq!(open.graph().reach_note(&d), None);
 }
 

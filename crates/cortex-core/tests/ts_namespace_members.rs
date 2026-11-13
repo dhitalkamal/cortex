@@ -164,7 +164,10 @@ fn export_star_edge_in_a_plain_module_forwards_members() {
     let e = load(&[
         ("src/schemas.ts", UTIL),
         ("src/external.ts", "export * from './schemas.js';\n"),
-        ("src/use.ts", "import * as z from './external.js';\nexport const x = z.helper();\n"),
+        (
+            "src/use.ts",
+            "import * as z from './external.js';\nexport const x = z.helper();\n",
+        ),
     ]);
     assert_eq!(uses(&e, "src/schemas.ts", "helper"), 1);
     assert_eq!(uses(&e, "src/schemas.ts", "lonely"), 0);
@@ -176,7 +179,10 @@ fn export_star_chain_two_levels_deep() {
         ("src/schemas.ts", UTIL),
         ("src/external.ts", "export * from './schemas.js';\n"),
         ("src/mid.ts", "export * from './external.js';\n"),
-        ("src/use.ts", "import { helper } from './mid.js';\nexport const x = helper();\n"),
+        (
+            "src/use.ts",
+            "import { helper } from './mid.js';\nexport const x = helper();\n",
+        ),
     ]);
     assert!(uses(&e, "src/schemas.ts", "helper") >= 1);
 }
@@ -185,9 +191,15 @@ fn export_star_chain_two_levels_deep() {
 fn unrelated_sibling_is_not_reached_by_a_plain_module() {
     let e = load(&[
         ("src/schemas.ts", UTIL),
-        ("src/other.ts", "export function helper(): number { return 3; }\n"),
+        (
+            "src/other.ts",
+            "export function helper(): number { return 3; }\n",
+        ),
         ("src/external.ts", "export * from './other.js';\n"),
-        ("src/use.ts", "import * as z from './external.js';\nexport const x = z.helper();\n"),
+        (
+            "src/use.ts",
+            "import * as z from './external.js';\nexport const x = z.helper();\n",
+        ),
     ]);
     assert_eq!(uses(&e, "src/schemas.ts", "helper"), 0);
     assert_eq!(uses(&e, "src/other.ts", "helper"), 1);
@@ -196,9 +208,15 @@ fn unrelated_sibling_is_not_reached_by_a_plain_module() {
 #[test]
 fn export_star_cycle_terminates() {
     let e = load(&[
-        ("src/a.ts", "export * from './b.js';\nexport function fa() {}\n"),
+        (
+            "src/a.ts",
+            "export * from './b.js';\nexport function fa() {}\n",
+        ),
         ("src/b.ts", "export * from './a.js';\n"),
-        ("src/use.ts", "import * as z from './b.js';\nexport const x = z.fa();\n"),
+        (
+            "src/use.ts",
+            "import * as z from './b.js';\nexport const x = z.fa();\n",
+        ),
     ]);
     assert_eq!(uses(&e, "src/a.ts", "fa"), 1);
 }

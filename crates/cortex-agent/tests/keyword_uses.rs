@@ -3,7 +3,7 @@
 // "keyword". They are navigation only: rename never rewrites them, and they
 // never keep an item alive for the unused inspection.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use cortex_agent::Agent;
 
@@ -20,7 +20,7 @@ fn project(tag: &str, files: &[(&str, &str)]) -> PathBuf {
 
 fn usages(
     a: &Agent,
-    root: &PathBuf,
+    root: &Path,
     rel: &str,
     needle: &str,
     off: usize,

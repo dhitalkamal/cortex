@@ -29,13 +29,22 @@ pub(crate) fn skip_use<'t>(node: Node<'t>, up: &impl Up<'t>) -> bool {
         "keyword_argument" => is_field("name"),
         // a parameter's own name; its default value is a read
         "default_parameter" | "typed_default_parameter" => is_field("name"),
-        "function_definition" | "class_definition" | "typed_parameter" | "parameters"
+        "function_definition"
+        | "class_definition"
+        | "typed_parameter"
+        | "parameters"
         | "lambda_parameters" => true,
-        "import_statement" | "import_from_statement" | "aliased_import" | "dotted_name"
-        | "relative_import" | "future_import_statement" | "global_statement"
-        | "nonlocal_statement" | "keyword_pattern" | "type_parameter" | "as_pattern_target" => {
-            true
-        }
+        "import_statement"
+        | "import_from_statement"
+        | "aliased_import"
+        | "dotted_name"
+        | "relative_import"
+        | "future_import_statement"
+        | "global_statement"
+        | "nonlocal_statement"
+        | "keyword_pattern"
+        | "type_parameter"
+        | "as_pattern_target" => true,
         _ => false,
     }
 }
@@ -131,9 +140,9 @@ pub(crate) fn is_redundant_alias(node: Node, rope: &Rope) -> bool {
         return false;
     };
     parent.kind() == "aliased_import"
-        && parent.child_by_field_name("name").is_some_and(|n| {
-            rope.byte_slice(n.byte_range()) == rope.byte_slice(node.byte_range())
-        })
+        && parent
+            .child_by_field_name("name")
+            .is_some_and(|n| rope.byte_slice(n.byte_range()) == rope.byte_slice(node.byte_range()))
 }
 
 /// Whether a python method (`node` is its name) is reached without a visible
@@ -220,7 +229,8 @@ pub(crate) fn conditional_block<'t>(node: Node<'t>, up: &impl Up<'t>) -> Option<
             // the def's own node is the first parent; any other def or class
             // above means the name is local to it
             "function_definition" | "class_definition"
-                if p.child_by_field_name("name").is_some_and(|n| n.id() != node.id()) =>
+                if p.child_by_field_name("name")
+                    .is_some_and(|n| n.id() != node.id()) =>
             {
                 return None;
             }
@@ -272,7 +282,10 @@ pub(crate) fn fixture_uses(params: Node, rope: &Rope, file: FileId) -> Vec<Symbo
     let Some(name) = func.child_by_field_name("name") else {
         return Vec::new();
     };
-    let is_test = rope.byte_slice(name.byte_range()).to_string().starts_with("test");
+    let is_test = rope
+        .byte_slice(name.byte_range())
+        .to_string()
+        .starts_with("test");
     if !is_test && !is_fixture(name, rope) {
         return Vec::new();
     }

@@ -227,7 +227,7 @@ impl Engine {
             ..Default::default()
         };
         for (file, mut edits) in by_file {
-            edits.sort_by(|a, b| b.start.cmp(&a.start));
+            edits.sort_by_key(|e| std::cmp::Reverse(e.start));
             let r = self.edit_file(file, edits);
             result.files_touched += 1;
             result.parse += r.parse;

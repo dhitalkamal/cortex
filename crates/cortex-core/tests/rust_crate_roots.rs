@@ -6,7 +6,12 @@ use cortex_core::Engine;
 
 fn module_uses(files: &[(&str, &str)], file: &str, name: &str) -> usize {
     let mut engine = Engine::new();
-    engine.load_files(files.iter().map(|(p, t)| (p.to_string(), t.to_string())).collect());
+    engine.load_files(
+        files
+            .iter()
+            .map(|(p, t)| (p.to_string(), t.to_string()))
+            .collect(),
+    );
     let id = engine.id_of(file).unwrap();
     let def = engine
         .graph()
@@ -18,7 +23,10 @@ fn module_uses(files: &[(&str, &str)], file: &str, name: &str) -> usize {
 }
 
 const FILES: &[(&str, &str)] = &[
-    ("crates/core/main.rs", "mod haystack;\nmod flags;\nmod idle;\nmod other;\nfn main() {}\n"),
+    (
+        "crates/core/main.rs",
+        "mod haystack;\nmod flags;\nmod idle;\nmod other;\nfn main() {}\n",
+    ),
     ("crates/core/haystack.rs", "pub struct H;\n"),
     ("crates/core/idle.rs", "pub struct I;\n"),
     ("crates/core/flags/mod.rs", "pub mod defs;\n"),

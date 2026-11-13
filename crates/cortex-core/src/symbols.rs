@@ -5,11 +5,11 @@ use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
 
 use crate::lang::Lang;
-pub use crate::symbol_infer::{extract_bindings, extract_typed_returns, Binding, TypedReturn};
-use crate::symbol_imports::{import_module, use_chain, use_scope};
-use crate::symbol_lang::{go_import_name, is_qualified_type_name, ruby_call_is_open};
 pub(crate) use crate::scope::binding_scope;
 use crate::scope::{enclosing_scope, local_binding_scope};
+use crate::symbol_imports::{import_module, use_chain, use_scope};
+pub use crate::symbol_infer::{extract_bindings, extract_typed_returns, Binding, TypedReturn};
+use crate::symbol_lang::{go_import_name, is_qualified_type_name, ruby_call_is_open};
 use crate::symbol_meta::{container_of, is_attributed, is_exported};
 use crate::ts_refs::dedupe_refs;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
@@ -98,18 +98,27 @@ pub fn extract_range(
                     None => (capture, false),
                 };
                 if lang == Lang::Python && capture.starts_with("ref.string") {
-                    if capture == "ref.string" || crate::python_refs::in_annotation(node, rope, &walker) {
+                    if capture == "ref.string"
+                        || crate::python_refs::in_annotation(node, rope, &walker)
+                    {
                         out.extend(crate::python_refs::string_refs(node, rope, file));
                     }
                     continue;
                 }
-                if lang == Lang::Python && capture == "ref.use" && crate::python_refs::skip_use(node, &walker)
+                if lang == Lang::Python
+                    && capture == "ref.use"
+                    && crate::python_refs::skip_use(node, &walker)
                 {
                     continue;
                 }
                 // js/ts: declaration names, variance words, namespace members
                 let ns_module = match crate::ts_ns::filter_capture(
-                    lang, capture, node, rope, &namespaces, &walker,
+                    lang,
+                    capture,
+                    node,
+                    rope,
+                    &namespaces,
+                    &walker,
                 ) {
                     crate::ts_ns::Capture::Skip => continue,
                     crate::ts_ns::Capture::Keep(module) => module,
@@ -309,18 +318,18 @@ pub fn extract_range(
                 let quiet_import = alias_import || default_import;
                 let quiet = quiet_import
                     || role == SymbolRole::Ref
-                    && match lang {
-                        Lang::Rust => {
-                            capture == "ref.use"
-                                || capture == "ref.mname"
-                                || crate::rust_paths::is_path_head(node)
-                                || crate::rust_paths::is_inner_segment(node)
-                                || crate::rust_paths::is_group_head(node)
-                        }
-                        Lang::Python => capture == "ref.use",
-                        Lang::Ruby => ruby_call_is_open(node),
-                        _ => false,
-                    };
+                        && match lang {
+                            Lang::Rust => {
+                                capture == "ref.use"
+                                    || capture == "ref.mname"
+                                    || crate::rust_paths::is_path_head(node)
+                                    || crate::rust_paths::is_inner_segment(node)
+                                    || crate::rust_paths::is_group_head(node)
+                            }
+                            Lang::Python => capture == "ref.use",
+                            Lang::Ruby => ruby_call_is_open(node),
+                            _ => false,
+                        };
                 out.push(Symbol {
                     name,
                     role,

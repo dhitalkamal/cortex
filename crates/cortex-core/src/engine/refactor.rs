@@ -82,7 +82,7 @@ impl Engine {
                 new_text: format!("{name}({args}){semi}"),
             },
         ];
-        edits.sort_by(|a, b| b.start.cmp(&a.start));
+        edits.sort_by_key(|e| std::cmp::Reverse(e.start));
         self.edit_file(file, edits)
     }
     /// Inline a local variable: replace its in-scope uses with its initializer
@@ -241,7 +241,7 @@ impl Engine {
                 },
             });
         }
-        edits.sort_by(|a, b| b.start.cmp(&a.start));
+        edits.sort_by_key(|e| std::cmp::Reverse(e.start));
 
         let mut result = self.edit_file(file, edits);
         result.occurrences = uses.len();

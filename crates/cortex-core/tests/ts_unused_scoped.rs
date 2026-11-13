@@ -106,7 +106,8 @@ fn underscore_prefixed_import_is_intentionally_unused() {
 
 #[test]
 fn object_method_named_like_an_import_does_not_hide_its_use() {
-    let src = "import { zod3 } from './s.js';\nexport const b = { zod3() { return zod3.parse(1); } };\n";
+    let src =
+        "import { zod3 } from './s.js';\nexport const b = { zod3() { return zod3.parse(1); } };\n";
     let got = warnings("m.ts", src);
     assert!(!got.iter().any(|m| m.contains("unused import")), "{got:?}");
 }
@@ -123,5 +124,10 @@ fn function_nested_in_a_method_resolves_by_bare_name() {
 fn messages(path: &str, src: &str) -> Vec<String> {
     let mut engine = Engine::new();
     engine.load_files(vec![(path.to_string(), src.to_string())]);
-    engine.graph().diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .graph()
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }

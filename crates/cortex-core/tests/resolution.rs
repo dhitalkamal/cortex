@@ -183,7 +183,7 @@ fn member_new_and_attribute_usages_are_captured() {
         .into_iter()
         .find(|d| d.file == p && d.name == "C")
         .unwrap();
-    assert!(py.graph().usages(&c).len() >= 1);
+    assert!(!py.graph().usages(&c).is_empty());
 }
 
 #[test]

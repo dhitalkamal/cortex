@@ -11,7 +11,11 @@ fn load(files: &[(&str, &str)]) -> Vec<String> {
             .map(|(p, t)| (p.to_string(), t.to_string()))
             .collect(),
     );
-    engine.diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 #[test]
@@ -28,7 +32,10 @@ if sys.platform == 'win32':
 def run():
     return _win
 ";
-    assert_eq!(load(&[("m.py", src)]), vec!["unused function `_win_dead`".to_string()]);
+    assert_eq!(
+        load(&[("m.py", src)]),
+        vec!["unused function `_win_dead`".to_string()]
+    );
 }
 
 #[test]
@@ -74,7 +81,10 @@ fn bare_name_does_not_resolve_to_a_method() {
     let a = "from helpers import dumps\n\nclass Tag:\n    def dumps(self, v):\n        return dumps(v)\n";
     let b = "def dumps(v):\n    return v\n";
     let msgs = load(&[("a.py", a), ("helpers.py", b)]);
-    assert!(!msgs.iter().any(|m| m.contains("import `dumps`")), "{msgs:?}");
+    assert!(
+        !msgs.iter().any(|m| m.contains("import `dumps`")),
+        "{msgs:?}"
+    );
 }
 
 #[test]
@@ -87,7 +97,10 @@ class Group:
         return decorator
 ";
     // `command` itself is unused; `decorator` resolves to its return
-    assert_eq!(load(&[("m.py", src)]), vec!["unused method `command`".to_string()]);
+    assert_eq!(
+        load(&[("m.py", src)]),
+        vec!["unused method `command`".to_string()]
+    );
 }
 
 #[test]
@@ -165,5 +178,8 @@ def run(h):
     return bypass(h)
 ";
     let msgs = load(&[("compat.py", compat), ("user.py", user)]);
-    assert!(!msgs.iter().any(|m| m.contains("unused import")), "{msgs:?}");
+    assert!(
+        !msgs.iter().any(|m| m.contains("unused import")),
+        "{msgs:?}"
+    );
 }

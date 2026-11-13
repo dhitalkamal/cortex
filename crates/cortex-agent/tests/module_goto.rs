@@ -2,7 +2,7 @@
 // editor jumps: `use crate::exec::Cmd` -> src/exec/mod.rs, not `mod exec;`.
 // An inline `mod x { .. }` has no file of its own and keeps its declaration.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use cortex_agent::Agent;
 
@@ -22,7 +22,7 @@ fn project() -> PathBuf {
     root
 }
 
-fn goto(a: &Agent, root: &PathBuf, needle: &str, off: usize) -> Vec<(String, usize)> {
+fn goto(a: &Agent, root: &Path, needle: &str, off: usize) -> Vec<(String, usize)> {
     let main = root.join("src/main.rs");
     let f = a.id_of(main.to_str().unwrap()).unwrap();
     let src = fs::read_to_string(&main).unwrap();

@@ -4,7 +4,11 @@ use cortex_core::Engine;
 fn load(path: &str, src: &str) -> Vec<String> {
     let mut engine = Engine::new();
     engine.load_files(vec![(path.to_string(), src.to_string())]);
-    engine.diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 #[test]

@@ -20,8 +20,15 @@ fn rust_inlines_a_local_and_removes_the_declaration() {
     let out = engine.text(file);
 
     // the declaration is gone and both uses became the parenthesized initializer.
-    assert!(!out.contains("let x"), "declaration should be removed: {out}");
-    assert_eq!(out.matches("(1 + 2)").count(), 2, "both uses inlined: {out}");
+    assert!(
+        !out.contains("let x"),
+        "declaration should be removed: {out}"
+    );
+    assert_eq!(
+        out.matches("(1 + 2)").count(),
+        2,
+        "both uses inlined: {out}"
+    );
     assert!(!out.contains(" x "), "no bare `x` should remain: {out}");
 }
 
@@ -91,7 +98,10 @@ fn rust_inlines_from_a_use_of_the_variable() {
     let file = engine.open("t.rs", src);
     inline_at_last(&mut engine, file, src, "y * 2");
     let out = engine.text(file);
-    assert!(!out.contains("let y"), "declaration should be removed: {out}");
+    assert!(
+        !out.contains("let y"),
+        "declaration should be removed: {out}"
+    );
     assert!(out.contains("(x + 1) * 2"), "use inlined: {out}");
 }
 
@@ -102,19 +112,26 @@ fn python_inlines_from_a_use_of_the_variable() {
     let file = engine.open("t.py", src);
     inline_at_last(&mut engine, file, src, "total");
     let out = engine.text(file);
-    assert!(!out.contains("total ="), "assignment should be removed: {out}");
+    assert!(
+        !out.contains("total ="),
+        "assignment should be removed: {out}"
+    );
     assert!(out.contains("return (a * 3)"), "use inlined: {out}");
 }
 
 #[test]
 fn inline_from_a_use_picks_the_binding_in_scope() {
     // two functions bind `v`; the cursor is on the second one's use
-    let src = "fn a() -> i32 {\n    let v = 1;\n    v\n}\nfn b() -> i32 {\n    let v = 2;\n    v\n}\n";
+    let src =
+        "fn a() -> i32 {\n    let v = 1;\n    v\n}\nfn b() -> i32 {\n    let v = 2;\n    v\n}\n";
     let mut engine = Engine::new();
     let file = engine.open("t.rs", src);
     inline_at_last(&mut engine, file, src, "v\n}");
     let out = engine.text(file);
-    assert!(out.contains("let v = 1;\n    v\n"), "first fn untouched: {out}");
+    assert!(
+        out.contains("let v = 1;\n    v\n"),
+        "first fn untouched: {out}"
+    );
     assert!(
         out.contains("    2\n") && !out.contains("let v = 2"),
         "second fn inlined: {out}"

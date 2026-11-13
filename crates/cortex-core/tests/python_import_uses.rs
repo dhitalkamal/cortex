@@ -11,7 +11,11 @@ fn load(files: &[(&str, &str)]) -> Vec<String> {
             .map(|(p, t)| (p.to_string(), t.to_string()))
             .collect(),
     );
-    engine.diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 const LIB: (&str, &str) = (
@@ -21,11 +25,11 @@ const LIB: (&str, &str) = (
 
 #[test]
 fn unused_project_import_is_reported() {
-    let user = ("pkg/user.py", "from .lib import Foo\n\ndef f():\n    return 1\n");
-    assert_eq!(
-        load(&[LIB, user]),
-        vec!["unused import `Foo`".to_string()]
+    let user = (
+        "pkg/user.py",
+        "from .lib import Foo\n\ndef f():\n    return 1\n",
     );
+    assert_eq!(load(&[LIB, user]), vec!["unused import `Foo`".to_string()]);
 }
 
 #[test]
@@ -70,10 +74,7 @@ fn a_string_outside_an_annotation_is_not_a_use() {
         "pkg/user.py",
         "from .lib import Foo\n\ndef f():\n    return \"Foo\"\n",
     );
-    assert_eq!(
-        load(&[LIB, user]),
-        vec!["unused import `Foo`".to_string()]
-    );
+    assert_eq!(load(&[LIB, user]), vec!["unused import `Foo`".to_string()]);
 }
 
 #[test]
@@ -82,10 +83,7 @@ fn dunder_all_entry_uses_the_import() {
         "pkg/user.py",
         "from .lib import Foo\nfrom .lib import Err\n\n__all__ = [\"Foo\"]\n",
     );
-    assert_eq!(
-        load(&[LIB, user]),
-        vec!["unused import `Err`".to_string()]
-    );
+    assert_eq!(load(&[LIB, user]), vec!["unused import `Err`".to_string()]);
 }
 
 #[test]
@@ -111,10 +109,7 @@ fn type_checking_import_used_only_in_annotation_is_used() {
 
 #[test]
 fn undefined_annotation_name_is_not_a_new_error() {
-    let user = (
-        "pkg/user.py",
-        "def f(x: Mystery) -> Other:\n    return x\n",
-    );
+    let user = ("pkg/user.py", "def f(x: Mystery) -> Other:\n    return x\n");
     assert_eq!(load(&[LIB, user]), Vec::<String>::new());
 }
 
@@ -124,10 +119,7 @@ fn string_in_a_typing_subscript_value_uses_the_import() {
         "pkg/user.py",
         "import typing as t\nfrom .lib import Foo\nfrom .lib import Err\n\nHook = t.Callable[[\"Foo\"], t.Any]\nCfg = {\"Err\": 1}\n",
     );
-    assert_eq!(
-        load(&[LIB, user]),
-        vec!["unused import `Err`".to_string()]
-    );
+    assert_eq!(load(&[LIB, user]), vec!["unused import `Err`".to_string()]);
 }
 
 #[test]
@@ -136,8 +128,5 @@ fn noqa_comment_keeps_an_import() {
         "pkg/user.py",
         "from .lib import Foo  # noqa: F401\nfrom .lib import Err  # noqa\nfrom .lib import Base  # noqa: E501\nfrom .lib import (\n    Foo as Foo2,  # noqa: F401\n)\n",
     );
-    assert_eq!(
-        load(&[LIB, user]),
-        vec!["unused import `Base`".to_string()]
-    );
+    assert_eq!(load(&[LIB, user]), vec!["unused import `Base`".to_string()]);
 }

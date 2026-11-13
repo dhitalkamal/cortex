@@ -6,7 +6,12 @@ use cortex_core::Engine;
 fn messages(src: &str) -> Vec<String> {
     let mut engine = Engine::new();
     engine.open("f.rb", src);
-    engine.graph().diagnostics().into_iter().map(|d| d.message).collect()
+    engine
+        .graph()
+        .diagnostics()
+        .into_iter()
+        .map(|d| d.message)
+        .collect()
 }
 
 #[test]
@@ -16,7 +21,8 @@ fn receiver_call_is_not_unresolved() {
 
 #[test]
 fn subclass_dsl_calls_are_not_unresolved() {
-    let msgs = messages("class Pkg < Formula\n  version '1'\n  url \"x\"\n  conflicts_with \"y\"\nend\n");
+    let msgs =
+        messages("class Pkg < Formula\n  version '1'\n  url \"x\"\n  conflicts_with \"y\"\nend\n");
     assert!(msgs.is_empty(), "{msgs:?}");
 }
 

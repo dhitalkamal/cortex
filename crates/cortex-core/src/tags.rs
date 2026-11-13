@@ -111,7 +111,15 @@ pub fn tags_query(lang: Lang) -> &'static str {
              ((assignment left: (identifier) @_n right: [(list (string) @ref.string) (tuple (string) @ref.string)]) (#eq? @_n \"__all__\"))\n\
              ((augmented_assignment left: (identifier) @_n right: [(list (string) @ref.string) (tuple (string) @ref.string)]) (#eq? @_n \"__all__\"))"
         }
-        Lang::TypeScript => concat!(ts_tags!(), "\n", ts_params!(), "\n", ts_patterns!(), "\n", ts_locals!()),
+        Lang::TypeScript => concat!(
+            ts_tags!(),
+            "\n",
+            ts_params!(),
+            "\n",
+            ts_patterns!(),
+            "\n",
+            ts_locals!()
+        ),
         // the tsx grammar adds jsx nodes: opening and self-closing tags
         // are usages of the component; closing tags are skipped so a
         // paired element is counted once.

@@ -258,7 +258,8 @@ impl Engine {
         let syms = symbols::extract(&self.langs[&lang].query, &tree, &rope, id, lang);
         self.graph.set_file(id, syms);
         self.graph.set_file_lang(id, lang);
-        self.graph.set_file_ifaces(id, go_iface_methods(lang, &tree, &rope));
+        self.graph
+            .set_file_ifaces(id, go_iface_methods(lang, &tree, &rope));
         self.graph
             .set_file_crate_aliases(id, crate::crate_alias::crate_aliases(lang, &tree, &rope));
         self.graph

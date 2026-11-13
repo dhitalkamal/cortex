@@ -9,7 +9,11 @@ use crate::walk::{Plain, Up};
 /// The nearest enclosing block a node sits inside - a definition's lexical
 /// scope. `None` at module level. Works across languages because Rust/Python
 /// use `block` and TypeScript uses `statement_block` for function bodies.
-pub(crate) fn enclosing_scope<'t>(node: Node<'t>, lang: Lang, up: &impl Up<'t>) -> Option<(usize, usize)> {
+pub(crate) fn enclosing_scope<'t>(
+    node: Node<'t>,
+    lang: Lang,
+    up: &impl Up<'t>,
+) -> Option<(usize, usize)> {
     let mut current = up.up(node);
     while let Some(parent) = current {
         match parent.kind() {
@@ -37,7 +41,11 @@ fn is_python_body<'t>(block: Node<'t>, up: &impl Up<'t>) -> bool {
 /// function or comprehension node (python and typescript), narrowed to the
 /// block or loop for typescript const/let. Parameters live outside a function's body block and
 /// a lambda has no block, so `enclosing_scope` would miss both.
-pub(crate) fn local_binding_scope<'t>(node: Node<'t>, lang: Lang, up: &impl Up<'t>) -> Option<(usize, usize)> {
+pub(crate) fn local_binding_scope<'t>(
+    node: Node<'t>,
+    lang: Lang,
+    up: &impl Up<'t>,
+) -> Option<(usize, usize)> {
     if let Some(range) = crate::ts_infer_scope::infer_binding_scope(node, up) {
         return Some(range);
     }

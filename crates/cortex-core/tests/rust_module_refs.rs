@@ -130,8 +130,7 @@ fn unresolvable_segments_stay_quiet() {
 
 fn with(extra: &str) -> Engine {
     let mut e = engine();
-    let mut files: Vec<(String, String)> = vec![];
-    files.push(("web/src/group.rs".into(), extra.into()));
+    let files: Vec<(String, String)> = vec![("web/src/group.rs".into(), extra.into())];
     e.load_files(files);
     e
 }

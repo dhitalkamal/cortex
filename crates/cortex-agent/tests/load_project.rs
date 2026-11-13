@@ -2,7 +2,7 @@
 // and confirm the noise dirs are skipped and cross-file resolution works without
 // opening any file by hand.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use cortex_agent::Agent;
 
@@ -14,7 +14,7 @@ fn temp_root(tag: &str) -> PathBuf {
     dir
 }
 
-fn write(root: &PathBuf, rel: &str, text: &str) {
+fn write(root: &Path, rel: &str, text: &str) {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
@@ -24,7 +24,11 @@ fn write(root: &PathBuf, rel: &str, text: &str) {
 fn load_project_indexes_sources_and_skips_noise() {
     let root = temp_root("basic");
     write(&root, "a.rs", "pub fn helper() -> i32 { 0 }\n");
-    write(&root, "b.rs", "use crate::helper;\nfn run() -> i32 { helper() }\n");
+    write(
+        &root,
+        "b.rs",
+        "use crate::helper;\nfn run() -> i32 { helper() }\n",
+    );
     write(&root, "README.md", "# docs\n");
     write(&root, "target/junk.rs", "fn dead() {}\n"); // build output, skipped
     write(&root, ".git/hook.py", "x = 1\n"); // vcs, skipped
@@ -65,9 +69,17 @@ fn load_project_applies_tsconfig_path_aliases() {
     );
     let mut agent = Agent::new();
     agent.load_project(root.to_str().unwrap());
-    let real = agent.id_of(root.join("src/ui/button.ts").to_str().unwrap()).unwrap();
-    let decoy = agent.id_of(root.join("decoy/button.ts").to_str().unwrap()).unwrap();
-    let uses = |f| agent.find_usages(f, agent.locate(f, "Button").unwrap()).len();
+    let real = agent
+        .id_of(root.join("src/ui/button.ts").to_str().unwrap())
+        .unwrap();
+    let decoy = agent
+        .id_of(root.join("decoy/button.ts").to_str().unwrap())
+        .unwrap();
+    let uses = |f| {
+        agent
+            .find_usages(f, agent.locate(f, "Button").unwrap())
+            .len()
+    };
     assert!(uses(real) > 0, "alias should reach src/ui/button.ts");
     assert_eq!(uses(decoy), 0, "decoy must not be matched");
     let _ = fs::remove_dir_all(&root);
