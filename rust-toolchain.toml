@@ -1,0 +1,6 @@
+# one compiler for local runs, ci and release builds. ci fails on any clippy
+# warning, so a floating "stable" would break the build whenever a new rust
+# release adds a lint; bump this on purpose instead.
+[toolchain]
+channel = "1.97.1"
+components = ["rustfmt", "clippy"]
