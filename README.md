@@ -78,6 +78,20 @@ cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp
 cargo install --path crates/cortex-mcp --locked   # puts cortex-mcp on PATH
 ```
 
+Or take a prebuilt binary from a release (Linux x86_64, macOS arm64). The repo
+is private, so the download needs access to it:
+
+```sh
+gh release download v0.1.0 -R dhitalkamal/cortex -p '*aarch64-apple-darwin.tar.gz'
+tar -xzf cortex-mcp-v0.1.0-aarch64-apple-darwin.tar.gz
+install cortex-mcp-v0.1.0-aarch64-apple-darwin/cortex-mcp ~/.local/bin/
+```
+
+Releases are built by `.github/workflows/release.yml` when a `v*` tag is
+pushed; it refuses a tag that does not match the workspace version
+(`scripts/release-check.sh`) and leaves the release as a draft to publish by
+hand.
+
 The bundled `.mcp.json` runs `cortex-mcp` from PATH, so it works on any machine
 after the `cargo install` above.
 
