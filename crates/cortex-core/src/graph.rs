@@ -30,6 +30,8 @@ pub struct Graph {
     crate_aliases: HashMap<FileId, Vec<(String, String)>>,
     /// rust: each file's impl and trait blocks; see `rust_blocks`
     rust_blocks: HashMap<FileId, Vec<crate::rust_blocks::RustBlock>>,
+    /// python: each file's classes with their bases and annotated attributes
+    py_classes: HashMap<FileId, Vec<crate::python_classes::PyClass>>,
     /// normalized file paths, for resolving rust `#[path = ".."]` targets
     raw_paths: HashMap<FileId, String>,
     /// True once a whole project has been loaded (not just hand-opened files).
@@ -117,6 +119,35 @@ impl Graph {
             .get(&file)
             .map(Vec::as_slice)
             .unwrap_or(&[])
+    }
+
+    /// Record a python file's classes.
+    pub(crate) fn set_file_py_classes(
+        &mut self,
+        file: FileId,
+        classes: Vec<crate::python_classes::PyClass>,
+    ) {
+        if classes.is_empty() {
+            self.py_classes.remove(&file);
+        } else {
+            self.py_classes.insert(file, classes);
+        }
+    }
+
+    /// A python file's classes, ordered by position.
+    pub(crate) fn py_classes_of(&self, file: FileId) -> &[crate::python_classes::PyClass] {
+        self.py_classes.get(&file).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// Every python file's classes, in file order.
+    pub(crate) fn py_classes(
+        &self,
+    ) -> impl Iterator<Item = (FileId, &crate::python_classes::PyClass)> {
+        let mut files: Vec<_> = self.py_classes.keys().copied().collect();
+        files.sort_unstable();
+        files
+            .into_iter()
+            .flat_map(move |f| self.py_classes[&f].iter().map(move |c| (f, c)))
     }
 
     /// Whether any loaded go interface declares a method of this name.

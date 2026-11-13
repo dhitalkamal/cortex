@@ -10,6 +10,7 @@ use crate::compact::{
     render_locations,
 };
 use crate::format::{pretty, Format};
+use crate::protocol::negotiate;
 use crate::schema::tool_schemas;
 use crate::scope;
 
@@ -67,7 +68,9 @@ impl Server {
             "initialize" => Some(result(
                 id,
                 json!({
-                    "protocolVersion": "2024-11-05",
+                    "protocolVersion": negotiate(
+                        req.pointer("/params/protocolVersion").and_then(Value::as_str)
+                    ),
                     "capabilities": { "tools": {} },
                     "serverInfo": { "name": "cortex", "version": env!("CARGO_PKG_VERSION") }
                 }),
@@ -429,3 +432,7 @@ mod unsupported_tests;
 #[cfg(test)]
 #[path = "server_tests_rename_unverified.rs"]
 mod rename_unverified_tests;
+
+#[cfg(test)]
+#[path = "server_tests_protocol.rs"]
+mod protocol_tests;

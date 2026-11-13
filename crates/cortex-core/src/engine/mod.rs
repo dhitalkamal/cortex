@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Mutex;
 
 use ropey::Rope;
 use tree_sitter::{Language, Parser, Query, Tree};
@@ -69,6 +70,7 @@ fn runner_config(path: &str) -> Option<(String, String)> {
 mod bound_uses;
 mod callees;
 mod callers;
+mod callers_infer;
 mod extract_call_ret;
 mod extract_check;
 mod extract_decl;
@@ -77,6 +79,9 @@ mod extract_value;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
+mod infer_memo;
+#[cfg(test)]
+mod infer_memo_tests;
 mod infer_nodes;
 mod infer_pat;
 mod infer_tuples;
@@ -122,6 +127,8 @@ pub struct Engine {
     ids: HashMap<String, FileId>,
     next_id: FileId,
     graph: Graph,
+    // per-file binding tables shared while a batch query runs, see infer_memo
+    binds_memo: Mutex<Option<infer_memo::Memo>>,
 }
 
 impl Engine {
@@ -133,6 +140,7 @@ impl Engine {
             ids: HashMap::new(),
             next_id: 0,
             graph: Graph::new(),
+            binds_memo: Mutex::new(None),
         }
     }
 
@@ -257,6 +265,8 @@ impl Engine {
             .set_file_default_export(id, crate::ts_default::default_export(lang, &tree, &rope));
         self.graph
             .set_file_rust_blocks(id, crate::rust_blocks::rust_blocks(lang, &tree, &rope));
+        self.graph
+            .set_file_py_classes(id, crate::python_classes::py_classes(lang, &tree, &rope));
         self.graph
             .set_file_module(id, crate::module::module_path(path));
         self.graph.set_file_dir(id, crate::module::dir_path(path));
