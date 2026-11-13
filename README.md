@@ -78,15 +78,54 @@ cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp
 cargo install --path crates/cortex-mcp --locked   # puts cortex-mcp on PATH
 ```
 
+Or take a prebuilt binary from a release (Linux x86_64, macOS arm64). The repo
+is private, so the download needs access to it:
+
+```sh
+gh release download v0.1.0 -R dhitalkamal/cortex -p '*aarch64-apple-darwin.tar.gz'
+tar -xzf cortex-mcp-v0.1.0-aarch64-apple-darwin.tar.gz
+install cortex-mcp-v0.1.0-aarch64-apple-darwin/cortex-mcp ~/.local/bin/
+```
+
+Releases are built by `.github/workflows/release.yml` when a `v*` tag is
+pushed; it refuses a tag that does not match the workspace version
+(`scripts/release-check.sh`) and leaves the release as a draft to publish by
+hand.
+
 The bundled `.mcp.json` runs `cortex-mcp` from PATH, so it works on any machine
 after the `cargo install` above.
 
 ## Status
 
-A working spike, not a product. Honest limits (types, full path-aware imports,
-Salsa) are documented in [ROADMAP.md](ROADMAP.md).
+0.1.0 is the first release. It is built for AI agents driving it over MCP, and
+it is early: tool names and output formats may still change before 1.0.
+
+What is measured, and what is not:
+
+- Rust go-to-definition and find-usages are scored against rust-analyzer on six
+  pinned open-source repos (`cortex-bench`, numbers in
+  `crates/cortex-bench/baseline.json`).
+- Python, TypeScript, JavaScript and Go have no oracle comparison yet. They
+  were checked by a consistency tour over open-source repos (go-to-definition
+  lands on the definition, callers and callees agree, a rename leaves nothing
+  dangling), which found and fixed the bugs listed in the git history, but
+  there are no accuracy numbers for them.
+- Tested on macOS and Linux. Windows is untested.
+
+Type inference is shallow on purpose; uses it cannot type are reported as
+`[maybe]` instead of guessed. Honest limits and next steps are in
+[ROADMAP.md](ROADMAP.md).
 
 The native GPUI editor (`cortex-ui`) was removed on 2026-10-28 to keep the
 engine light for agent use: it pulled in about 640 of the 687 locked packages,
 needed the macOS Metal toolchain, and depended on an unpinned git checkout of
 zed. It is in git history if a human editor front-end comes back.
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
