@@ -251,7 +251,18 @@ fn the_other_tool_names_are_unchanged() {
     let rest: Vec<&str> = names
         .iter()
         .map(String::as_str)
-        .filter(|n| !["map_report", "map_export", "map_page"].contains(n))
+        .filter(|n| {
+            ![
+                "map_report",
+                "map_export",
+                "map_page",
+                "flow",
+                "explain",
+                "path",
+                "affected",
+            ]
+            .contains(n)
+        })
         .collect();
     assert_eq!(rest, PREVIOUS_TOOLS.to_vec());
 }

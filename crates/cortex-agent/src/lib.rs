@@ -1,6 +1,8 @@
 //! The AI-native surface over the Cortex engine — the same semantic graph the
 //! human window renders, exposed as agent-callable tools. See VISION.md.
 
+mod affected;
+mod affected_types;
 pub mod agent;
 mod agent_edit;
 mod agent_load;
@@ -28,6 +30,10 @@ mod entry_points_python;
 mod entry_points_rust;
 mod entry_points_scan;
 mod entry_points_ts;
+mod explain;
+mod explain_types;
+mod flow;
+mod flow_graph;
 mod graph_html;
 pub mod graph_layout;
 mod graph_script;
@@ -41,9 +47,11 @@ mod problems;
 mod problems_cycles;
 mod problems_edges;
 mod problems_hot;
+mod route;
 pub mod types;
 mod walk;
 
+pub use affected_types::{Affected, AffectedFile, AffectedNode};
 pub use agent::Agent;
 pub use code_graph_filter::GraphCounts;
 pub use code_graph_types::{CodeGraph, Confidence, Edge, EdgeKind, Node};
@@ -51,8 +59,12 @@ pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
 pub use dead_code::DeadFinding;
 pub use entry_points::EntryPoint;
+pub use explain_types::{Breakdown, Explanation, Link, UseGroup};
+pub use flow::{Flow, FlowStep, Hop, DEFAULT_FLOW_DEPTH};
+pub use flow_graph::{NodeRef, TraversalOpts};
 pub use map_report::MAP_REPORT_MAX_CHARS;
 pub use problems::Problem;
+pub use route::{PathResult, PathStep};
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
     SymbolContext, SymbolSummary,

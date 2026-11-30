@@ -124,6 +124,14 @@ impl Server {
                 self.write_manifest(&root);
                 Ok(format!("loaded {n} files from {root}"))
             }
+            "affected" => {
+                crate::compact_affected::affected_tool(&self.agent, self.root.as_deref(), args)
+            }
+            "explain" => {
+                crate::compact_explain::explain_tool(&self.agent, self.root.as_deref(), args)
+            }
+            "path" => crate::compact_path::path_tool(&self.agent, self.root.as_deref(), args),
+            "flow" => crate::compact_flow::flow_tool(&self.agent, self.root.as_deref(), args),
             "codemap" => crate::cache::codemap_tool(
                 &mut self.agent,
                 self.root.as_deref(),
@@ -461,3 +469,19 @@ mod map_export_tests;
 #[cfg(test)]
 #[path = "server_tests_map_page.rs"]
 mod map_page_tests;
+
+#[cfg(test)]
+#[path = "server_tests_flow.rs"]
+mod flow_tests;
+
+#[cfg(test)]
+#[path = "server_tests_explain.rs"]
+mod explain_tests;
+
+#[cfg(test)]
+#[path = "server_tests_path.rs"]
+mod path_tests;
+
+#[cfg(test)]
+#[path = "server_tests_affected.rs"]
+mod affected_tests;
