@@ -3,6 +3,7 @@
 
 pub mod agent;
 mod agent_edit;
+mod agent_http;
 mod agent_load;
 mod agent_member;
 mod agent_nav;
@@ -23,6 +24,7 @@ mod walk;
 pub use agent::Agent;
 pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
+pub use cortex_core::http::HttpCall;
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
     SymbolContext, SymbolSummary,

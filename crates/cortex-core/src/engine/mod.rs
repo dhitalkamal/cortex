@@ -76,6 +76,7 @@ mod extract_check;
 mod extract_decl;
 mod extract_ret;
 mod extract_value;
+mod http;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
