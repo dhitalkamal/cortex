@@ -9,7 +9,9 @@
 //!   `{from, to, kind, confidence, path, line, column, snippet?}`; `snippet` is
 //!   optional evidence text.
 //!
-//! Optional sections, wired into the page by later tasks:
+//! Optional sections (`problems`, `entry_points` and `dead_code` drive the
+//! problems overlay and the entry-point flow select; the rest are wired by
+//! other tasks):
 //! - `problems`: `[{kind: "cycle"|"hot_spot"|"dead_code", nodes: [id], note?: string}]`
 //! - `entry_points`: `[id]`
 //! - `dead_code`: `[id]`
@@ -32,10 +34,11 @@ const CSS: &str = include_str!("../assets/map/map.css");
 const LIB: &str = include_str!("../assets/vendor/3d-force-graph.min.js");
 const MARKUP: &str = include_str!("../assets/map/map.html");
 // Order matters: the scripts share one scope and later files call earlier ones.
-const SCRIPTS: [&str; 5] = [
+const SCRIPTS: [&str; 6] = [
     include_str!("../assets/map/map_data.js"),
     include_str!("../assets/map/map_model.js"),
     include_str!("../assets/map/map_links.js"),
+    include_str!("../assets/map/map_flow.js"),
     include_str!("../assets/map/map_ui.js"),
     include_str!("../assets/map/map_view.js"),
 ];

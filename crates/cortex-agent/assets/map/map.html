@@ -9,6 +9,10 @@
 </div>
 <div class="row">
 <input id="conf-possible" type="checkbox" checked><label for="conf-possible">possible edges</label>
+<input id="overlay-problems" type="checkbox" checked><label for="overlay-problems">problems</label>
+</div>
+<div class="row">
+<label for="map-entry">Flow from</label><select id="map-entry"><option value="">none</option></select>
 <button id="map-reset" type="button">Reset camera</button>
 </div>
 </div>
@@ -19,6 +23,12 @@
 <span class="item"><i class="sw" data-kind="inherits"></i>inherits</span>
 <span class="item"><i class="sw" data-kind="http"></i>http</span>
 <span class="note">thin and faint = possible</span>
+</div>
+<div id="map-problems-legend"><b>Problems</b>
+<span class="item"><i class="sw" data-mark="cycle"></i>cycle</span>
+<span class="item"><i class="sw" data-mark="hot_spot"></i>hot spot</span>
+<span class="item"><i class="sw" data-mark="dead_code"></i>dead code</span>
+<span class="item"><i class="sw" data-mark="entry"></i>entry point</span>
 </div>
 <div id="map-groups"></div>
 <div id="map-tip" role="status" aria-live="polite"></div>

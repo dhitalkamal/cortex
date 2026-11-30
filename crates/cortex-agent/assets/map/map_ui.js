@@ -5,6 +5,24 @@ var EDGE_COLORS = {
   inherits: '#c45bd1', http: '#d4a017', contains: '#8a8f98'
 };
 
+// imports is brighter on the dark background, where the base blue was faint
+var EDGE_COLORS_DARK = { imports: '#8fb8ff' };
+var MARK_COLORS = { cycle: '#e5484d', hot_spot: '#f5a524', dead_code: '#888888', entry: '#3ddc97' };
+var CYCLE_LINK_COLOR = '#e5484d';
+
+function edgeColor(kind, dark) {
+  return (dark && EDGE_COLORS_DARK[kind]) || EDGE_COLORS[kind] || '#888888';
+}
+
+// the most severe mark wins: cycle, then hot_spot, then dead_code
+function topMark(kinds) {
+  var order = ['cycle', 'hot_spot', 'dead_code'];
+  for (var i = 0; i < order.length; i++) {
+    if (kinds && kinds.indexOf(order[i]) >= 0) { return order[i]; }
+  }
+  return null;
+}
+
 function rgba(hex, alpha) {
   var n = parseInt(hex.slice(1), 16);
   return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
@@ -30,9 +48,25 @@ function describeNode(n) {
   return n.kind + ' ' + where + '\nfan-in ' + n.fanIn;
 }
 
-function paintSwatches() {
+function paintSwatches(dark) {
   document.querySelectorAll('#map-legend .sw').forEach(function (el) {
-    el.style.background = EDGE_COLORS[el.getAttribute('data-kind')] || '#888';
+    el.style.background = edgeColor(el.getAttribute('data-kind'), dark);
+  });
+  document.querySelectorAll('#map-problems-legend .sw').forEach(function (el) {
+    var mark = el.getAttribute('data-mark');
+    el.style.background = MARK_COLORS[mark] || '#888';
+    if (mark === 'dead_code') { el.style.opacity = '0.5'; }
+  });
+}
+
+function fillEntries(options) {
+  var sel = document.getElementById('map-entry');
+  if (!sel) { return; }
+  options.forEach(function (o) {
+    var opt = document.createElement('option');
+    opt.value = o.id;
+    opt.text = o.label;
+    sel.appendChild(opt);
   });
 }
 

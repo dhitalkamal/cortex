@@ -12,7 +12,10 @@ function readMapData() {
     nodes: onlyObjects(raw.nodes),
     edges: onlyObjects(raw.edges),
     http: onlyObjects(raw.http_links),
-    clusters: onlyObjects(raw.clusters)
+    clusters: onlyObjects(raw.clusters),
+    problems: onlyObjects(raw.problems),
+    entry_points: Array.isArray(raw.entry_points) ? raw.entry_points : [],
+    dead_code: Array.isArray(raw.dead_code) ? raw.dead_code : []
   };
 }
 

@@ -3,26 +3,92 @@
 (function () {
   var host = document.getElementById('graph');
   var dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  var model = buildModel(readMapData());
-  var state = { kinds: {}, possible: true, query: '' };
+  var data = readMapData();
+  var model = buildModel(data);
+  var state = { kinds: {}, possible: true, query: '', problems: true, entry: '' };
   var shown = [];
   var matches = null;
+  var reached = null;
   var fitted = false;
+  var ownMarks = problemMarks(data);
+  var liftedMarks = liftMarks(ownMarks, fileOf);
+  var entrySet = new Set(data.entry_points);
+  // keyed by the raw ends (expanded symbols) and by their files (collapsed)
+  var cycleKeys = new Set();
+  cycleEdgePairs(data).forEach(function (p) {
+    cycleKeys.add(JSON.stringify(p));
+    cycleKeys.add(JSON.stringify([fileOf(p[0]), fileOf(p[1])]));
+  });
+
+  function fileOf(id) {
+    var gn = model.nodes.get(id);
+    return gn ? gn.file : id;
+  }
+
+  function endId(x) { return x !== null && typeof x === 'object' ? x.id : x; }
+
+  // a collapsed file shows its symbols' marks, an expanded node only its own
+  function markOf(n) {
+    if (!state.problems) { return null; }
+    return topMark((n.isFile && !n.expanded ? liftedMarks : ownMarks)[n.id]);
+  }
+
+  function lit(n) { return !reached || reached.has(n.file); }
+
+  function linkLit(l) { return !reached || (reached.has(fileOf(endId(l.source))) && reached.has(fileOf(endId(l.target)))); }
+
+  function inCycle(l) {
+    return state.problems && l.kind !== 'contains' &&
+      cycleKeys.has(JSON.stringify([endId(l.source), endId(l.target)]));
+  }
 
   // possible edges: the bundled library has no dash option, so they are
   // thinner and fainter instead
   function linkAlpha(l) {
     if (l.kind === 'contains') { return 0.3; }
-    return l.confidence === 'possible' ? 0.3 : 0.85;
+    var base = l.confidence === 'possible' ? 0.3 : 0.6;
+    if (!linkLit(l)) { return 0.05; }
+    return reached ? Math.max(base, 0.9) : base;
+  }
+
+  function linkColor(l) {
+    var color = inCycle(l) ? CYCLE_LINK_COLOR : edgeColor(l.kind, dark);
+    return rgba(color, linkAlpha(l));
   }
 
   function linkWidth(l) {
     if (l.kind === 'contains') { return 0.15; }
-    return l.confidence === 'possible' ? 0.25 : 0.7;
+    var w = l.confidence === 'possible' ? 0.25 : 0.7;
+    return inCycle(l) ? w + 0.5 : w;
+  }
+
+  function nodeVal(n) {
+    var mark = markOf(n);
+    if (mark === 'hot_spot') { return n.val * 2.5; }
+    if (!mark && state.problems && entrySet.has(n.id)) { return n.val * 1.8; }
+    return n.val;
   }
 
   function nodeColor(n) {
-    return matches && !matches.has(n.id) ? rgba(n.color, 0.15) : n.color;
+    var mark = markOf(n);
+    var color = n.color;
+    var alpha = 1;
+    if (mark) { color = MARK_COLORS[mark]; }
+    else if (state.problems && entrySet.has(n.id)) { color = MARK_COLORS.entry; }
+    if (mark === 'dead_code') { alpha = 0.5; }
+    if ((matches && !matches.has(n.id)) || !lit(n)) { alpha = 0.15; }
+    return alpha < 1 ? rgba(color, alpha) : color;
+  }
+
+  function restyle() {
+    graph.nodeVal(nodeVal).nodeColor(nodeColor).linkColor(linkColor).linkWidth(linkWidth);
+  }
+
+  function selectEntry(id) {
+    state.entry = id;
+    var edges = model.edges.map(function (x) { return { from: x.e.from, to: x.e.to, kind: x.kind }; });
+    reached = id ? new Set(reachableFrom(id, edges, fileOf)) : null;
+    render();
   }
 
   function resetCamera() {
@@ -49,9 +115,9 @@
     .nodeId('id')
     .nodeLabel('')
     .linkLabel('')
-    .nodeVal(function (n) { return n.val; })
+    .nodeVal(nodeVal)
     .nodeColor(nodeColor)
-    .linkColor(function (l) { return rgba(EDGE_COLORS[l.kind] || '#888888', linkAlpha(l)); })
+    .linkColor(linkColor)
     .linkWidth(linkWidth)
     .linkDirectionalArrowLength(function (l) { return l.kind === 'contains' ? 0 : 3; })
     .linkDirectionalArrowRelPos(1)
@@ -63,7 +129,10 @@
   function render() {
     shown = visibleNodes(model);
     var links = buildLinks(model, state);
+    restyle();
     graph.graphData({ nodes: shown, links: links });
+    document.body.dataset.problems = String(shown.filter(function (n) { return markOf(n); }).length);
+    document.body.dataset.reached = String(reached ? shown.filter(lit).length : 0);
     document.body.dataset.mode = 'files';
     document.body.dataset.nodes = String(shown.length);
     document.body.dataset.links = String(links.length);
@@ -105,10 +174,16 @@
     var poss = document.getElementById('conf-possible');
     state.possible = !poss || poss.checked;
     if (poss) { poss.addEventListener('change', function () { state.possible = poss.checked; render(); }); }
+    var prob = document.getElementById('overlay-problems');
+    state.problems = !prob || prob.checked;
+    if (prob) { prob.addEventListener('change', function () { state.problems = prob.checked; render(); }); }
+    var entry = document.getElementById('map-entry');
+    if (entry) { entry.addEventListener('change', function () { selectEntry(entry.value); }); }
     document.getElementById('map-reset').addEventListener('click', resetCamera);
   }
 
-  paintSwatches();
+  paintSwatches(dark);
+  fillEntries(entryOptions(data));
   fillGroups(model);
   bindControls();
   render();
