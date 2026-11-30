@@ -55,8 +55,8 @@ fn collect(node: Node, src: &str, out: &mut Vec<Edge>) {
                 node.child_by_field_name("type"),
             ) {
                 out.push(Edge {
-                    sub: leaf(text(ty, src)),
-                    sup: leaf(text(tr, src)),
+                    sub: text(name_node(ty), src).to_string(),
+                    sup: text(name_node(tr), src).to_string(),
                     sub_at: name_node(ty).start_byte(),
                     sup_at: name_node(tr).start_byte(),
                 });
@@ -98,17 +98,47 @@ fn collect(node: Node, src: &str, out: &mut Vec<Edge>) {
     }
 }
 
+/// Base types of a TS `class_heritage`. Only each base's own name is taken:
+/// walking the whole subtree would make `Base<Arg>` inherit from `Arg`.
 fn heritage(node: Node, src: &str, sub: (&str, usize), out: &mut Vec<Edge>) {
     let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        if matches!(child.kind(), "identifier" | "type_identifier") {
-            out.push(Edge {
-                sub: sub.0.to_string(),
-                sup: leaf(text(child, src)),
-                sub_at: sub.1,
-                sup_at: child.start_byte(),
-            });
+    for clause in node.named_children(&mut cursor) {
+        if !matches!(clause.kind(), "extends_clause" | "implements_clause") {
+            continue;
         }
-        heritage(child, src, sub, out);
+        let mut inner = clause.walk();
+        for base in clause.named_children(&mut inner) {
+            if base.kind() != "type_arguments" {
+                base_edges(base, src, sub, out);
+            }
+        }
+    }
+}
+
+fn base_edges(node: Node, src: &str, sub: (&str, usize), out: &mut Vec<Edge>) {
+    let named = match node.kind() {
+        "identifier" | "type_identifier" => Some(node),
+        "generic_type" => node.child_by_field_name("name"),
+        "member_expression" => node.child_by_field_name("property"),
+        "nested_type_identifier" => node.child_by_field_name("name"),
+        _ => None,
+    };
+    match named {
+        Some(n) if n.kind() == "generic_type" || n.kind() == "nested_type_identifier" => {
+            base_edges(n, src, sub, out)
+        }
+        Some(n) => out.push(Edge {
+            sub: sub.0.to_string(),
+            sup: leaf(text(n, src)),
+            sub_at: sub.1,
+            sup_at: n.start_byte(),
+        }),
+        // call-expression bases (`Mixin(Base)`) keep the old walk over every identifier
+        None => {
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                base_edges(child, src, sub, out);
+            }
+        }
     }
 }
