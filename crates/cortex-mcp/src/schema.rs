@@ -77,6 +77,25 @@ fn with_scope(mut schema: Value) -> Value {
     schema
 }
 
+/// Input of `flow`: the start node by id, or by file with an optional symbol
+/// and line, plus the traversal switches. Nothing is `required` because
+/// either `id` or `path` will do.
+fn flow_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "file of the start node; without symbol the file itself (its top-level calls)" },
+            "symbol": { "type": "string", "description": "name of the definition to start from" },
+            "line": { "type": "integer", "description": "1-based definition line, to pick among same-named defs" },
+            "id": { "type": "string", "description": "exact node id (path#name@line), instead of path and symbol" },
+            "include_references": { "type": "boolean", "description": "also follow plain uses of a definition, not only calls (default false)" },
+            "include_possible": { "type": "boolean", "description": "also follow name-only member matches, labelled possible (default false)" },
+            "max_depth": { "type": "integer", "minimum": 0, "description": "levels below the start, default 4" },
+            "max_nodes": { "type": "integer", "minimum": 1, "description": "steps shown, default 200; deepest levels are cut first" }
+        }
+    })
+}
+
 /// The agent-callable tools. Each maps to one `Agent` method.
 pub fn tool_schemas() -> Vec<Value> {
     vec![
@@ -125,6 +144,11 @@ pub fn tool_schemas() -> Vec<Value> {
             "find_usages",
             "Every reference that resolves to a symbol (scope- and language-aware), then the import lines that bring it into other files, marked '[import]' (json: kind \"import\"). Output is compact by default: one 'path:line:col: snippet' line per hit (format=\"json\" for full JSON).",
             with_format(lookup_schema()),
+        ),
+        tool(
+            "flow",
+            "Forward call tree from a function, method or file: what it calls, then what those call, with the call site as evidence. Cycles end in a [cycle] leaf; possible (name-only) edges are hidden and counted unless include_possible. Output is compact by default: one indented line per step (format=\"json\" for full JSON).",
+            with_format(flow_schema()),
         ),
         tool(
             "callers",

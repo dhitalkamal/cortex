@@ -8,6 +8,7 @@ mod args;
 mod cache;
 mod cli;
 mod compact;
+mod compact_flow;
 mod format;
 mod protocol;
 mod schema;

@@ -15,6 +15,8 @@ mod codemap_clusters;
 mod codemap_hubs;
 mod codemap_rollup;
 mod codemap_sections;
+mod flow;
+mod flow_graph;
 mod graph_html;
 pub mod graph_layout;
 mod graph_script;
@@ -27,6 +29,8 @@ pub use agent::Agent;
 pub use code_graph_types::{CodeGraph, Confidence, Edge, EdgeKind, Node};
 pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
+pub use flow::{Flow, FlowStep, Hop};
+pub use flow_graph::{NodeRef, TraversalOpts};
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
     SymbolContext, SymbolSummary,

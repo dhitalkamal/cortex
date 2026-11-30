@@ -7,6 +7,11 @@ pub(crate) fn opt_num_arg(args: &Value, key: &str) -> Option<usize> {
     args.get(key).and_then(Value::as_u64).map(|n| n as usize)
 }
 
+/// An optional flag argument; absent or not a bool is false.
+pub(crate) fn bool_arg(args: &Value, key: &str) -> bool {
+    args.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+
 pub(crate) fn num_arg(args: &Value, key: &str) -> Result<usize, String> {
     args.get(key)
         .and_then(Value::as_u64)

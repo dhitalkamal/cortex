@@ -124,6 +124,7 @@ impl Server {
                 self.write_manifest(&root);
                 Ok(format!("loaded {n} files from {root}"))
             }
+            "flow" => crate::compact_flow::flow_tool(&self.agent, self.root.as_deref(), args),
             "codemap" => crate::cache::codemap_tool(
                 &mut self.agent,
                 self.root.as_deref(),
@@ -436,3 +437,7 @@ mod rename_unverified_tests;
 #[cfg(test)]
 #[path = "server_tests_protocol.rs"]
 mod protocol_tests;
+
+#[cfg(test)]
+#[path = "server_tests_flow.rs"]
+mod flow_tests;
