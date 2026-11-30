@@ -11,7 +11,7 @@ use tree_sitter::Node;
 use super::mounts::Mounts;
 use super::py_scope::{from_imports, kwarg, Ctx, FromImport};
 use super::py_value::eval;
-use super::routes_py_util::{import_names, kind_of};
+use super::routes_py_util::{enclosing_fns, import_names, kind_of};
 use super::url::route_template;
 use super::{nodes_of_kind, text, HttpRoute, RouteHandler, Unit};
 
@@ -54,8 +54,9 @@ pub(super) struct Model<'a> {
     index: HashMap<&'a str, usize>,
     froms: Vec<Vec<FromImport>>,
     mods: Vec<HashMap<String, String>>,
-    /// receivers by (file, variable name)
-    recvs: HashMap<(usize, String), Recv>,
+    /// receivers by (file, enclosing function node id or None for module
+    /// level, variable name)
+    recvs: HashMap<(usize, Option<usize>, String), Recv>,
     /// blueprint nodes with their own prefix, in declaration order
     pub blueprints: Vec<(usize, String)>,
     pub registered: HashSet<usize>,
@@ -114,7 +115,8 @@ impl<'a> Model<'a> {
                     continue;
                 };
                 let name = text(unit, left).to_string();
-                if self.recvs.contains_key(&(fi, name.clone())) {
+                let scope = enclosing_fns(assign).first().copied();
+                if self.recvs.contains_key(&(fi, scope, name.clone())) {
                     continue;
                 }
                 let key = match kind {
@@ -133,7 +135,7 @@ impl<'a> Model<'a> {
                 if kind == Kind::Blueprint {
                     self.blueprints.push((node, own));
                 }
-                self.recvs.insert((fi, name), Recv { node, kind });
+                self.recvs.insert((fi, scope, name), Recv { node, kind });
             }
         }
     }
@@ -197,8 +199,16 @@ impl<'a> Model<'a> {
     }
 
     pub(super) fn recv_of(&self, fi: usize, expr: Node<'a>) -> Option<&Recv> {
-        let key = self.target(fi, expr)?;
-        self.recvs.get(&key)
+        let (file, name) = self.target(fi, expr)?;
+        if file == fi && expr.kind() == "identifier" {
+            // a variable declared in an enclosing function shadows the module one
+            for scope in enclosing_fns(expr) {
+                if let Some(r) = self.recvs.get(&(file, Some(scope), name.clone())) {
+                    return Some(r);
+                }
+            }
+        }
+        self.recvs.get(&(file, None, name))
     }
 
     pub(super) fn def_of(&self, fi: usize, expr: Node<'a>) -> Option<Def<'a>> {

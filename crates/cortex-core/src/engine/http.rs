@@ -46,7 +46,21 @@ impl Engine {
         routes.extend(detect_routes_py(&self.http_units(|l| l == Lang::Python)));
         routes.extend(detect_routes_go(&self.http_units(|l| l == Lang::Go)));
         routes.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
-        routes
+        // identical routes can come from one handler mounted twice; only
+        // routes at the same position can be equal, and a chained
+        // registration may interleave them
+        let mut out: Vec<HttpRoute> = Vec::with_capacity(routes.len());
+        for r in routes {
+            let seen = out
+                .iter()
+                .rev()
+                .take_while(|o| (&o.path, o.line, o.column) == (&r.path, r.line, r.column))
+                .any(|o| *o == r);
+            if !seen {
+                out.push(r);
+            }
+        }
+        out
     }
 }
 

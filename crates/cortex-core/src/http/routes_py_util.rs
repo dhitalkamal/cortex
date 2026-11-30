@@ -87,3 +87,17 @@ pub(super) fn make(
         framework: framework.to_string(),
     }
 }
+
+/// Ids of the functions around `node`, innermost first, so a name can be
+/// looked up in each enclosing function before the module level.
+pub(super) fn enclosing_fns(node: Node<'_>) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut cur = node.parent();
+    while let Some(n) = cur {
+        if n.kind() == "function_definition" {
+            out.push(n.id());
+        }
+        cur = n.parent();
+    }
+    out
+}
