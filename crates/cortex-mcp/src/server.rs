@@ -129,6 +129,11 @@ impl Server {
                 self.root.as_deref(),
                 self.cache_dir.as_ref(),
             ),
+            "map_report" => crate::cache_report::map_report_tool(
+                args,
+                self.root.as_deref(),
+                self.cache_dir.as_ref(),
+            ),
             "outline" => scope::outline(args, self.root.as_deref(), self.agent.outline()),
             "overview" => scope::overview(args, self.root.as_deref(), self.agent.overview()),
             "dependencies" => {
@@ -368,6 +373,10 @@ mod manifest_tests;
 #[cfg(test)]
 #[path = "server_tests_codemap.rs"]
 mod codemap_tests;
+
+#[cfg(test)]
+#[path = "server_tests_map_report.rs"]
+mod map_report_tests;
 
 #[cfg(test)]
 #[path = "server_tests_codemap_fresh.rs"]

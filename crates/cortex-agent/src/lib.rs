@@ -29,6 +29,8 @@ pub mod graph_layout;
 mod graph_script;
 mod lookup;
 pub mod manifest;
+mod map_report;
+mod map_report_lines;
 mod problems;
 mod problems_cycles;
 mod problems_edges;
@@ -41,6 +43,7 @@ pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
 pub use dead_code::DeadFinding;
 pub use entry_points::EntryPoint;
+pub use map_report::MAP_REPORT_MAX_CHARS;
 pub use problems::Problem;
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
