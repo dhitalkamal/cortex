@@ -31,6 +31,23 @@ impl<'a> Ctx<'a> {
     }
 }
 
+impl<'a> Ctx<'a> {
+    /// `unit` first, then the other files of its directory and package.
+    pub(crate) fn package_files(&self, unit: &'a Unit) -> Vec<&'a Unit> {
+        let mut out = vec![unit];
+        if let (Some(pkg), Some(files)) = (package_name(unit), self.by_dir.get(dir_of(&unit.path)))
+        {
+            out.extend(
+                files
+                    .iter()
+                    .copied()
+                    .filter(|u| u.path != unit.path && package_name(u) == Some(pkg)),
+            );
+        }
+        out
+    }
+}
+
 fn package_name(unit: &Unit) -> Option<&str> {
     let root = unit.tree.root_node();
     let mut cur = root.walk();

@@ -9,8 +9,22 @@ mod go_scope;
 mod go_value;
 mod js_scope;
 mod js_value;
+mod mounts;
 mod py_scope;
 mod py_value;
+mod routes_go;
+mod routes_go_chi;
+mod routes_go_imports;
+mod routes_go_reg;
+mod routes_js;
+mod routes_js_chain;
+mod routes_js_model;
+mod routes_next;
+mod routes_py;
+mod routes_py_deco;
+mod routes_py_django;
+mod routes_py_drf;
+mod routes_py_util;
 pub mod url;
 
 use tree_sitter::{Node, Tree};
@@ -18,6 +32,38 @@ use tree_sitter::{Node, Tree};
 pub use calls_go::detect_go;
 pub use calls_js::detect_js;
 pub use calls_py::detect_py;
+pub use routes_go::detect_routes_go;
+pub use routes_js::detect_routes_js;
+pub use routes_next::detect_next;
+pub use routes_py::detect_routes_py;
+
+/// One route a server registers. `path` is the file holding the registration;
+/// `line` and `column` are 1-based and point at the start of the registering
+/// expression (or the exported name, for file-based routing).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpRoute {
+    /// upper-case method, or "ANY" when every method is accepted
+    pub method: String,
+    /// the full path with every parameter written as `{}`, mount prefixes applied
+    pub path_template: String,
+    /// the named function serving the route, when it can be resolved
+    pub handler: Option<RouteHandler>,
+    pub path: String,
+    pub line: usize,
+    pub column: usize,
+    /// the framework the route was recognized by, e.g. "express" or "next-app"
+    pub framework: String,
+}
+
+/// Where a route's handler is defined. `line` and `column` are 1-based and
+/// point at the handler's name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RouteHandler {
+    pub name: String,
+    pub path: String,
+    pub line: usize,
+    pub column: usize,
+}
 
 /// One outgoing http call. `path` is the file it was found in; `line` and
 /// `column` are 1-based and point at the start of the call expression.

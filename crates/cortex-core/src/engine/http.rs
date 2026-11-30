@@ -1,33 +1,55 @@
-//! Engine side of http call detection: hands each loaded file's text and
-//! tree to its language's detector, then orders the result.
+//! Engine side of http detection: hands each loaded file's text and tree to
+//! its language's detector, then orders the result.
 
 use super::Engine;
-use crate::http::{detect_go, detect_js, detect_py, HttpCall, Unit};
+use crate::http::{
+    detect_go, detect_js, detect_next, detect_py, detect_routes_go, detect_routes_js,
+    detect_routes_py, HttpCall, HttpRoute, Unit,
+};
 use crate::lang::Lang;
 
 impl Engine {
+    fn http_units(&self, keep: fn(Lang) -> bool) -> Vec<Unit> {
+        let mut units: Vec<Unit> = self
+            .ids
+            .iter()
+            .filter_map(|(path, id)| {
+                let file = self.files.get(id)?;
+                keep(file.lang).then(|| Unit {
+                    path: path.clone(),
+                    text: file.rope.to_string(),
+                    tree: file.tree.clone(),
+                })
+            })
+            .collect();
+        units.sort_by(|a, b| a.path.cmp(&b.path));
+        units
+    }
+
     /// Every outgoing http call in the loaded files, ordered by path, line
     /// and column so the same project always gives the same list.
     pub fn http_calls(&self) -> Vec<HttpCall> {
-        let units = |keep: fn(Lang) -> bool| -> Vec<Unit> {
-            self.ids
-                .iter()
-                .filter_map(|(path, id)| {
-                    let file = self.files.get(id)?;
-                    keep(file.lang).then(|| Unit {
-                        path: path.clone(),
-                        text: file.rope.to_string(),
-                        tree: file.tree.clone(),
-                    })
-                })
-                .collect()
-        };
-        let mut calls = detect_js(&units(|l| {
-            matches!(l, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
-        }));
-        calls.extend(detect_py(&units(|l| l == Lang::Python)));
-        calls.extend(detect_go(&units(|l| l == Lang::Go)));
+        let mut calls = detect_js(&self.http_units(is_js));
+        calls.extend(detect_py(&self.http_units(|l| l == Lang::Python)));
+        calls.extend(detect_go(&self.http_units(|l| l == Lang::Go)));
         calls.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
         calls
     }
+
+    /// Every route the loaded files register, mounts applied, ordered by
+    /// path, line and column. Routes sharing a position keep their order of
+    /// registration (a chained `.get().post()`).
+    pub fn http_routes(&self) -> Vec<HttpRoute> {
+        let js = self.http_units(is_js);
+        let mut routes = detect_routes_js(&js);
+        routes.extend(detect_next(&js));
+        routes.extend(detect_routes_py(&self.http_units(|l| l == Lang::Python)));
+        routes.extend(detect_routes_go(&self.http_units(|l| l == Lang::Go)));
+        routes.sort_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
+        routes
+    }
+}
+
+fn is_js(lang: Lang) -> bool {
+    matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
 }

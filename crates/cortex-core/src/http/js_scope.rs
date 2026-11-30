@@ -89,7 +89,7 @@ fn clause_imports(unit: &Unit, clause: Node, source: &str, out: &mut Vec<Import>
 }
 
 /// The file a relative import specifier points at, if it is loaded.
-fn resolve_source<'a>(ctx: &Ctx<'a>, unit: &Unit, spec: &str) -> Option<&'a Unit> {
+pub(crate) fn resolve_source<'a>(ctx: &Ctx<'a>, unit: &Unit, spec: &str) -> Option<&'a Unit> {
     if !spec.starts_with('.') {
         return None;
     }

@@ -27,7 +27,7 @@ impl<'a> Ctx<'a> {
     /// The file a `from <dots><module> import` points at, if it is loaded.
     /// Absolute names try the importing file's own directory first, then any
     /// loaded file whose path ends with the module path.
-    fn resolve(&self, unit: &Unit, dots: usize, module: &str) -> Option<&'a Unit> {
+    pub(crate) fn resolve(&self, unit: &Unit, dots: usize, module: &str) -> Option<&'a Unit> {
         let rel: String = module.split('.').collect::<Vec<_>>().join("/");
         let mut dir: Vec<&str> = unit.path.split('/').collect();
         dir.pop();
@@ -95,14 +95,14 @@ fn top_assign<'a>(unit: &'a Unit, name: &str) -> Option<Node<'a>> {
     found
 }
 
-struct FromImport {
-    local: String,
-    imported: String,
-    dots: usize,
-    module: String,
+pub(crate) struct FromImport {
+    pub local: String,
+    pub imported: String,
+    pub dots: usize,
+    pub module: String,
 }
 
-fn from_imports(unit: &Unit) -> Vec<FromImport> {
+pub(crate) fn from_imports(unit: &Unit) -> Vec<FromImport> {
     let mut out = Vec::new();
     for stmt in nodes_of_kind(unit, "import_from_statement") {
         let Some(module) = stmt.child_by_field_name("module_name") else {
