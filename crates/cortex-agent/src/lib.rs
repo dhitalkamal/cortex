@@ -12,6 +12,10 @@ mod codemap_clusters;
 mod codemap_hubs;
 mod codemap_rollup;
 mod codemap_sections;
+mod dead_code;
+mod dead_code_facts;
+mod dead_code_files;
+mod dead_code_reach;
 mod entry_points;
 mod entry_points_django;
 mod entry_points_go;
@@ -31,6 +35,7 @@ mod walk;
 pub use agent::Agent;
 pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
+pub use dead_code::DeadFinding;
 pub use entry_points::EntryPoint;
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,

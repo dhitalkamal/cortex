@@ -71,6 +71,7 @@ mod bound_uses;
 mod callees;
 mod callers;
 mod callers_infer;
+mod enclosing;
 mod extract_call_ret;
 mod extract_check;
 mod extract_decl;
