@@ -105,7 +105,7 @@ mod syntax_goto;
 /// use.
 struct LangState {
     language: Language,
-    query: Query,
+    query: symbols::TagsQuery,
     bindings: Query,
     returns: Query,
     value_bindings: Query,
@@ -183,7 +183,7 @@ impl Engine {
             lang.tags_query(),
             crate::member_refs::extra_patterns(lang)
         );
-        let query = Query::new(&language, &tags).expect("valid tags query");
+        let query = symbols::TagsQuery::new(&language, &tags).expect("valid tags query");
         let bindings = Query::new(&language, lang.bindings_query()).expect("valid bindings query");
         let returns = Query::new(&language, lang.returns_query()).expect("valid returns query");
         let value_bindings =

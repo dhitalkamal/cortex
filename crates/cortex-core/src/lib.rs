@@ -19,6 +19,7 @@ mod ts_assert;
 mod ts_builtins;
 mod ts_default;
 mod ts_dom_names;
+mod ts_dynamic;
 mod ts_infer_scope;
 mod ts_lib_names;
 #[macro_use]
@@ -50,6 +51,7 @@ mod symbol_lang;
 mod symbol_meta;
 pub mod symbols;
 pub mod tags;
+mod tags_query;
 mod test_globals;
 mod ts_ns;
 mod ts_refs;

@@ -189,7 +189,8 @@ impl Engine {
                 occurrences.push(def.clone());
             }
             for u in self.graph.usages(def) {
-                if seen.insert((u.file, u.start_byte)) {
+                // a use under a renamed dynamic binding keeps its local name
+                if u.name == def.name && seen.insert((u.file, u.start_byte)) {
                     occurrences.push(u);
                 }
             }

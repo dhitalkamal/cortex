@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use ropey::Rope;
-use tree_sitter::{Query, Tree};
+use tree_sitter::Tree;
 
 use crate::symbols;
 use crate::types::{FileId, Symbol};
@@ -36,7 +36,7 @@ fn snap_to_item(tree: &Tree, lo: usize, hi: usize) -> (usize, usize) {
 /// and shift symbols after it by the edit's byte delta.
 #[allow(clippy::too_many_arguments)]
 pub fn reindex(
-    query: &Query,
+    query: &symbols::TagsQuery,
     old_tree: &Tree,
     new_tree: &Tree,
     rope: &Rope,

@@ -14,7 +14,12 @@ use crate::walk::Up;
 
 /// name -> import specifier for every `import * as name from "spec"` of a
 /// file, read from the top-level import statements. Empty for other languages.
-pub(crate) fn namespace_imports(lang: Lang, root: Node, rope: &Rope) -> HashMap<String, String> {
+pub(crate) fn namespace_imports(
+    lang: Lang,
+    root: Node,
+    rope: &Rope,
+    dynamic: bool,
+) -> HashMap<String, String> {
     if !matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
         return HashMap::new();
     }
@@ -43,6 +48,9 @@ pub(crate) fn namespace_imports(lang: Lang, root: Node, rope: &Rope) -> HashMap<
                 }
             }
         }
+    }
+    if dynamic {
+        crate::ts_dynamic::namespace_bindings(root, rope, &mut out);
     }
     out
 }
@@ -107,6 +115,19 @@ pub(crate) fn filter_capture<'t>(
     let js_like = matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript);
     if !js_like {
         return Capture::Keep(None);
+    }
+    // a dynamic import records its module; a name it binds is an import,
+    // not a local or a module constant
+    if capture.starts_with("import.dyn") {
+        return match crate::ts_dynamic::module_of(capture, node, rope) {
+            Some(module) => Capture::Keep(Some(module)),
+            None => Capture::Skip,
+        };
+    }
+    if matches!(capture, "def.binding" | "def.const")
+        && crate::ts_dynamic::binding_module(node, rope).is_some()
+    {
+        return Capture::Skip;
     }
     let ns_capture = matches!(capture, "ref.nsmember" | "ref.nstype");
     // every check below reads the parent: look it up once

@@ -282,6 +282,15 @@ impl<'g> Index<'g> {
         {
             return imports.to_vec();
         }
+        // a renamed dynamic binding (`{ b: c }`) looks up the exported name
+        let renamed;
+        let candidates = match imports.iter().find_map(|i| i.container.as_deref()) {
+            Some(orig) if js_like => {
+                renamed = self.defs.get(&(family(lang), orig));
+                renamed.map_or(&[][..], Vec::as_slice)
+            }
+            _ => candidates,
+        };
         // everything below depends only on the referencing file and the name,
         // so the many references to one imported name share one answer
         // (rust's re-export walk also reads the reference, so it is left out)

@@ -293,7 +293,8 @@ fn per_symbol(g: &Graph, out: &mut Vec<Diagnostic>) {
                     && !is_rust_method_trait(g, s)
                     && !hints.may_be_method_trait(g, &index, s)
                     && s.name != "*"
-                    && s.name != "!" =>
+                    && s.name != "!"
+                    && s.name != crate::ts_dynamic::MARKER =>
             {
                 out.push(diag(
                     s,
