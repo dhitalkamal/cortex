@@ -17,6 +17,8 @@ pub mod graph_layout;
 mod graph_script;
 mod lookup;
 pub mod manifest;
+mod map_interim;
+pub mod map_page;
 pub mod types;
 mod walk;
 

@@ -1,0 +1,6 @@
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: #f7f7f9; color: #1c1c1e; font: 13px system-ui, sans-serif; }
+#graph { position: fixed; inset: 0; }
+@media (prefers-color-scheme: dark) {
+  body { background: #101114; color: #e6e6ea; }
+}

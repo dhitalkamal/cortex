@@ -12,7 +12,7 @@ pub fn hints(name: &str) -> Value {
         | "subtypes" | "supertypes" | "goto_definition" | "dependencies" | "diagnostics"
         | "quick_fixes" | "source" => (true, false, true),
         // artifacts go to the cache dir, rebuilt the same way each time
-        "load_project" | "codemap" => (false, false, true),
+        "load_project" | "codemap" | "map_page" => (false, false, true),
         // same text twice leaves the same state
         "open_file" => (false, false, true),
         // each call edits the in-memory copy again
