@@ -24,7 +24,8 @@ pub(crate) fn dead_files(
             let Some(path) = agent.engine.path_of(*f) else {
                 return false;
             };
-            tongue_of(&path).is_some()
+            // go files in a package never import each other
+            tongue_of(&path).is_some_and(|t| t != Tongue::Go)
                 && !facts.is_entry_file(&path)
                 && !facts.is_test(&path)
                 && !facts.is_config_or_root(&path)
