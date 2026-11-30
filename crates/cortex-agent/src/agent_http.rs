@@ -1,7 +1,7 @@
 //! Http calls and routes for the agent: the engine's results narrowed to one
 //! project root.
 
-use cortex_core::http::{HttpCall, HttpRoute};
+use cortex_core::http::{link, HttpCall, HttpLinks, HttpRoute};
 
 use crate::agent::Agent;
 
@@ -20,5 +20,16 @@ impl Agent {
         let mut routes = self.engine.http_routes();
         routes.retain(|r| r.path.starts_with(root));
         routes
+    }
+
+    /// Calls matched to routes, both from loaded files under `root`.
+    pub fn http_links(&self, root: &str) -> HttpLinks {
+        link(&self.http_calls(root), &self.http_routes(root))
+    }
+
+    /// Calls from this agent under `root` matched to the routes of a backend
+    /// agent under `backend_root`.
+    pub fn http_links_across(&self, root: &str, backend: &Agent, backend_root: &str) -> HttpLinks {
+        link(&self.http_calls(root), &backend.http_routes(backend_root))
     }
 }

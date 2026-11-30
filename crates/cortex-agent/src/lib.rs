@@ -24,7 +24,7 @@ mod walk;
 pub use agent::Agent;
 pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
-pub use cortex_core::http::{HttpCall, HttpRoute, RouteHandler};
+pub use cortex_core::http::{HttpCall, HttpLink, HttpLinks, HttpRoute, RouteHandler};
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
     SymbolContext, SymbolSummary,
