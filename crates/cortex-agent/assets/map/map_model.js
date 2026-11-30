@@ -14,8 +14,26 @@ function makeNode(n, isFile) {
   return {
     id: n.id, kind: String(n.kind), name: String(n.name == null ? n.id : n.name),
     path: path, line: n.line, isFile: isFile, file: n.id, group: '', color: '#888',
-    fanSet: new Set(), fanIn: 0, val: 1, expanded: false, symbols: []
+    fanSet: new Set(), fanIn: 0, val: 1, expanded: false, symbols: [], gnode: null
   };
+}
+
+// one node per group in big-repo mode; its size grows with the file count
+function makeGroupNodes(defs, nodes, colorOf) {
+  return defs.map(function (d) {
+    var g = {
+      id: 'group:' + d.name, kind: 'group', name: d.name, path: d.name, line: 0,
+      isFile: false, isGroup: true, file: '', group: d.name,
+      color: colorOf.get(d.name) || '#888', count: d.count, files: [],
+      fanSet: new Set(), fanIn: 0, val: 1 + 2 * Math.sqrt(d.count),
+      expanded: false, symbols: []
+    };
+    d.files.forEach(function (id) {
+      var f = nodes.get(id);
+      if (f) { f.gnode = g; g.files.push(f); }
+    });
+    return g;
+  });
 }
 
 function clusterNames(raw) {
@@ -83,6 +101,12 @@ function buildModel(raw) {
     nodes.set(n.id, gn);
     files.push(gn);
   });
+  var mode = chooseMode(files.length);
+  var groupDefs = mode === 'groups' ? buildGroups(raw) : [];
+  if (mode === 'groups') {
+    var gof = groupOf(groupDefs);
+    files.forEach(function (f) { f.group = gof(f.id) || f.group; });
+  }
   rawById.forEach(function (n, id) {
     var f = nodes.get(owner.get(id));
     if (n.kind === 'file' || !f) { return; }
@@ -99,6 +123,7 @@ function buildModel(raw) {
   var colorOf = new Map();
   groups.forEach(function (g, i) { colorOf.set(g, PALETTE[i % PALETTE.length]); });
   nodes.forEach(function (gn) { gn.color = colorOf.get(gn.group) || '#888'; });
+  var groupNodes = makeGroupNodes(groupDefs, nodes, colorOf);
 
   var edges = [];
   raw.edges.forEach(function (e) {
@@ -112,5 +137,8 @@ function buildModel(raw) {
     gn.fanIn = gn.fanSet.size;
     gn.val = gn.isFile ? 1 + gn.fanIn : 0.5 + 0.5 * gn.fanIn;
   });
-  return { nodes: nodes, files: files, groups: groups, colorOf: colorOf, edges: edges };
+  return {
+    nodes: nodes, files: files, groups: groups, colorOf: colorOf, edges: edges,
+    mode: mode, groupNodes: groupNodes
+  };
 }

@@ -9,9 +9,18 @@
   var shown = [];
   var matches = null;
   var reached = null;
+  var reachedGroups = new Set();
+  var gstate = { expanded: [] };
+  var groupById = new Map();
+  model.groupNodes.forEach(function (g) { groupById.set(g.id, g); });
   var fitted = false;
   var ownMarks = problemMarks(data);
   var liftedMarks = liftMarks(ownMarks, fileOf);
+  // computed once: a group node shows the marks of all its files
+  var groupMarks = liftMarks(liftedMarks, function (id) {
+    var f = model.nodes.get(id);
+    return f && f.gnode ? f.gnode.id : id;
+  });
   var entrySet = new Set(data.entry_points);
   // keyed by the raw ends (expanded symbols) and by their files (collapsed)
   var cycleKeys = new Set();
@@ -30,15 +39,18 @@
   // a collapsed file shows its symbols' marks, an expanded node only its own
   function markOf(n) {
     if (!state.problems) { return null; }
+    if (n.isGroup) { return topMark(groupMarks[n.id]); }
     return topMark((n.isFile && !n.expanded ? liftedMarks : ownMarks)[n.id]);
   }
 
-  function lit(n) { return !reached || reached.has(n.file); }
+  function lit(n) { return !reached || (n.isGroup ? reachedGroups.has(n.id) : reached.has(n.file)); }
 
-  function linkLit(l) { return !reached || (reached.has(fileOf(endId(l.source))) && reached.has(fileOf(endId(l.target)))); }
+  function reachedEnd(id) { return groupById.has(id) ? reachedGroups.has(id) : reached.has(fileOf(id)); }
+
+  function linkLit(l) { return !reached || (reachedEnd(endId(l.source)) && reachedEnd(endId(l.target))); }
 
   function inCycle(l) {
-    return state.problems && l.kind !== 'contains' &&
+    return state.problems && cycleKeys.size > 0 && l.kind !== 'contains' &&
       cycleKeys.has(JSON.stringify([endId(l.source), endId(l.target)]));
   }
 
@@ -59,6 +71,7 @@
   function linkWidth(l) {
     if (l.kind === 'contains') { return 0.15; }
     var w = l.confidence === 'possible' ? 0.25 : 0.7;
+    if (l.grouped) { w = Math.min(4, w + 0.35 * Math.log2(l.evidence.length)); }
     return inCycle(l) ? w + 0.5 : w;
   }
 
@@ -88,6 +101,12 @@
     state.entry = id;
     var edges = model.edges.map(function (x) { return { from: x.e.from, to: x.e.to, kind: x.kind }; });
     reached = id ? new Set(reachableFrom(id, edges, fileOf)) : null;
+    reachedGroups = new Set();
+    if (reached) {
+      model.groupNodes.forEach(function (g) {
+        if (g.files.some(function (f) { return reached.has(f.id); })) { reachedGroups.add(g.id); }
+      });
+    }
     render();
   }
 
@@ -95,7 +114,32 @@
     if (shown.length > 0) { graph.zoomToFit(600); }
   }
 
+  function syncGroups() {
+    var open = new Set(gstate.expanded);
+    model.groupNodes.forEach(function (g) { g.expanded = open.has(g.name); });
+  }
+
+  function expandOne(g) {
+    if (g.expanded) { return; }
+    placeGroupFiles(g);
+    gstate = expandGroup(gstate, g.name);
+    g.expanded = true;
+  }
+
+  function expandAll() {
+    model.groupNodes.forEach(expandOne);
+    render();
+  }
+
+  function collapseAll() {
+    model.groupNodes.forEach(function (g) { if (g.expanded) { settleGroupNode(g); } });
+    gstate = { expanded: [] };
+    syncGroups();
+    render();
+  }
+
   function toggle(n) {
+    if (n && n.isGroup) { expandOne(n); render(); return; }
     if (!n || !n.isFile) { return; }
     n.expanded = !n.expanded;
     if (n.expanded) {
@@ -130,10 +174,11 @@
     shown = visibleNodes(model);
     var links = buildLinks(model, state);
     restyle();
+    graph.cooldownTicks(shown.length > 1000 ? 150 : Infinity);
     graph.graphData({ nodes: shown, links: links });
     document.body.dataset.problems = String(shown.filter(function (n) { return markOf(n); }).length);
     document.body.dataset.reached = String(reached ? shown.filter(lit).length : 0);
-    document.body.dataset.mode = 'files';
+    document.body.dataset.mode = shown.some(function (n) { return n.isGroup; }) ? 'groups' : 'files';
     document.body.dataset.nodes = String(shown.length);
     document.body.dataset.links = String(links.length);
   }
@@ -144,7 +189,13 @@
     if (state.query) {
       matches = new Set();
       model.nodes.forEach(function (n, id) {
-        if ((n.name + '\n' + n.path).toLowerCase().indexOf(state.query) >= 0) { matches.add(id); }
+        if ((n.name + '\n' + n.path).toLowerCase().indexOf(state.query) >= 0) {
+          matches.add(id);
+          if (n.gnode) { matches.add(n.gnode.id); }
+        }
+      });
+      model.groupNodes.forEach(function (g) {
+        if (g.name.toLowerCase().indexOf(state.query) >= 0) { matches.add(g.id); }
       });
     }
     graph.nodeColor(nodeColor);
@@ -180,6 +231,10 @@
     var entry = document.getElementById('map-entry');
     if (entry) { entry.addEventListener('change', function () { selectEntry(entry.value); }); }
     document.getElementById('map-reset').addEventListener('click', resetCamera);
+    var ex = document.getElementById('map-expand-all');
+    var co = document.getElementById('map-collapse-all');
+    if (ex) { ex.disabled = model.mode !== 'groups'; ex.addEventListener('click', expandAll); }
+    if (co) { co.disabled = model.mode !== 'groups'; co.addEventListener('click', collapseAll); }
   }
 
   paintSwatches(dark);

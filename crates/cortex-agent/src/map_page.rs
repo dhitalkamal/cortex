@@ -22,6 +22,12 @@
 //! - `clusters`: `[{name, files: [id]}]`, colors files by cluster name instead
 //!   of by folder.
 //!
+//! Size modes: up to 1500 file nodes the page starts with one node per file.
+//! Above that it starts with one node per group (the `clusters` entries, else
+//! folders) with links aggregated per group pair, and a click expands a group
+//! into its files. `document.body.dataset.mode` is "groups" while any group
+//! node is visible, else "files".
+//!
 //! Unknown sections are ignored but still embedded. The output has no
 //! timestamps or randomness, so equal input gives equal bytes. Text from the
 //! data reaches the page only through textContent, never innerHTML.
@@ -34,11 +40,12 @@ const CSS: &str = include_str!("../assets/map/map.css");
 const LIB: &str = include_str!("../assets/vendor/3d-force-graph.min.js");
 const MARKUP: &str = include_str!("../assets/map/map.html");
 // Order matters: the scripts share one scope and later files call earlier ones.
-const SCRIPTS: [&str; 6] = [
+const SCRIPTS: [&str; 7] = [
     include_str!("../assets/map/map_data.js"),
     include_str!("../assets/map/map_model.js"),
     include_str!("../assets/map/map_links.js"),
     include_str!("../assets/map/map_flow.js"),
+    include_str!("../assets/map/map_groups.js"),
     include_str!("../assets/map/map_ui.js"),
     include_str!("../assets/map/map_view.js"),
 ];

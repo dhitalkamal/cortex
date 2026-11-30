@@ -35,6 +35,7 @@ function setTip(text) {
 
 function describeLink(l) {
   if (l.kind === 'contains') { return 'contains'; }
+  if (l.grouped) { return l.kind + ' ' + l.evidence.length; }
   var ev = l.evidence[0];
   if (!ev) { return l.kind + ' ' + l.confidence; }
   var text = l.kind + ' ' + l.confidence + ' ' + ev.path + ':' + ev.line + ':' + ev.column;
@@ -44,6 +45,7 @@ function describeLink(l) {
 }
 
 function describeNode(n) {
+  if (n.isGroup) { return 'group ' + n.name + '\n' + n.count + ' files'; }
   var where = n.isFile ? n.path : n.path + ':' + n.line;
   return n.kind + ' ' + where + '\nfan-in ' + n.fanIn;
 }
@@ -73,12 +75,15 @@ function fillEntries(options) {
 function fillGroups(model) {
   var host = document.getElementById('map-groups');
   if (!host) { return; }
-  model.groups.forEach(function (g) {
+  // thousands of groups in big mode: list a few, the rest is a count
+  var listed = model.groups.slice(0, 40);
+  if (model.groups.length > 40) { listed.push('+' + (model.groups.length - 40) + ' more'); }
+  listed.forEach(function (g) {
     var row = document.createElement('span');
     row.className = 'item';
     var sw = document.createElement('i');
     sw.className = 'sw';
-    sw.style.background = model.colorOf.get(g);
+    sw.style.background = model.colorOf.get(g) || '#888';
     row.appendChild(sw);
     row.appendChild(document.createTextNode(g));
     host.appendChild(row);
