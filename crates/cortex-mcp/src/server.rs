@@ -228,6 +228,7 @@ impl Server {
             }
             "source" => Ok(self.agent.source(self.file(args)?)),
             "save" => self.save(args),
+            "http_links" => crate::http_links::run(&self.agent, args),
             other => Err(format!("unknown tool: {other}")),
         }
     }
@@ -436,3 +437,7 @@ mod rename_unverified_tests;
 #[cfg(test)]
 #[path = "server_tests_protocol.rs"]
 mod protocol_tests;
+
+#[cfg(test)]
+#[path = "server_tests_http.rs"]
+mod http_tests;

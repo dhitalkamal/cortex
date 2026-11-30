@@ -24,7 +24,18 @@ impl Agent {
 
     /// Calls matched to routes, both from loaded files under `root`.
     pub fn http_links(&self, root: &str) -> HttpLinks {
-        link(&self.http_calls(root), &self.http_routes(root))
+        self.http_links_in(root, root)
+    }
+
+    /// Calls from loaded files under `calls_root` matched to the routes of
+    /// loaded files under `routes_root`.
+    pub fn http_links_in(&self, calls_root: &str, routes_root: &str) -> HttpLinks {
+        link(&self.http_calls(calls_root), &self.http_routes(routes_root))
+    }
+
+    /// Whether any loaded file lives under `root`.
+    pub fn has_files_under(&self, root: &str) -> bool {
+        self.engine.has_path_under(root)
     }
 
     /// Calls from this agent under `root` matched to the routes of a backend
