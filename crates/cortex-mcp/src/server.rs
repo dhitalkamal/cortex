@@ -124,6 +124,9 @@ impl Server {
                 self.write_manifest(&root);
                 Ok(format!("loaded {n} files from {root}"))
             }
+            "affected" => {
+                crate::compact_affected::affected_tool(&self.agent, self.root.as_deref(), args)
+            }
             "explain" => {
                 crate::compact_explain::explain_tool(&self.agent, self.root.as_deref(), args)
             }
@@ -453,3 +456,7 @@ mod explain_tests;
 #[cfg(test)]
 #[path = "server_tests_path.rs"]
 mod path_tests;
+
+#[cfg(test)]
+#[path = "server_tests_affected.rs"]
+mod affected_tests;

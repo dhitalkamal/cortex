@@ -8,6 +8,7 @@ mod args;
 mod cache;
 mod cli;
 mod compact;
+mod compact_affected;
 mod compact_explain;
 mod compact_flow;
 mod compact_path;

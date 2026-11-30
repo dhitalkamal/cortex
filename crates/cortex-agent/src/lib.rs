@@ -1,6 +1,8 @@
 //! The AI-native surface over the Cortex engine — the same semantic graph the
 //! human window renders, exposed as agent-callable tools. See VISION.md.
 
+mod affected;
+mod affected_types;
 pub mod agent;
 mod agent_edit;
 mod agent_load;
@@ -28,6 +30,7 @@ mod route;
 pub mod types;
 mod walk;
 
+pub use affected_types::{Affected, AffectedFile, AffectedNode};
 pub use agent::Agent;
 pub use code_graph_types::{CodeGraph, Confidence, Edge, EdgeKind, Node};
 pub use codemap_clusters::Cluster;

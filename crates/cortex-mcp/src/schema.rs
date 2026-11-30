@@ -112,6 +112,23 @@ fn explain_schema() -> Value {
     })
 }
 
+/// Input of `affected`: the node by id, or by file with an optional symbol
+/// and line, plus the possible-edge switch, depth and node caps.
+fn affected_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "file of the node; without symbol the file itself" },
+            "symbol": { "type": "string", "description": "name of the definition whose dependents to find" },
+            "line": { "type": "integer", "description": "1-based definition line, to pick among same-named defs" },
+            "id": { "type": "string", "description": "exact node id (path#name@line), instead of path and symbol" },
+            "include_possible": { "type": "boolean", "description": "also walk name-only member matches, labelled possible (default false)" },
+            "max_depth": { "type": "integer", "minimum": 1, "description": "how many hops away to look, default 5" },
+            "max_nodes": { "type": "integer", "minimum": 1, "description": "nodes listed, deepest dropped first, default 200" }
+        }
+    })
+}
+
 /// Input of `path`: both ends by id, or by file with a symbol and line.
 fn path_schema() -> Value {
     json!({
@@ -189,6 +206,11 @@ pub fn tool_schemas() -> Vec<Value> {
             "explain",
             "One-card briefing on a function, method, type or file: signature, who uses it (grouped by file), what it uses, who imports it, and its supertypes and subtypes, each with its evidence site and a confidence breakdown. Possible (name-only) edges are hidden and counted unless include_possible. Output is compact by default: plain lines (format=\"json\" for full JSON).",
             with_format(explain_schema()),
+        ),
+        tool(
+            "affected",
+            "Blast radius of a change: every function, type or file that depends on a node, directly or transitively, through calls, references, imports and inherits, grouped by file with its depth and first-hop evidence. Possible (name-only) edges are not walked unless include_possible; a hint counts what they would add. Output is compact by default: a header and one line per node (format=\"json\" for full JSON).",
+            with_format(affected_schema()),
         ),
         tool(
             "path",
