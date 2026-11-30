@@ -39,6 +39,7 @@ pub mod graph_layout;
 mod graph_script;
 mod lookup;
 pub mod manifest;
+mod map_data;
 mod map_interim;
 pub mod map_page;
 mod map_report;
