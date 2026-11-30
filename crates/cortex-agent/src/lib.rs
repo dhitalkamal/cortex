@@ -12,6 +12,14 @@ mod codemap_clusters;
 mod codemap_hubs;
 mod codemap_rollup;
 mod codemap_sections;
+mod entry_points;
+mod entry_points_django;
+mod entry_points_go;
+mod entry_points_manifest;
+mod entry_points_python;
+mod entry_points_rust;
+mod entry_points_scan;
+mod entry_points_ts;
 mod graph_html;
 pub mod graph_layout;
 mod graph_script;
@@ -23,6 +31,7 @@ mod walk;
 pub use agent::Agent;
 pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
+pub use entry_points::EntryPoint;
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
     SymbolContext, SymbolSummary,

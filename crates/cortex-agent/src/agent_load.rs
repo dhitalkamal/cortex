@@ -23,6 +23,10 @@ impl Agent {
     /// does filesystem I/O; the engine itself stays a VFS. After this, queries
     /// like find-usages and the dependency graph see the whole program.
     pub fn load_project(&mut self, root: &str) -> usize {
+        let root_dir = root.trim_end_matches('/').to_string();
+        if !self.roots.contains(&root_dir) {
+            self.roots.push(root_dir);
+        }
         let mut files = Vec::new();
         crate::walk::collect_sources(std::path::Path::new(root), &mut files);
         // fingerprint the texts as read, before load_files takes them

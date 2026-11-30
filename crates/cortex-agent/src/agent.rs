@@ -17,6 +17,9 @@ pub struct Agent {
     /// fingerprint of each file's text as last read from or written to disk;
     /// `save` compares against it (see agent_save.rs)
     pub(crate) baselines: HashMap<FileId, u64>,
+    /// directories given to `load_project`, without a trailing `/`; entry
+    /// point detection reads manifests from disk under them
+    pub(crate) roots: Vec<String>,
 }
 
 impl Agent {
@@ -24,6 +27,7 @@ impl Agent {
         Self {
             engine: Engine::new(),
             baselines: HashMap::new(),
+            roots: Vec::new(),
         }
     }
 
