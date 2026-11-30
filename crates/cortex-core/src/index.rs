@@ -15,6 +15,8 @@ use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 mod fxmap;
 mod imported;
+mod links;
+pub use links::ImportLinks;
 mod members;
 mod py_inherit;
 mod resolve;

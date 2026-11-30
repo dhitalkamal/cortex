@@ -7,6 +7,9 @@ mod agent_load;
 mod agent_member;
 mod agent_nav;
 mod agent_save;
+mod code_graph;
+mod code_graph_edges;
+mod code_graph_types;
 pub mod codemap;
 mod codemap_clusters;
 mod codemap_hubs;
@@ -21,6 +24,7 @@ pub mod types;
 mod walk;
 
 pub use agent::Agent;
+pub use code_graph_types::{CodeGraph, Confidence, Edge, EdgeKind, Node};
 pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
 pub use types::{

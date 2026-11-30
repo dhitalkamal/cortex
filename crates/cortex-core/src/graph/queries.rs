@@ -237,6 +237,6 @@ impl Graph {
 
 /// the name an import brings in from its module: the exported name behind a
 /// renamed dynamic binding, else the local one
-fn imported_name(imp: &Symbol) -> &str {
+pub(crate) fn imported_name(imp: &Symbol) -> &str {
     imp.container.as_deref().unwrap_or(&imp.name)
 }

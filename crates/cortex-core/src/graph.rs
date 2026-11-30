@@ -7,6 +7,7 @@ use crate::tsconfig::PathAliases;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 mod queries;
+pub(crate) use queries::imported_name;
 
 /// The semantic graph. Symbols are stored per file so an edit replaces exactly
 /// one file's slice — the incremental-update primitive. Resolution is

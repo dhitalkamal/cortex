@@ -39,7 +39,7 @@ fn binding_name<'t>(value: Node<'t>) -> Option<Node<'t>> {
 }
 
 /// The name node of `n` when `n` is a definition boundary.
-fn def_name<'t>(n: Node<'t>) -> Option<Node<'t>> {
+pub(crate) fn def_name<'t>(n: Node<'t>) -> Option<Node<'t>> {
     if is_def_kind(n.kind()) {
         return n.child_by_field_name("name");
     }

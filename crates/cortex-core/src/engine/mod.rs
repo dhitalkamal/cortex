@@ -68,6 +68,8 @@ fn runner_config(path: &str) -> Option<(String, String)> {
 }
 
 mod bound_uses;
+mod code_links;
+pub use code_links::{FileShape, InheritLink};
 mod callees;
 mod callers;
 mod callers_infer;
