@@ -1,3 +1,19 @@
+/// module-level values: top-level const, let and var (exported or not) and
+/// every name bound by a top-level destructuring. one def per name; function
+/// values are dropped in ts_ns::filter_capture. shared by all four grammars.
+macro_rules! module_consts {
+    () => {
+        "(program (_ (variable_declarator name: (identifier) @def.const)))\n\
+         (program (export_statement (_ (variable_declarator name: (identifier) @def.const))))\n\
+         (program (_ (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @def.const))))\n\
+         (program (export_statement (_ (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @def.const)))))\n\
+         (program (_ (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @def.const)))))\n\
+         (program (export_statement (_ (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @def.const))))))\n\
+         (program (_ (variable_declarator name: (array_pattern (identifier) @def.const))))\n\
+         (program (export_statement (_ (variable_declarator name: (array_pattern (identifier) @def.const)))))"
+    };
+}
+
 /// shared typescript tags query, a macro so it can be used inside concat!.
 macro_rules! ts_tags {
     () => {

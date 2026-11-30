@@ -12,7 +12,6 @@ impl Agent {
     /// Rename through the engine: the agent supplies a position and a new name,
     /// the engine resolves the symbol and rewrites exactly its occurrences.
     pub fn rename(&mut self, file: FileId, byte: usize, new_name: &str) -> EditReport {
-        let mut changed: BTreeSet<String> = BTreeSet::new();
         let mut unverified_uses = vec![];
         // a cursor on a member use renames the def that use reaches
         let (file, byte) = match self.engine.graph().symbol_at(file, byte) {
@@ -23,16 +22,17 @@ impl Agent {
         };
         if let Some(def) = self.def_at(file, byte) {
             unverified_uses = self.unverified_uses(&def);
-            self.record_path(&mut changed, def.file);
-            for u in self.engine.graph().usages(&def) {
-                self.record_path(&mut changed, u.file);
-            }
         }
         let r = self.engine.apply(Intent::Rename {
             file,
             byte,
             to: new_name.to_string(),
         });
+        // the engine's own edit list, so the report cannot drift from the edits
+        let mut changed: BTreeSet<String> = BTreeSet::new();
+        for f in &r.touched {
+            self.record_path(&mut changed, *f);
+        }
         EditReport {
             applied: r.occurrences > 0,
             occurrences: r.occurrences,

@@ -61,6 +61,7 @@ impl<'g> Index<'g> {
             .copied()
             .filter(|d| {
                 d.scope.is_none()
+                    && (d.exported || !js_like)
                     && d.file != reference.file
                     && (!precise || target_files.contains(&d.file))
             })

@@ -414,6 +414,17 @@ pub fn extract_range(
     out.retain(|s| {
         s.kind != SymbolKind::Binding || !named_defs.contains(&(s.start_byte, s.end_byte))
     });
+    // js/ts: a top-level def named in a local export list is exported too
+    if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
+        let named = crate::ts_default::local_export_names(tree, rope);
+        if !named.is_empty() {
+            for s in out.iter_mut() {
+                if s.role == SymbolRole::Def && s.scope.is_none() && named.contains(&s.name) {
+                    s.exported = true;
+                }
+            }
+        }
+    }
     // pytest fixture requests sit on the parameter's own name, so they join
     // after the dedupes above that would drop a use at a def's range
     out.extend(fixture_uses);

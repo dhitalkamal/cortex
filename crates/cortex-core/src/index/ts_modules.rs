@@ -28,6 +28,11 @@ impl<'g> Index<'g> {
         found
     }
 
+    /// whether import specifier `spec` written in `file` names `target`
+    pub fn specifier_reaches(&self, file: FileId, spec: &str, target: FileId) -> bool {
+        self.module_files(file, spec).contains(&target)
+    }
+
     /// the loaded files an import specifier points at
     pub(super) fn module_files(&self, file: FileId, spec: &str) -> Rc<HashSet<FileId>> {
         if let Some(hit) = self
@@ -80,6 +85,7 @@ impl<'g> Index<'g> {
             .copied()
             .filter(|d| {
                 d.scope.is_none()
+                    && d.exported
                     && d.kind != SymbolKind::Method
                     && dirs
                         .iter()
@@ -130,7 +136,12 @@ fn module_level<'g>(candidates: &[&'g Symbol], files: &HashSet<FileId>) -> Vec<&
     candidates
         .iter()
         .copied()
-        .filter(|d| d.scope.is_none() && d.kind != SymbolKind::Method && files.contains(&d.file))
+        .filter(|d| {
+            d.scope.is_none()
+                && d.exported
+                && d.kind != SymbolKind::Method
+                && files.contains(&d.file)
+        })
         .collect()
 }
 

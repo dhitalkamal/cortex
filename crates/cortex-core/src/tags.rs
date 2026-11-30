@@ -112,6 +112,8 @@ pub fn tags_query(lang: Lang) -> &'static str {
              ((augmented_assignment left: (identifier) @_n right: [(list (string) @ref.string) (tuple (string) @ref.string)]) (#eq? @_n \"__all__\"))"
         }
         Lang::TypeScript => concat!(
+            module_consts!(),
+            "\n",
             ts_tags!(),
             "\n",
             ts_params!(),
@@ -124,6 +126,8 @@ pub fn tags_query(lang: Lang) -> &'static str {
         // are usages of the component; closing tags are skipped so a
         // paired element is counted once.
         Lang::Tsx => concat!(
+            module_consts!(),
+            "\n",
             ts_tags!(),
             "\n",
             ts_params!(),
@@ -176,6 +180,8 @@ pub fn tags_query(lang: Lang) -> &'static str {
         // javascript shares the typescript binding and ref model; its grammar
         // has no type nodes and bare identifiers in formal_parameters
         Lang::JavaScript => concat!(
+            module_consts!(),
+            "\n",
             js_tags!(),
             "\n",
             js_params!(),

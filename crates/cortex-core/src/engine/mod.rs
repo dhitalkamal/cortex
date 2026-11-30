@@ -95,6 +95,8 @@ mod mutate;
 mod path_goto;
 mod quickfix_types;
 mod refactor;
+mod rename_alias;
+mod rename_shorthand;
 mod self_keyword;
 mod syntax_goto;
 
