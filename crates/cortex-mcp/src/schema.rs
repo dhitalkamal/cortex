@@ -115,6 +115,11 @@ pub fn tool_schemas() -> Vec<Value> {
             }),
         ),
         tool(
+            "map_page",
+            "Write MAP.html to the cache dir: a self-contained 3D force graph of the project's files and their dependencies that opens offline in a browser. Returns the path and a summary line.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool(
             "load_project",
             "Load an entire project from a directory: index every source file so find-usages, resolution, dependencies, and the overview see the whole program. Skips build/vendor/vcs dirs.",
             json!({

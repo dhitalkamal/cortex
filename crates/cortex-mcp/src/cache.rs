@@ -38,6 +38,22 @@ fn read_recorded(dir: &Path) -> Option<cortex_agent::manifest::Manifest> {
     cortex_agent::manifest::Manifest::read(dir).ok()
 }
 
+/// Run the map_page tool: writes MAP.html next to CODEMAP.md and returns
+/// `<path>\n<N nodes, M edges>`. Built from a scratch agent so the live agent
+/// is untouched.
+pub fn map_page_tool(root: Option<&str>, injected: Option<&PathBuf>) -> Result<String, String> {
+    let root = root.ok_or_else(|| "no project loaded".to_string())?;
+    let dir = resolve(injected, Path::new(root));
+    let mut scratch = cortex_agent::Agent::new();
+    scratch.load_project(root);
+    let data = scratch.map_interim_json(root);
+    let count = |k: &str| data[k].as_array().map_or(0, Vec::len);
+    let summary = format!("{} nodes, {} edges", count("nodes"), count("edges"));
+    let html = cortex_agent::map_page::map_html_from(&data)?;
+    let file = write_artifact(&dir, "MAP.html", &html)?;
+    Ok(format!("{}\n{summary}", file.display()))
+}
+
 /// Run the codemap tool: returns `<path>\n<N modules, M files>`. CODEMAP.md and
 /// graph.html are rewritten together only when the project changed since the
 /// last generation or either file is missing; a changed project is loaded into a scratch agent, so the

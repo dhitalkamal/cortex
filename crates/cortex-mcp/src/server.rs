@@ -134,6 +134,9 @@ impl Server {
                 self.root.as_deref(),
                 self.cache_dir.as_ref(),
             ),
+            "map_page" => {
+                crate::cache::map_page_tool(self.root.as_deref(), self.cache_dir.as_ref())
+            }
             "outline" => scope::outline(args, self.root.as_deref(), self.agent.outline()),
             "overview" => scope::overview(args, self.root.as_deref(), self.agent.overview()),
             "dependencies" => {
@@ -445,3 +448,7 @@ mod protocol_tests;
 #[cfg(test)]
 #[path = "server_tests_map_export.rs"]
 mod map_export_tests;
+
+#[cfg(test)]
+#[path = "server_tests_map_page.rs"]
+mod map_page_tests;

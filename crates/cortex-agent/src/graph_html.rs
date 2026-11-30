@@ -47,7 +47,7 @@ fn esc(s: &str) -> String {
 
 /// json safe to embed in a script element: < > & become \u escapes, which
 /// json parsers decode back to the same characters
-fn json_for_script(v: &Value) -> String {
+pub(crate) fn json_for_script(v: &Value) -> String {
     v.to_string()
         .replace('<', "\\u003c")
         .replace('>', "\\u003e")
