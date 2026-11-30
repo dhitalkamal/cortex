@@ -1,33 +1,17 @@
 //! The `flow` tool: reads its arguments, runs `Agent::flow` and renders the
 //! call tree as indented text or json.
 
-use cortex_agent::{Agent, Flow, FlowStep, NodeRef, TraversalOpts};
+use cortex_agent::{Agent, Flow, FlowStep, TraversalOpts, DEFAULT_FLOW_DEPTH};
 use serde_json::Value;
 
-use crate::args::{bool_arg, opt_num_arg, str_arg};
+use crate::args::{bool_arg, node_ref_arg, traversal_opts};
 use crate::format::Format;
-
-const DEFAULT_DEPTH: usize = 4;
 
 pub(crate) fn flow_tool(agent: &Agent, root: Option<&str>, args: &Value) -> Result<String, String> {
     let fmt = Format::parse(args)?;
-    let from = match args.get("id") {
-        Some(_) => NodeRef::Id(str_arg(args, "id")?),
-        None => NodeRef::At {
-            path: str_arg(args, "path")?,
-            symbol: args
-                .get("symbol")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            line: opt_num_arg(args, "line"),
-        },
-    };
+    let from = node_ref_arg(args)?;
     let references = bool_arg(args, "include_references");
-    let opts = TraversalOpts {
-        include_possible: bool_arg(args, "include_possible"),
-        max_depth: opt_num_arg(args, "max_depth"),
-        max_nodes: opt_num_arg(args, "max_nodes"),
-    };
+    let opts = traversal_opts(args);
     let flow = agent.flow(root, &from, references, &opts)?;
     Ok(fmt.render(&flow, || render_flow(&flow, &opts, references)))
 }
@@ -48,7 +32,7 @@ fn render_flow(flow: &Flow, opts: &TraversalOpts, references: bool) -> String {
         "flow {} ({}) depth {}, {confidence} {kinds}\n",
         root.id,
         root.kind,
-        opts.max_depth.unwrap_or(DEFAULT_DEPTH)
+        opts.max_depth.unwrap_or(DEFAULT_FLOW_DEPTH)
     );
     push_step(&mut out, root, 0);
     if flow.omitted > 0 {

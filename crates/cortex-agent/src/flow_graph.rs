@@ -66,8 +66,6 @@ impl GraphIndex {
         self.out.get(id).map_or(&[], Vec::as_slice)
     }
 
-    // for the reverse walks (explain, affected), not used by flow
-    #[allow(dead_code)]
     pub(crate) fn incoming(&self, id: &str) -> &[Edge] {
         self.inc.get(id).map_or(&[], Vec::as_slice)
     }

@@ -96,6 +96,22 @@ fn flow_schema() -> Value {
     })
 }
 
+/// Input of `explain`: the node by id, or by file with an optional symbol and
+/// line, plus the possible-edge switch and the entry cap.
+fn explain_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "file of the node; without symbol the file itself" },
+            "symbol": { "type": "string", "description": "name of the definition to explain" },
+            "line": { "type": "integer", "description": "1-based definition line, to pick among same-named defs" },
+            "id": { "type": "string", "description": "exact node id (path#name@line), instead of path and symbol" },
+            "include_possible": { "type": "boolean", "description": "also list name-only member matches, labelled possible (default false)" },
+            "max_nodes": { "type": "integer", "minimum": 1, "description": "entries listed across all sections, default 40" }
+        }
+    })
+}
+
 /// The agent-callable tools. Each maps to one `Agent` method.
 pub fn tool_schemas() -> Vec<Value> {
     vec![
@@ -149,6 +165,11 @@ pub fn tool_schemas() -> Vec<Value> {
             "flow",
             "Forward call tree from a function, method or file: what it calls, then what those call, with the call site as evidence. Cycles end in a [cycle] leaf; possible (name-only) edges are hidden and counted unless include_possible. Output is compact by default: one indented line per step (format=\"json\" for full JSON).",
             with_format(flow_schema()),
+        ),
+        tool(
+            "explain",
+            "One-card briefing on a function, method, type or file: signature, who uses it (grouped by file), what it uses, who imports it, and its supertypes and subtypes, each with its evidence site and a confidence breakdown. Possible (name-only) edges are hidden and counted unless include_possible. Output is compact by default: plain lines (format=\"json\" for full JSON).",
+            with_format(explain_schema()),
         ),
         tool(
             "callers",

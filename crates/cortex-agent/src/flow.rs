@@ -9,7 +9,8 @@ use crate::code_graph_types::{Confidence, Edge, EdgeKind};
 use crate::flow_graph::{GraphIndex, NodeRef, TraversalOpts};
 use crate::Agent;
 
-const DEFAULT_DEPTH: usize = 4;
+/// levels a flow walks below its start when `max_depth` is not given
+pub const DEFAULT_FLOW_DEPTH: usize = 4;
 const DEFAULT_NODES: usize = 200;
 
 /// The edge that led to a step: its kind, confidence and evidence site.
@@ -55,7 +56,7 @@ struct Slot {
     children: Vec<usize>,
 }
 
-fn kind_label(k: EdgeKind) -> &'static str {
+pub(crate) fn kind_label(k: EdgeKind) -> &'static str {
     match k {
         EdgeKind::Calls => "calls",
         EdgeKind::Contains => "contains",
@@ -65,14 +66,17 @@ fn kind_label(k: EdgeKind) -> &'static str {
     }
 }
 
-fn hop(e: &Edge) -> Hop {
-    let confidence = match e.confidence {
+pub(crate) fn confidence_label(c: Confidence) -> &'static str {
+    match c {
         Confidence::Exact => "exact",
         Confidence::Possible => "possible",
-    };
+    }
+}
+
+fn hop(e: &Edge) -> Hop {
     Hop {
         kind: kind_label(e.kind).to_string(),
-        confidence: confidence.to_string(),
+        confidence: confidence_label(e.confidence).to_string(),
         path: e.path.clone(),
         line: e.line,
         column: e.column,
@@ -138,7 +142,7 @@ impl Agent {
     ) -> Result<Flow, String> {
         let index = GraphIndex::new(self.code_graph(root));
         let start = index.resolve(root, from)?.id.clone();
-        let max_depth = opts.max_depth.unwrap_or(DEFAULT_DEPTH);
+        let max_depth = opts.max_depth.unwrap_or(DEFAULT_FLOW_DEPTH);
         let max_nodes = opts.max_nodes.unwrap_or(DEFAULT_NODES).max(1);
 
         let mut slots = vec![Slot {
