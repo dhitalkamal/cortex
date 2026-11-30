@@ -9,6 +9,7 @@ mod cache;
 mod cli;
 mod compact;
 mod format;
+mod map_export;
 mod protocol;
 mod schema;
 mod scope;

@@ -129,6 +129,11 @@ impl Server {
                 self.root.as_deref(),
                 self.cache_dir.as_ref(),
             ),
+            "map_export" => crate::map_export::map_export_tool(
+                args,
+                self.root.as_deref(),
+                self.cache_dir.as_ref(),
+            ),
             "outline" => scope::outline(args, self.root.as_deref(), self.agent.outline()),
             "overview" => scope::overview(args, self.root.as_deref(), self.agent.overview()),
             "dependencies" => {
@@ -436,3 +441,7 @@ mod rename_unverified_tests;
 #[cfg(test)]
 #[path = "server_tests_protocol.rs"]
 mod protocol_tests;
+
+#[cfg(test)]
+#[path = "server_tests_map_export.rs"]
+mod map_export_tests;

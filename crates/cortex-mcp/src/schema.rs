@@ -98,6 +98,23 @@ pub fn tool_schemas() -> Vec<Value> {
             json!({ "type": "object", "properties": {} }),
         ),
         tool(
+            "map_export",
+            "Write MAP.json to the cache dir: the whole code graph of the loaded project as one compact json line, for tools and scripts rather than reading inline. Keys in order: version, cortex, root, counts (nodes, edges, by_kind, by_confidence), nodes (files and definitions with ids and locations), edges (from, to, kind, confidence, and the file:line evidence). The file is large: read it with tools (jq, python, grep), never print it whole. Use it for questions that span the project, such as who calls what or which files import a module. Returns the path and a count summary (format=\"json\" returns the header only). Rewritten only when the project or arguments changed.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "root": { "type": "string", "description": "only files under this directory, root-relative or absolute; default the whole project" },
+                    "include_possible": { "type": "boolean", "description": "keep edges whose target is a guess (confidence possible); default true" },
+                    "kinds": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["calls", "contains", "imports", "inherits", "references"] },
+                        "description": "keep only these edge kinds; default all"
+                    },
+                    "format": { "type": "string", "enum": ["compact", "json"], "description": "compact: path and summary (default); json: the header with path" }
+                }
+            }),
+        ),
+        tool(
             "load_project",
             "Load an entire project from a directory: index every source file so find-usages, resolution, dependencies, and the overview see the whole program. Skips build/vendor/vcs dirs.",
             json!({

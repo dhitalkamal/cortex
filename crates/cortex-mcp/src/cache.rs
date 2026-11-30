@@ -25,7 +25,7 @@ pub fn resolve(injected: Option<&PathBuf>, root: &Path) -> PathBuf {
 }
 
 // write one named artifact into the dir, creating it first, returning its path
-fn write_artifact(dir: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
+pub(crate) fn write_artifact(dir: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let file = dir.join(name);
     std::fs::write(&file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
