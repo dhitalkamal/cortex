@@ -120,6 +120,11 @@ pub fn tool_schemas() -> Vec<Value> {
             json!({ "type": "object", "properties": {} }),
         ),
         tool(
+            "map_report",
+            "Write MAP_REPORT.md to the cache dir, next to CODEMAP.md: entry points, problems, dead code, hot spots and import cycles of the loaded project. Returns the path and a summary line (format=\"json\" for the path and counts as JSON).",
+            with_format(json!({ "type": "object", "properties": {} })),
+        ),
+        tool(
             "load_project",
             "Load an entire project from a directory: index every source file so find-usages, resolution, dependencies, and the overview see the whole program. Skips build/vendor/vcs dirs.",
             json!({

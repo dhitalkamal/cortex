@@ -6,6 +6,7 @@ use std::io::{self, BufRead, Write};
 
 mod args;
 mod cache;
+mod cache_report;
 mod cli;
 mod compact;
 mod format;

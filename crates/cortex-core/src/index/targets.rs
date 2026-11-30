@@ -137,6 +137,28 @@ impl<'g> Index<'g> {
             .is_some_and(|t| self.modules.contains_key(t.as_slice()))
     }
 
+    /// The loaded files an import's module path names, whatever the binding
+    /// is called (`import { v as w } from "./a"` still names `a`). Empty for
+    /// outside or cross-crate paths.
+    pub fn import_files(&self, import: &Symbol) -> Vec<FileId> {
+        if self.is_cross_crate_import(import) {
+            return vec![];
+        }
+        import
+            .module
+            .as_deref()
+            .and_then(|prefix| self.target_module(import.file, prefix))
+            .and_then(|t| self.modules.get(t.as_slice()))
+            .map(|files| {
+                files
+                    .iter()
+                    .copied()
+                    .filter(|f| *f != import.file)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// An import whose path starts at another crate of this workspace.
     pub(super) fn is_cross_crate_import(&self, import: &Symbol) -> bool {
         let Some(head) = import

@@ -16,6 +16,18 @@ mod codemap_clusters;
 mod codemap_hubs;
 mod codemap_rollup;
 mod codemap_sections;
+mod dead_code;
+mod dead_code_facts;
+mod dead_code_files;
+mod dead_code_reach;
+mod entry_points;
+mod entry_points_django;
+mod entry_points_go;
+mod entry_points_manifest;
+mod entry_points_python;
+mod entry_points_rust;
+mod entry_points_scan;
+mod entry_points_ts;
 mod graph_html;
 pub mod graph_layout;
 mod graph_script;
@@ -23,6 +35,12 @@ mod lookup;
 pub mod manifest;
 mod map_interim;
 pub mod map_page;
+mod map_report;
+mod map_report_lines;
+mod problems;
+mod problems_cycles;
+mod problems_edges;
+mod problems_hot;
 pub mod types;
 mod walk;
 
@@ -31,6 +49,10 @@ pub use code_graph_filter::GraphCounts;
 pub use code_graph_types::{CodeGraph, Confidence, Edge, EdgeKind, Node};
 pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
+pub use dead_code::DeadFinding;
+pub use entry_points::EntryPoint;
+pub use map_report::MAP_REPORT_MAX_CHARS;
+pub use problems::Problem;
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
     SymbolContext, SymbolSummary,

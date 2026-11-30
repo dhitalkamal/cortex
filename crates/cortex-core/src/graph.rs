@@ -352,6 +352,11 @@ impl Graph {
             .collect()
     }
 
+    /// Every import across all files, ordered by file then position.
+    pub fn imports(&self) -> Vec<Symbol> {
+        self.collect_role(SymbolRole::Import)
+    }
+
     /// Every reference across all files.
     pub fn references(&self) -> Vec<Symbol> {
         self.collect_role(SymbolRole::Ref)
