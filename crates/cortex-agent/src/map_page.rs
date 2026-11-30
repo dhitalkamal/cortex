@@ -17,6 +17,9 @@
 //!   line, column, snippet?: string}]`, a frontend node to a backend node,
 //!   drawn as edges of kind "http".
 //!
+//! - `clusters`: `[{name, files: [id]}]`, colors files by cluster name instead
+//!   of by folder.
+//!
 //! Unknown sections are ignored but still embedded. The output has no
 //! timestamps or randomness, so equal input gives equal bytes. Text from the
 //! data reaches the page only through textContent, never innerHTML.
@@ -27,8 +30,15 @@ use crate::graph_html::json_for_script;
 
 const CSS: &str = include_str!("../assets/map/map.css");
 const LIB: &str = include_str!("../assets/vendor/3d-force-graph.min.js");
-const DATA_JS: &str = include_str!("../assets/map/map_data.js");
-const VIEW_JS: &str = include_str!("../assets/map/map_view.js");
+const MARKUP: &str = include_str!("../assets/map/map.html");
+// Order matters: the scripts share one scope and later files call earlier ones.
+const SCRIPTS: [&str; 5] = [
+    include_str!("../assets/map/map_data.js"),
+    include_str!("../assets/map/map_model.js"),
+    include_str!("../assets/map/map_links.js"),
+    include_str!("../assets/map/map_ui.js"),
+    include_str!("../assets/map/map_view.js"),
+];
 
 fn require_array(v: &Value, key: &str) -> Result<(), String> {
     match v.get(key) {
@@ -46,12 +56,13 @@ pub fn map_html_from(data: &Value) -> Result<String, String> {
     }
     require_array(data, "nodes")?;
     require_array(data, "edges")?;
+    let scripts = SCRIPTS.join("\n");
     Ok(format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-<title>Cortex map</title>\n<style>\n{CSS}</style>\n</head>\n<body>\n<div id=\"graph\"></div>\n\
+<title>Cortex map</title>\n<style>\n{CSS}</style>\n</head>\n<body>\n<div id=\"graph\"></div>\n{MARKUP}\
 <script type=\"application/json\" id=\"map-data\">{}</script>\n\
-<script>\n{LIB}\n</script>\n<script>\n{DATA_JS}\n{VIEW_JS}\n</script>\n</body>\n</html>\n",
+<script>\n{LIB}\n</script>\n<script>\n{scripts}\n</script>\n</body>\n</html>\n",
         json_for_script(data)
     ))
 }

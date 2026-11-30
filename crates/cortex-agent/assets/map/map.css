@@ -1,6 +1,36 @@
-html, body { margin: 0; height: 100%; overflow: hidden; }
-body { background: #f7f7f9; color: #1c1c1e; font: 13px system-ui, sans-serif; }
-#graph { position: fixed; inset: 0; }
-@media (prefers-color-scheme: dark) {
-  body { background: #101114; color: #e6e6ea; }
+:root {
+  --bg: #f7f7f9; --fg: #1c1c1e; --panel: rgba(255, 255, 255, 0.92);
+  --border: #c8c8ce; --focus: #1a56c8;
 }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101114; --fg: #e6e6ea; --panel: rgba(28, 29, 33, 0.92);
+    --border: #44464d; --focus: #8ab4f8;
+  }
+}
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { background: var(--bg); color: var(--fg); font: 13px system-ui, sans-serif; }
+#graph { position: fixed; inset: 0; }
+#map-controls, #map-legend, #map-groups, #map-tip {
+  position: fixed; background: var(--panel); color: var(--fg);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+}
+#map-controls { top: 8px; left: 8px; display: flex; flex-direction: column; gap: 6px; max-width: 320px; }
+#map-controls .row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+#map-controls input[type="search"] {
+  background: var(--bg); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 4px; padding: 4px 6px; font: inherit;
+}
+#map-controls button {
+  background: var(--bg); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 4px; padding: 3px 8px; font: inherit; cursor: pointer;
+}
+#map-controls :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#map-legend { top: 8px; right: 8px; display: flex; flex-direction: column; gap: 2px; }
+#map-groups { top: 170px; right: 8px; max-height: 40vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+#map-groups:empty { display: none; }
+#map-legend .note { opacity: 0.7; }
+.item { display: flex; align-items: center; gap: 6px; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #888; }
+#map-tip { bottom: 8px; left: 8px; max-width: 60vw; white-space: pre-wrap; word-break: break-all; }
+#map-tip:empty { display: none; }

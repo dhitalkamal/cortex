@@ -1,29 +1,26 @@
-// Turns the embedded JSON into force-graph data: file nodes and the edges
-// between them. Pure functions, no DOM writes.
+// Reads the embedded JSON into plain lists. Anything malformed is dropped so
+// later code never has to check types.
+function onlyObjects(v) {
+  return Array.isArray(v) ? v.filter(function (x) { return x && typeof x === 'object'; }) : [];
+}
+
 function readMapData() {
-  var el = document.getElementById('map-data');
   var raw = {};
-  try { raw = JSON.parse(el.textContent); } catch (e) { raw = {}; }
+  try { raw = JSON.parse(document.getElementById('map-data').textContent); } catch (e) { raw = {}; }
+  if (!raw || typeof raw !== 'object') { raw = {}; }
   return {
-    nodes: Array.isArray(raw.nodes) ? raw.nodes : [],
-    edges: Array.isArray(raw.edges) ? raw.edges : []
+    nodes: onlyObjects(raw.nodes),
+    edges: onlyObjects(raw.edges),
+    http: onlyObjects(raw.http_links),
+    clusters: onlyObjects(raw.clusters)
   };
 }
 
-function fileGraph(raw) {
-  var ids = new Set();
-  var nodes = [];
-  raw.nodes.forEach(function (n) {
-    if (n && n.kind === 'file' && !ids.has(n.id)) {
-      ids.add(n.id);
-      nodes.push({ id: n.id, path: String(n.path || n.id) });
-    }
-  });
-  var links = [];
-  raw.edges.forEach(function (e) {
-    if (e && ids.has(e.from) && ids.has(e.to)) {
-      links.push({ source: e.from, target: e.to, kind: e.kind });
-    }
-  });
-  return { nodes: nodes, links: links };
+function evidenceOf(e) {
+  return {
+    path: String(e.path == null ? '' : e.path),
+    line: e.line,
+    column: e.column,
+    snippet: typeof e.snippet === 'string' ? e.snippet : ''
+  };
 }
