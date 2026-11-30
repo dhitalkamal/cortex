@@ -24,9 +24,10 @@
   var entrySet = new Set(data.entry_points);
   // keyed by the raw ends (expanded symbols) and by their files (collapsed)
   var cycleKeys = new Set();
+  function cycleKey(a, b) { return a + '\u0000' + b; }
   cycleEdgePairs(data).forEach(function (p) {
-    cycleKeys.add(JSON.stringify(p));
-    cycleKeys.add(JSON.stringify([fileOf(p[0]), fileOf(p[1])]));
+    cycleKeys.add(cycleKey(p[0], p[1]));
+    cycleKeys.add(cycleKey(fileOf(p[0]), fileOf(p[1])));
   });
 
   function fileOf(id) {
@@ -51,7 +52,7 @@
 
   function inCycle(l) {
     return state.problems && cycleKeys.size > 0 && l.kind !== 'contains' &&
-      cycleKeys.has(JSON.stringify([endId(l.source), endId(l.target)]));
+      cycleKeys.has(cycleKey(endId(l.source), endId(l.target)));
   }
 
   // possible edges: the bundled library has no dash option, so they are

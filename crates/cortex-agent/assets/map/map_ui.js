@@ -24,7 +24,11 @@ function topMark(kinds) {
 }
 
 function rgba(hex, alpha) {
-  var n = parseInt(hex.slice(1), 16);
+  var m = typeof hex === 'string' ? /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(hex) : null;
+  if (!m) { return 'rgba(136,136,136,' + alpha + ')'; }
+  var h = m[1];
+  if (h.length === 3) { h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; }
+  var n = parseInt(h, 16);
   return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
 }
 
@@ -38,7 +42,11 @@ function describeLink(l) {
   if (l.grouped) { return l.kind + ' ' + l.evidence.length; }
   var ev = l.evidence[0];
   if (!ev) { return l.kind + ' ' + l.confidence; }
-  var text = l.kind + ' ' + l.confidence + ' ' + ev.path + ':' + ev.line + ':' + ev.column;
+  var text = l.kind + ' ' + l.confidence + ' ' + ev.path;
+  if (ev.line != null) {
+    text += ':' + ev.line;
+    if (ev.column != null) { text += ':' + ev.column; }
+  }
   if (ev.snippet) { text += '\n' + ev.snippet; }
   if (l.evidence.length > 1) { text += '\n+' + (l.evidence.length - 1) + ' more'; }
   return text;
