@@ -107,11 +107,11 @@ pub struct Resolution<'g> {
     depended_by: HashMap<FileId, BTreeSet<FileId>>,
 }
 
-/// defs are keyed by language family so .ts and .tsx resolve to each other
+/// defs are keyed by language family so .ts, .tsx and .js/.jsx resolve to each other
 /// (see Lang::same_family); every other language is its own family.
 fn family(lang: Option<Lang>) -> Option<Lang> {
     match lang {
-        Some(Lang::Tsx) => Some(Lang::TypeScript),
+        Some(Lang::Tsx | Lang::JavaScript) => Some(Lang::TypeScript),
         other => other,
     }
 }
