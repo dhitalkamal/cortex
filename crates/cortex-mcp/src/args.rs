@@ -19,6 +19,22 @@ pub(crate) fn node_ref_arg(args: &Value) -> Result<NodeRef, String> {
     })
 }
 
+/// The node a `path` ends at: `to_id`, or `to_path` with an optional
+/// `to_symbol` and `to_line`.
+pub(crate) fn to_node_ref_arg(args: &Value) -> Result<NodeRef, String> {
+    Ok(match args.get("to_id") {
+        Some(_) => NodeRef::Id(str_arg(args, "to_id")?),
+        None => NodeRef::At {
+            path: str_arg(args, "to_path")?,
+            symbol: args
+                .get("to_symbol")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            line: opt_num_arg(args, "to_line"),
+        },
+    })
+}
+
 /// The shared limits of the graph tools: possible edges, depth, node cap.
 pub(crate) fn traversal_opts(args: &Value) -> TraversalOpts {
     TraversalOpts {

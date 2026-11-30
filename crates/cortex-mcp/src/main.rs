@@ -10,6 +10,7 @@ mod cli;
 mod compact;
 mod compact_explain;
 mod compact_flow;
+mod compact_path;
 mod format;
 mod protocol;
 mod schema;

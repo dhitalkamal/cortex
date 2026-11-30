@@ -24,6 +24,7 @@ pub mod graph_layout;
 mod graph_script;
 mod lookup;
 pub mod manifest;
+mod route;
 pub mod types;
 mod walk;
 
@@ -34,6 +35,7 @@ pub use codemap_hubs::Hubs;
 pub use explain_types::{Breakdown, Explanation, Link, UseGroup};
 pub use flow::{Flow, FlowStep, Hop, DEFAULT_FLOW_DEPTH};
 pub use flow_graph::{NodeRef, TraversalOpts};
+pub use route::{PathResult, PathStep};
 pub use types::{
     DefInfo, DependencyReport, DiagnosticInfo, EditReport, FileSummary, Location, ProjectOverview,
     SymbolContext, SymbolSummary,

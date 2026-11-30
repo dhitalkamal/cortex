@@ -10,7 +10,7 @@ pub fn hints(name: &str) -> Value {
     let (read_only, destructive, idempotent) = match name {
         "outline" | "overview" | "context" | "find_usages" | "callers" | "callees" | "methods"
         | "subtypes" | "supertypes" | "goto_definition" | "dependencies" | "diagnostics"
-        | "quick_fixes" | "source" | "flow" | "explain" => (true, false, true),
+        | "quick_fixes" | "source" | "flow" | "explain" | "path" => (true, false, true),
         // artifacts go to the cache dir, rebuilt the same way each time
         "load_project" | "codemap" => (false, false, true),
         // same text twice leaves the same state

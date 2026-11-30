@@ -127,6 +127,7 @@ impl Server {
             "explain" => {
                 crate::compact_explain::explain_tool(&self.agent, self.root.as_deref(), args)
             }
+            "path" => crate::compact_path::path_tool(&self.agent, self.root.as_deref(), args),
             "flow" => crate::compact_flow::flow_tool(&self.agent, self.root.as_deref(), args),
             "codemap" => crate::cache::codemap_tool(
                 &mut self.agent,
@@ -448,3 +449,7 @@ mod flow_tests;
 #[cfg(test)]
 #[path = "server_tests_explain.rs"]
 mod explain_tests;
+
+#[cfg(test)]
+#[path = "server_tests_path.rs"]
+mod path_tests;

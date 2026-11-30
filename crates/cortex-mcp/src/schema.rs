@@ -112,6 +112,25 @@ fn explain_schema() -> Value {
     })
 }
 
+/// Input of `path`: both ends by id, or by file with a symbol and line.
+fn path_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string", "description": "file of the start node; without symbol the file itself" },
+            "symbol": { "type": "string", "description": "name of the definition to start from" },
+            "line": { "type": "integer", "description": "1-based definition line, to pick among same-named defs" },
+            "id": { "type": "string", "description": "exact start node id (path#name@line), instead of path and symbol" },
+            "to_path": { "type": "string", "description": "file of the end node; without to_symbol the file itself" },
+            "to_symbol": { "type": "string", "description": "name of the definition to reach" },
+            "to_line": { "type": "integer", "description": "1-based definition line of the end, to pick among same-named defs" },
+            "to_id": { "type": "string", "description": "exact end node id (path#name@line), instead of to_path and to_symbol" },
+            "include_possible": { "type": "boolean", "description": "also follow name-only member matches, labelled possible (default false)" },
+            "max_depth": { "type": "integer", "minimum": 0, "description": "most hops, default 12" }
+        }
+    })
+}
+
 /// The agent-callable tools. Each maps to one `Agent` method.
 pub fn tool_schemas() -> Vec<Value> {
     vec![
@@ -170,6 +189,11 @@ pub fn tool_schemas() -> Vec<Value> {
             "explain",
             "One-card briefing on a function, method, type or file: signature, who uses it (grouped by file), what it uses, who imports it, and its supertypes and subtypes, each with its evidence site and a confidence breakdown. Possible (name-only) edges are hidden and counted unless include_possible. Output is compact by default: plain lines (format=\"json\" for full JSON).",
             with_format(explain_schema()),
+        ),
+        tool(
+            "path",
+            "Shortest chain of calls, references, imports and inherits edges from one node to another, with the evidence site of each hop. Possible (name-only) edges are off unless include_possible; a hint says when they would connect. Output is compact by default: a header and one line per step (format=\"json\" for full JSON).",
+            with_format(path_schema()),
         ),
         tool(
             "callers",
