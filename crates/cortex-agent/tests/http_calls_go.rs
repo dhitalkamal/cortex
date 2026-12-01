@@ -144,6 +144,7 @@ fn line_column_path_raw_and_client_are_reported_for_the_call_start() {
     let want = cortex_agent::HttpCall {
         method: "GET".to_string(),
         path_template: "/users/{}".to_string(),
+        host: None,
         raw: "\"/users/\" + id".to_string(),
         path,
         line: 6,

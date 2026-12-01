@@ -15,10 +15,27 @@ pub enum Part {
 pub struct Template {
     pub text: String,
     pub exact: bool,
+    /// the authority of an absolute http(s) url, userinfo dropped
+    pub host: Option<String>,
 }
 
+/// The length of a leading `scheme://` in `s`, when it has one.
+fn scheme_len(s: &str) -> Option<usize> {
+    let end = s.find("://")?;
+    let mut chars = s[..end].chars();
+    let ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'));
+    ok.then_some(end + 3)
+}
+
+fn is_http(scheme_and_sep: &str) -> bool {
+    scheme_and_sep == "http://" || scheme_and_sep == "https://"
+}
+
+/// True when the url starts with a literal `scheme://`, whatever the scheme:
+/// a base never applies to it.
 fn is_absolute(parts: &[Part]) -> bool {
-    matches!(parts.first(), Some(Part::Lit(s)) if s.starts_with("http://") || s.starts_with("https://"))
+    matches!(parts.first(), Some(Part::Lit(s)) if scheme_len(s).is_some())
 }
 
 /// Put a client base in front of a request path. An absolute url wins over
@@ -56,13 +73,21 @@ pub fn normalize(parts: &[Part]) -> Option<Template> {
     if !has_lit {
         return None;
     }
+    // a scheme other than http(s) is not an http call
+    if let Some(n) = scheme_len(&text) {
+        if !is_http(&text[..n]) {
+            return None;
+        }
+    }
     // query and fragment cannot come from a hole, so the first marker is real
     if let Some(i) = text.find(['?', '#']) {
         text.truncate(i);
     }
+    let (rest, host) = split_host(&text);
     Some(Template {
-        text: collapse(strip_host(&text)),
+        text: collapse(rest),
         exact,
+        host,
     })
 }
 
@@ -154,13 +179,18 @@ pub fn route_template(parts: &[Part]) -> Option<String> {
     normalize(&mapped).map(|t| t.text)
 }
 
-fn strip_host(text: &str) -> &str {
+/// Split an absolute http(s) url into its path and authority.
+fn split_host(text: &str) -> (&str, Option<String>) {
     for scheme in ["http://", "https://"] {
         if let Some(rest) = text.strip_prefix(scheme) {
-            return rest.find('/').map_or("/", |i| &rest[i..]);
+            let (auth, path) = rest
+                .find('/')
+                .map_or((rest, "/"), |i| (&rest[..i], &rest[i..]));
+            let host = auth.rsplit('@').next().unwrap_or(auth);
+            return (path, (!host.is_empty()).then(|| host.to_string()));
         }
     }
-    text
+    (text, None)
 }
 
 fn collapse(path: &str) -> String {

@@ -10,6 +10,7 @@ fn mk_call(tmpl: &str, confidence: &'static str) -> HttpCall {
     HttpCall {
         method: "GET".to_string(),
         path_template: tmpl.to_string(),
+        host: None,
         raw: tmpl.to_string(),
         path: "web/client.ts".to_string(),
         line: 1,

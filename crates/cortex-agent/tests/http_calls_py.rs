@@ -231,6 +231,7 @@ def load():\n\
     let want = cortex_agent::HttpCall {
         method: "GET".to_string(),
         path_template: "/users/{}".to_string(),
+        host: None,
         raw: "f\"/users/{uid}\"".to_string(),
         path,
         line: 3,

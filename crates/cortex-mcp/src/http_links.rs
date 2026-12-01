@@ -106,6 +106,7 @@ fn call_json(c: &HttpCall) -> Value {
     json!({
         "method": c.method,
         "path_template": c.path_template,
+        "host": c.host,
         "raw": c.raw,
         "path": c.path,
         "line": c.line,

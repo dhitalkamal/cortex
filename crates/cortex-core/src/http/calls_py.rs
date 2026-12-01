@@ -89,6 +89,7 @@ fn call_at<'a>(
     Some(HttpCall {
         method,
         path_template: tpl.text,
+        host: tpl.host,
         raw: text(unit, url_node).to_string(),
         path: unit.path.clone(),
         line: at.row + 1,

@@ -74,6 +74,9 @@ pub struct HttpCall {
     pub method: String,
     /// the url path with every unknown part written as `{}`
     pub path_template: String,
+    /// the authority (host[:port]) of an absolute http(s) url, also when it
+    /// came from a client base; None for a relative one
+    pub host: Option<String>,
     /// the url expression as written in the source
     pub raw: String,
     pub path: String,

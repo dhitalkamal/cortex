@@ -122,7 +122,7 @@ pub fn link(calls: &[HttpCall], routes: &[HttpRoute]) -> HttpLinks {
             unmatched_calls.push(call.clone());
             continue;
         }
-        let exact = call.confidence == "exact" && tier1 && hits.len() == 1;
+        let exact = call.confidence == "exact" && call.host.is_none() && tier1 && hits.len() == 1;
         for i in hits {
             used[i] = true;
             links.push(HttpLink {
