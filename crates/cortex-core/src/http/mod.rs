@@ -86,6 +86,22 @@ pub struct HttpCall {
     pub client: String,
 }
 
+impl HttpCall {
+    /// The template without its `?query` and `#fragment`.
+    pub fn path_only(&self) -> &str {
+        let end = self.path_template.find(['?', '#']);
+        &self.path_template[..end.unwrap_or(self.path_template.len())]
+    }
+
+    /// True when the first path segment is fully literal. A call that starts
+    /// with a hole is a base-url variable or a bare query, which says nothing
+    /// about which route it reaches.
+    pub fn is_anchored(&self) -> bool {
+        let first = self.path_only().split('/').find(|s| !s.is_empty());
+        first.is_none_or(|s| !s.contains("{}"))
+    }
+}
+
 /// A parsed source file handed to a detector.
 pub struct Unit {
     pub path: String,

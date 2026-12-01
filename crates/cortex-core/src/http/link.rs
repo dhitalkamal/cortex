@@ -33,8 +33,11 @@ fn segments(template: &str) -> Vec<&str> {
     template.split('/').filter(|s| !s.is_empty()).collect()
 }
 
+/// A whole `{}` route segment takes a literal or `{}` call segment, never a
+/// fused one (`{}.json`): fused text is a different shape, so only an
+/// identical segment matches it.
 fn seg_match(call: &str, route: &str) -> bool {
-    call == route || route == "{}"
+    call == route || (route == "{}" && !call.contains("{}"))
 }
 
 fn all_match(call: &[&str], route: &[&str]) -> bool {
@@ -55,7 +58,7 @@ fn placeholder_match(call: &[&str], route: &[&str]) -> bool {
         && call
             .iter()
             .zip(route)
-            .all(|(c, r)| seg_match(c, r) || *c == "{}")
+            .all(|(c, r)| seg_match(c, r) || (*c == "{}" && !r.contains("{}")))
 }
 
 fn method_ok(call: &HttpCall, route: &HttpRoute) -> bool {
@@ -83,7 +86,11 @@ pub fn link(calls: &[HttpCall], routes: &[HttpRoute]) -> HttpLinks {
     let mut unmatched_calls = Vec::new();
 
     for call in calls {
-        let cs = segments(&call.path_template);
+        if !call.is_anchored() {
+            unmatched_calls.push(call.clone());
+            continue;
+        }
+        let cs = segments(call.path_only());
         let same: Vec<usize> = by_len
             .get(&cs.len())
             .map(|v| {

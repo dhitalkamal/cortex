@@ -490,3 +490,7 @@ mod affected_tests;
 #[cfg(test)]
 #[path = "server_tests_http.rs"]
 mod http_tests;
+
+#[cfg(test)]
+#[path = "server_tests_http_junk.rs"]
+mod http_junk_tests;

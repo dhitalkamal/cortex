@@ -64,7 +64,13 @@ fn render(calls_root: &str, routes_root: &str, l: &HttpLinks) -> String {
         out.push("unmatched calls:".to_string());
         for c in &l.unmatched_calls {
             let at = loc(calls_root, &c.path, c.line, c.column);
-            out.push(format!("  {} {} {at}", c.method, c.path_template));
+            // an unanchored template is mostly holes, so show the source text
+            let shown = if c.is_anchored() {
+                &c.path_template
+            } else {
+                &c.raw
+            };
+            out.push(format!("  {} {shown} {at}", c.method));
         }
     }
     if !l.unmatched_routes.is_empty() {
