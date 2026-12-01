@@ -39,3 +39,10 @@ body { background: var(--bg); color: var(--fg); font: 13px system-ui, sans-serif
 .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #888; }
 #map-tip { bottom: 8px; left: 8px; max-width: 60vw; white-space: pre-wrap; word-break: break-all; }
 #map-tip:empty { display: none; }
+#map-labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.map-label {
+  position: absolute; left: 0; top: 0; display: none; white-space: nowrap; pointer-events: none;
+  font: 600 12px system-ui, sans-serif; color: var(--fg);
+  text-shadow: 0 0 2px var(--bg), 0 0 2px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg);
+}
+.map-label.pinned { font-size: 13px; }

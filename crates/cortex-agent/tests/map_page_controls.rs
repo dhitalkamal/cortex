@@ -109,11 +109,11 @@ fn each_edge_kind_but_contains_has_a_checked_checkbox_with_a_label() {
 }
 
 #[test]
-fn possible_confidence_has_a_checked_checkbox_with_a_label() {
+fn possible_confidence_has_an_unchecked_checkbox_with_a_label() {
     let html = render();
     let tag = tag_with_id(&html, "conf-possible");
     assert!(tag.contains("type=\"checkbox\""), "{tag}");
-    assert!(tag.contains("checked"), "{tag}");
+    assert!(!tag.contains("checked"), "{tag}");
     assert!(label_text(&html, "conf-possible").contains("possible"));
 }
 

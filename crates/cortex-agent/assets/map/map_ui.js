@@ -24,7 +24,11 @@ function topMark(kinds) {
 }
 
 function rgba(hex, alpha) {
-  var n = parseInt(hex.slice(1), 16);
+  var m = typeof hex === 'string' ? /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(hex) : null;
+  if (!m) { return 'rgba(136,136,136,' + alpha + ')'; }
+  var h = m[1];
+  if (h.length === 3) { h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; }
+  var n = parseInt(h, 16);
   return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
 }
 
@@ -38,14 +42,18 @@ function describeLink(l) {
   if (l.grouped) { return l.kind + ' ' + l.evidence.length; }
   var ev = l.evidence[0];
   if (!ev) { return l.kind + ' ' + l.confidence; }
-  var text = l.kind + ' ' + l.confidence + ' ' + ev.path + ':' + ev.line + ':' + ev.column;
+  var text = l.kind + ' ' + l.confidence + ' ' + ev.path;
+  if (ev.line != null) {
+    text += ':' + ev.line;
+    if (ev.column != null) { text += ':' + ev.column; }
+  }
   if (ev.snippet) { text += '\n' + ev.snippet; }
   if (l.evidence.length > 1) { text += '\n+' + (l.evidence.length - 1) + ' more'; }
   return text;
 }
 
 function describeNode(n) {
-  if (n.isGroup) { return 'group ' + n.name + '\n' + n.count + ' files'; }
+  if (n.isGroup) { return 'group ' + n.name + '\n' + n.count + ' files, fan-in ' + n.fanIn; }
   var where = n.isFile ? n.path : n.path + ':' + n.line;
   return n.kind + ' ' + where + '\nfan-in ' + n.fanIn;
 }
@@ -72,20 +80,28 @@ function fillEntries(options) {
   });
 }
 
+// groups by file count, biggest first; thousands of groups in big mode, so
+// list a few and the rest as a count
 function fillGroups(model) {
   var host = document.getElementById('map-groups');
   if (!host) { return; }
-  // thousands of groups in big mode: list a few, the rest is a count
-  var listed = model.groups.slice(0, 40);
-  if (model.groups.length > 40) { listed.push('+' + (model.groups.length - 40) + ' more'); }
-  listed.forEach(function (g) {
+  var counts = new Map();
+  model.files.forEach(function (f) { counts.set(f.group, (counts.get(f.group) || 0) + 1); });
+  var sorted = model.groups.slice().sort(function (a, b) {
+    return (counts.get(b) || 0) - (counts.get(a) || 0) || cmpStr(a, b);
+  });
+  var listed = sorted.slice(0, 40).map(function (g) { return { name: g, count: counts.get(g) || 0 }; });
+  if (sorted.length > 40) { listed.push({ name: '+' + (sorted.length - 40) + ' more', count: 0 }); }
+  listed.forEach(function (g, i) {
     var row = document.createElement('span');
     row.className = 'item';
-    var sw = document.createElement('i');
-    sw.className = 'sw';
-    sw.style.background = model.colorOf.get(g) || '#888';
-    row.appendChild(sw);
-    row.appendChild(document.createTextNode(g));
+    if (i < sorted.length && i < 40) {
+      var sw = document.createElement('i');
+      sw.className = 'sw';
+      sw.style.background = model.colorOf.get(g.name) || '#888';
+      row.appendChild(sw);
+    }
+    row.appendChild(document.createTextNode(g.count ? g.name + ' (' + g.count + ')' : g.name));
     host.appendChild(row);
   });
 }

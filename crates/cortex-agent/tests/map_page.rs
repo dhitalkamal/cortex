@@ -123,3 +123,16 @@ fn empty_graph_is_ok() {
     let html = map_html_from(&json!({"nodes": [], "edges": []})).expect("empty graph is valid");
     assert!(html.starts_with("<!doctype html>"));
 }
+
+#[test]
+fn page_carries_the_focus_and_adaptive_group_functions() {
+    let html = render(&sample());
+    for f in [
+        "function neighborIds",
+        "function pickLinks",
+        "function labelNodes",
+        "function adaptiveGroups",
+    ] {
+        assert!(html.contains(f), "page lacks {f}");
+    }
+}

@@ -1,25 +1,11 @@
 //! Runs the node harness in tests/js/groups_logic.js over the page's own
 //! scripts (T5.4): big-repo mode choice, group building, group links and the
-//! expand/collapse state. Skips, passing, when `node` is not installed.
-use std::path::PathBuf;
-use std::process::Command;
+//! expand/collapse state. Fails when `node` is missing unless
+//! CORTEX_SKIP_NODE_TESTS=1.
+#[path = "common/node_harness.rs"]
+mod node_harness;
 
 #[test]
 fn group_functions_pass_the_node_harness() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let harness = root.join("tests/js/groups_logic.js");
-    let assets = root.join("assets/map");
-    let out = match Command::new("node").arg(&harness).arg(&assets).output() {
-        Ok(out) => out,
-        Err(_) => {
-            println!("skipped: node not found");
-            return;
-        }
-    };
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        out.status.success(),
-        "node harness failed\nstdout:\n{stdout}\nstderr:\n{stderr}"
-    );
+    node_harness::run_node_harness("tests/js/groups_logic.js");
 }
