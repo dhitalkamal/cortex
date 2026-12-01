@@ -28,6 +28,7 @@ mod dead_code_namespace;
 mod dead_code_py_alias;
 mod dead_code_reach;
 mod dead_code_reexports;
+mod dead_code_ts_alias;
 mod entry_points;
 mod entry_points_dist;
 mod entry_points_django;

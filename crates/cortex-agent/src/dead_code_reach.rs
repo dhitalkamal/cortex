@@ -176,6 +176,7 @@ impl Scan<'_> {
             }
         }
         self.link_python_aliases(defs, g);
+        self.link_ts_aliases(defs, g);
     }
 
     // one reference to `target` at a byte of a file: an edge from its owner

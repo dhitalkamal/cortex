@@ -36,7 +36,7 @@ impl Scan<'_> {
         }
     }
 
-    fn use_top_def(
+    pub(crate) fn use_top_def(
         &self,
         defs: &[Symbol],
         g: &mut Graph,
@@ -72,7 +72,7 @@ fn is_ident(c: char) -> bool {
 
 // byte offsets where the alias stands alone as a name (not `x.alias`, not
 // part of a longer word) other than its own import statement
-fn alias_uses(src: &str, imp: &Symbol) -> Vec<usize> {
+pub(crate) fn alias_uses(src: &str, imp: &Symbol) -> Vec<usize> {
     src.match_indices(imp.name.as_str())
         .map(|(i, _)| i)
         .filter(|&i| {
