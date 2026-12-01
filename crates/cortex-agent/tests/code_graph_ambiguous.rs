@@ -121,6 +121,68 @@ fn typed_ts_use_stays_exact_even_with_many_same_name_methods() {
         ("src/app.ts", l, c),
     );
     assert!(code_graph(&files).ambiguous.is_empty());
+    // the 4 other candidates exceed the cap, so no possible edges either
+    let possible = g
+        .of_kind("calls")
+        .iter()
+        .filter(|e| e.conf == "possible" && e.from == "src/app.ts#run@2")
+        .count();
+    assert_eq!(possible, 0);
+}
+
+#[test]
+fn typed_ts_use_keeps_possible_edges_within_the_cap_matching_find_usages() {
+    let other = |i: usize| {
+        (
+            format!("src/o{i}.ts"),
+            format!("export class O{i} {{\n  save(): number {{\n    return {i};\n  }}\n}}\n"),
+        )
+    };
+    let store = "export class Store {\n  save(): number {\n    return 1;\n  }\n}\n";
+    let app = "import { Store } from \"./store\";\nexport function run(s: Store) {\n  return s.save();\n}\n";
+    let files: Files = vec![
+        other(1),
+        other(2),
+        ("src/store.ts".to_string(), store.to_string()),
+        ("src/app.ts".to_string(), app.to_string()),
+    ];
+    let agent = open_all(&refs(&files));
+    let g = build(&agent, None);
+    let (l, c) = pos(app, "save", 0);
+    g.expect(
+        "src/app.ts#run@2",
+        "src/store.ts#save@2",
+        "calls",
+        "exact",
+        ("src/app.ts", l, c),
+    );
+    let calls = g.of_kind("calls");
+    let from_run: Vec<_> = calls
+        .iter()
+        .filter(|e| e.from == "src/app.ts#run@2")
+        .collect();
+    assert_eq!(from_run.iter().filter(|e| e.conf == "exact").count(), 1);
+    let mut possible: Vec<(String, String, usize, usize)> = from_run
+        .iter()
+        .filter(|e| e.conf == "possible")
+        .map(|e| (e.to.clone(), e.path.clone(), e.line, e.col))
+        .collect();
+    possible.sort();
+    let mut maybe = Vec::new();
+    for i in 1..=2 {
+        let path = format!("src/o{i}.ts");
+        let id = agent.id_of(&path).unwrap();
+        let byte = agent.locate(id, "save").unwrap();
+        for u in agent.find_usages(id, byte) {
+            if u.kind == Some("maybe") {
+                maybe.push((format!("{path}#save@2"), u.path, u.line, u.column));
+            }
+        }
+    }
+    maybe.sort();
+    assert_eq!(maybe.len(), 2);
+    assert_eq!(possible, maybe);
+    assert!(code_graph(&files).ambiguous.is_empty());
 }
 
 const APP: &str = "def run(t):\n    t.save(); t.save()\n    t.load()\n";
