@@ -74,6 +74,9 @@ pub struct HttpCall {
     pub method: String,
     /// the url path with every unknown part written as `{}`
     pub path_template: String,
+    /// the authority (host[:port]) of an absolute http(s) url, also when it
+    /// came from a client base; None for a relative one
+    pub host: Option<String>,
     /// the url expression as written in the source
     pub raw: String,
     pub path: String,
@@ -84,6 +87,22 @@ pub struct HttpCall {
     pub confidence: &'static str,
     /// "fetch", "axios", "ky", "requests", "httpx" or "net/http"
     pub client: String,
+}
+
+impl HttpCall {
+    /// The template without its `?query` and `#fragment`.
+    pub fn path_only(&self) -> &str {
+        let end = self.path_template.find(['?', '#']);
+        &self.path_template[..end.unwrap_or(self.path_template.len())]
+    }
+
+    /// True when the first path segment is fully literal. A call that starts
+    /// with a hole is a base-url variable or a bare query, which says nothing
+    /// about which route it reaches.
+    pub fn is_anchored(&self) -> bool {
+        let first = self.path_only().split('/').find(|s| !s.is_empty());
+        first.is_none_or(|s| !s.contains("{}"))
+    }
 }
 
 /// A parsed source file handed to a detector.

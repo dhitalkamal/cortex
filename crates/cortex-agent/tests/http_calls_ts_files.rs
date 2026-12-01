@@ -93,6 +93,7 @@ export async function load() {\n\
     let want = cortex_agent::HttpCall {
         method: "GET".to_string(),
         path_template: "/api/users".to_string(),
+        host: None,
         raw: "\"/users\"".to_string(),
         path,
         line: 4,
