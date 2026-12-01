@@ -40,8 +40,14 @@ impl Agent {
             dead_files: &dead,
         };
         let mut out = scan.dead_defs();
-        for f in &dead {
-            let path = self.engine.path_of(*f).unwrap_or_default();
+        let dead_paths: BTreeSet<String> = dead
+            .iter()
+            .map(|f| self.engine.path_of(*f).unwrap_or_default())
+            .collect();
+        // the file finding already covers guesses inside a dead file; exact
+        // defs there stay because they are facts, not guesses
+        out.retain(|f| f.confidence != "possible" || !dead_paths.contains(&f.path));
+        for path in dead_paths {
             out.push(DeadFinding {
                 line: 1,
                 kind: "file",
