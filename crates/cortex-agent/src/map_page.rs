@@ -12,7 +12,8 @@
 //! Optional sections (`problems`, `entry_points` and `dead_code` drive the
 //! problems overlay and the entry-point flow select; the rest are wired by
 //! other tasks):
-//! - `problems`: `[{kind: "cycle"|"hot_spot"|"dead_code", nodes: [id], note?: string}]`
+//! - `problems`: `[{kind: "cycle"|"hot_spot"|"oversized"|"dead_code", nodes: [id], note?: string}]`,
+//!   the page ignores kinds it does not mark
 //! - `entry_points`: `[id]`
 //! - `dead_code`: `[id]`
 //! - `http_links`: `[{from: id, to: id, method?: string, route?: string, path,
