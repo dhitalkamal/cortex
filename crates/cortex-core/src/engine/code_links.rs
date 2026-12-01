@@ -109,6 +109,43 @@ impl Engine {
         }
     }
 
+    /// (importing file, path literal start byte, imported file) for every go
+    /// import of an in-project package, blank and dot imports included: they
+    /// bind no symbol, so the symbol-based import links never see them.
+    pub fn go_import_links(&self, index: &Index) -> Vec<(FileId, usize, FileId)> {
+        let mut out = Vec::new();
+        for (&file, state) in &self.files {
+            if state.lang != crate::lang::Lang::Go {
+                continue;
+            }
+            let src = state.rope.to_string();
+            let mut cursor = state.tree.walk();
+            let mut done = false;
+            while !done {
+                let node = cursor.node();
+                if node.kind() == "import_spec" {
+                    if let Some(path) = node.child_by_field_name("path") {
+                        let spec = src.get(path.byte_range()).unwrap_or("");
+                        let spec = spec.trim_matches(|c| c == '"' || c == '`');
+                        for to in index.go_import_files(file, spec) {
+                            out.push((file, path.start_byte(), to));
+                        }
+                    }
+                }
+                if cursor.goto_first_child() {
+                    continue;
+                }
+                while !cursor.goto_next_sibling() {
+                    if !cursor.goto_parent() {
+                        done = true;
+                        break;
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Every inheritance edge whose both ends resolve to type definitions.
     pub fn inherit_links(&self, index: &Index) -> Vec<InheritLink> {
         let mut out = Vec::new();

@@ -32,7 +32,7 @@ impl Params {
             Some(_) => return Err("root must be a string".to_string()),
         };
         let include_possible = match args.get("include_possible") {
-            None => true,
+            None => false,
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err("include_possible must be a boolean".to_string()),
         };
@@ -82,12 +82,13 @@ fn ser<T: Serialize>(v: &T) -> String {
 // fixed key order, one line: the header first so a reader can stop early
 fn file_text(root_arg: Option<&str>, g: &CodeGraph) -> String {
     format!(
-        "{{\"version\":1,\"cortex\":\"{}\",\"root\":{},\"counts\":{},\"nodes\":{},\"edges\":{}}}\n",
+        "{{\"version\":1,\"cortex\":\"{}\",\"root\":{},\"counts\":{},\"nodes\":{},\"edges\":{},\"ambiguous\":{}}}\n",
         env!("CARGO_PKG_VERSION"),
         ser(&root_arg),
         ser(&g.counts()),
         ser(&g.nodes),
         ser(&g.edges),
+        ser(&g.ambiguous),
     )
 }
 
@@ -95,12 +96,13 @@ fn summary(g: &CodeGraph) -> String {
     let c = g.counts();
     let kinds: Vec<String> = c.by_kind.iter().map(|(k, n)| format!("{k} {n}")).collect();
     format!(
-        "{} nodes, {} edges | by kind: {} | by confidence: exact {}, possible {}",
+        "{} nodes, {} edges | by kind: {} | by confidence: exact {}, possible {} | ambiguous uses {}",
         c.nodes,
         c.edges,
         kinds.join(", "),
         c.by_confidence["exact"],
-        c.by_confidence["possible"]
+        c.by_confidence["possible"],
+        c.ambiguous_uses
     )
 }
 

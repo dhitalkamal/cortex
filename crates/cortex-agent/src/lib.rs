@@ -56,7 +56,7 @@ mod walk;
 pub use affected_types::{Affected, AffectedFile, AffectedNode};
 pub use agent::Agent;
 pub use code_graph_filter::GraphCounts;
-pub use code_graph_types::{CodeGraph, Confidence, Edge, EdgeKind, Node};
+pub use code_graph_types::{AmbiguousUse, CodeGraph, Confidence, Edge, EdgeKind, Node};
 pub use codemap_clusters::Cluster;
 pub use codemap_hubs::Hubs;
 pub use cortex_core::http::{HttpCall, HttpLink, HttpLinks, HttpRoute, RouteHandler};

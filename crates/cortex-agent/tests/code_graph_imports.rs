@@ -124,7 +124,7 @@ fn python_from_import_imports_the_def() {
 }
 
 #[test]
-fn go_cross_package_call_has_no_import_edge_today() {
+fn go_cross_package_call_also_has_an_import_edge() {
     use cortex_agent::Agent;
     let root = std::env::temp_dir().join(format!("cortex_cg_go_imp_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -141,7 +141,6 @@ fn go_cross_package_call_has_no_import_edge_today() {
     agent.load_project(root.to_str().unwrap());
     let g = build(&agent, root.to_str());
     let _ = std::fs::remove_dir_all(&root);
-    // Go imports produce no import symbol, so only the call is an edge
     let b_src =
         "package b\n\nimport \"example.com/m/internal/a\"\n\nfunc Run() int { return a.Fn() }\n";
     let (l, c) = pos(b_src, "Fn", 0);
@@ -155,11 +154,16 @@ fn go_cross_package_call_has_no_import_edge_today() {
         (calls[0].line, calls[0].col, calls[0].conf.as_str()),
         (l, c, "exact")
     );
-    assert!(
-        g.of_kind("imports")
-            .iter()
-            .all(|e| !(e.from.ends_with("b.go") && e.line == 3)),
-        "{:#?}",
-        g.edges()
+    let (il, ic) = pos(b_src, "\"example.com", 0);
+    let imports: Vec<_> = g
+        .of_kind("imports")
+        .into_iter()
+        .filter(|e| e.from.ends_with("b.go") && e.to.ends_with("internal/a/a.go"))
+        .collect();
+    assert_eq!(imports.len(), 1, "{:#?}", g.edges());
+    assert_eq!(
+        (imports[0].line, imports[0].col, imports[0].conf.as_str()),
+        (il, ic, "exact")
     );
+    assert!(imports[0].path.ends_with("b.go"), "{:?}", imports[0]);
 }

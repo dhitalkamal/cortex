@@ -69,12 +69,13 @@ fn graph(root: &std::path::Path, sub: Option<&str>) -> CodeGraph {
 
 fn expected_file(g: &CodeGraph, root_json: &str) -> String {
     format!(
-        "{{\"version\":1,\"cortex\":\"{}\",\"root\":{},\"counts\":{},\"nodes\":{},\"edges\":{}}}",
+        "{{\"version\":1,\"cortex\":\"{}\",\"root\":{},\"counts\":{},\"nodes\":{},\"edges\":{},\"ambiguous\":{}}}",
         env!("CARGO_PKG_VERSION"),
         root_json,
         serde_json::to_string(&g.counts()).unwrap(),
         serde_json::to_string(&g.nodes).unwrap(),
         serde_json::to_string(&g.edges).unwrap(),
+        serde_json::to_string(&g.ambiguous).unwrap(),
     )
 }
 
@@ -85,13 +86,54 @@ fn summary(g: &CodeGraph) -> String {
         .map(|k| format!("{k} {}", c.by_kind[*k]))
         .collect();
     format!(
-        "{} nodes, {} edges | by kind: {} | by confidence: exact {}, possible {}",
+        "{} nodes, {} edges | by kind: {} | by confidence: exact {}, possible {} | ambiguous uses {}",
         c.nodes,
         c.edges,
         kinds.join(", "),
         c.by_confidence["exact"],
-        c.by_confidence["possible"]
+        c.by_confidence["possible"],
+        c.ambiguous_uses
     )
+}
+
+// what a call with no arguments exports: possible edges are off by default
+fn default_graph(root: &std::path::Path) -> CodeGraph {
+    graph(root, None).filtered(false, None)
+}
+
+// 4 candidates for `ping` (ambiguous), 2 for `pong` (possible edges, opt-in)
+fn ambiguous_fixture(tag: &str) -> std::path::PathBuf {
+    let root = scratch(&format!("{tag}-root"));
+    for i in 1..=4 {
+        put(
+            &root,
+            &format!("p{i}.py"),
+            &format!("class P{i}:\n    def ping(self):\n        return {i}\n"),
+        );
+    }
+    for i in 1..=2 {
+        put(
+            &root,
+            &format!("q{i}.py"),
+            &format!("class Q{i}:\n    def pong(self):\n        return {i}\n"),
+        );
+    }
+    put(
+        &root,
+        "app.py",
+        "def run(thing):\n    thing.ping()\n    thing.pong()\n",
+    );
+    root
+}
+
+fn loaded_ambiguous(tag: &str) -> (Server, std::path::PathBuf, std::path::PathBuf) {
+    let root = ambiguous_fixture(tag);
+    let cache = scratch(&format!("{tag}-cache"));
+    let mut server = Server::new().with_cache_dir(cache.clone());
+    server
+        .dispatch("load_project", &json!({ "root": root.to_str().unwrap() }))
+        .unwrap();
+    (server, root, cache)
 }
 
 #[test]
@@ -118,7 +160,7 @@ fn map_export_requires_a_loaded_project() {
 fn map_export_writes_the_whole_graph_with_exact_key_order() {
     let (mut server, root, cache) = loaded("full");
     let out = server.dispatch("map_export", &json!({})).unwrap();
-    let g = graph(&root, None);
+    let g = default_graph(&root);
 
     let file = cache.join("MAP.json");
     let text = std::fs::read_to_string(&file).unwrap();
@@ -176,7 +218,7 @@ fn map_export_json_format_returns_header_only() {
         .dispatch("map_export", &json!({ "format": "json" }))
         .unwrap();
     let v: Value = serde_json::from_str(&out).unwrap();
-    let g = graph(&root, None);
+    let g = default_graph(&root);
     let obj = v.as_object().unwrap();
     let mut keys: Vec<&str> = obj.keys().map(|k| k.as_str()).collect();
     keys.sort();
@@ -258,7 +300,7 @@ fn map_export_changed_args_rewrite() {
     plant_old_mtime(&file);
 
     server
-        .dispatch("map_export", &json!({ "include_possible": false }))
+        .dispatch("map_export", &json!({ "include_possible": true }))
         .unwrap();
 
     assert_ne!(mtime(&file), old_time(), "changed args reused MAP.json");
@@ -336,4 +378,102 @@ fn map_export_is_listed_in_tool_schemas() {
     }
     assert!(schema["required"].as_array().is_none_or(|r| r.is_empty()));
     assert_eq!(tools.len(), 30);
+}
+
+#[test]
+fn map_export_omits_possible_edges_by_default() {
+    let (mut server, _root, cache) = loaded("defpos");
+    server.dispatch("map_export", &json!({})).unwrap();
+    let v: Value =
+        serde_json::from_str(&std::fs::read_to_string(cache.join("MAP.json")).unwrap()).unwrap();
+    let edges = v["edges"].as_array().unwrap();
+    assert!(!edges.is_empty());
+    assert!(edges.iter().all(|e| e["confidence"] == "exact"));
+}
+
+#[test]
+fn map_export_include_possible_true_brings_back_the_possible_edges() {
+    let (mut server, root, cache) = loaded_ambiguous("incpos");
+    server
+        .dispatch("map_export", &json!({ "include_possible": true }))
+        .unwrap();
+    let v: Value =
+        serde_json::from_str(&std::fs::read_to_string(cache.join("MAP.json")).unwrap()).unwrap();
+    let possible: Vec<&Value> = v["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["confidence"] == "possible")
+        .collect();
+    assert_eq!(possible.len(), 2, "pong has 2 candidates: {possible:?}");
+    assert!(possible
+        .iter()
+        .all(|e| e["to"].as_str().unwrap().contains("#pong@")));
+    let g = graph(&root, None);
+    let text = std::fs::read_to_string(cache.join("MAP.json")).unwrap();
+    assert_eq!(text.trim_end_matches('\n'), expected_file(&g, "null"));
+}
+
+#[test]
+fn map_export_puts_ambiguous_right_after_edges_and_keeps_it_by_default() {
+    let (mut server, root, cache) = loaded_ambiguous("ambkey");
+    server.dispatch("map_export", &json!({})).unwrap();
+    let text = std::fs::read_to_string(cache.join("MAP.json")).unwrap();
+    let at = |k: &str| {
+        text.find(&format!("\"{k}\":"))
+            .unwrap_or_else(|| panic!("no {k}"))
+    };
+    let order = [
+        "version",
+        "cortex",
+        "root",
+        "counts",
+        "nodes",
+        "edges",
+        "ambiguous",
+    ];
+    let positions: Vec<usize> = order.iter().map(|k| at(k)).collect();
+    assert!(positions.windows(2).all(|w| w[0] < w[1]), "{positions:?}");
+    let v: Value = serde_json::from_str(&text).unwrap();
+    let amb = v["ambiguous"].as_array().unwrap();
+    assert_eq!(amb.len(), 1);
+    assert_eq!(amb[0]["name"], "ping");
+    assert_eq!(amb[0]["candidates"], 4);
+    assert_eq!(amb[0]["path"], root.join("app.py").to_str().unwrap());
+    assert_eq!(
+        text.trim_end_matches('\n'),
+        expected_file(&default_graph(&root), "null")
+    );
+}
+
+#[test]
+fn map_export_header_and_summary_report_ambiguous_uses() {
+    let (mut server, root, _cache) = loaded_ambiguous("ambhdr");
+    let compact = server.dispatch("map_export", &json!({})).unwrap();
+    let g = default_graph(&root);
+    assert_eq!(g.counts().ambiguous_uses, 1);
+    assert!(
+        compact
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with(" | ambiguous uses 1"),
+        "{compact}"
+    );
+    assert_eq!(compact.lines().nth(1).unwrap(), summary(&g));
+    let out = server
+        .dispatch("map_export", &json!({ "format": "json" }))
+        .unwrap();
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["counts"]["ambiguous_uses"], 1);
+}
+
+#[test]
+fn map_export_schema_says_include_possible_defaults_to_false() {
+    let tools = crate::schema::tool_schemas();
+    let tool = tools.iter().find(|t| t["name"] == "map_export").unwrap();
+    let desc = tool["inputSchema"]["properties"]["include_possible"]["description"]
+        .as_str()
+        .unwrap();
+    assert!(desc.contains("default false"), "{desc}");
 }

@@ -1,17 +1,20 @@
 //! The resolved links of the code graph: imports, uses (calls and
 //! references, exact and possible) and inheritance.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cortex_core::index::{Index, Resolution};
 use cortex_core::{FileId, Symbol, SymbolRole};
 
 use crate::code_graph::Builder;
-use crate::code_graph_types::{Confidence, EdgeKind};
+use crate::code_graph_types::{AmbiguousUse, Confidence, EdgeKind};
+
+/// A name-only member use with more targets than this is too vague to draw.
+const MAX_POSSIBLE_CANDIDATES: usize = 3;
 
 impl Builder<'_> {
     /// File -> def for each import that resolves to a def, and file -> file
-    /// for a dynamic import that binds no name.
+    /// for a dynamic import that binds no name and for a go import.
     pub(crate) fn add_imports(&mut self, index: &Index) {
         let links = index.import_links();
         for (imp, def) in links.bound {
@@ -42,6 +45,18 @@ impl Builder<'_> {
                 (imp.file, imp.start_byte),
             );
         }
+        for (file, at, target) in self.agent.engine.go_import_links(index) {
+            let (Some(from), Some(to)) = (self.paths.get(&file), self.paths.get(&target)) else {
+                continue;
+            };
+            let (from, to) = (from.clone(), to.clone());
+            self.link(
+                (&from, &to),
+                EdgeKind::Imports,
+                Confidence::Exact,
+                (file, at),
+            );
+        }
     }
 
     /// Calls and references into every def. Exact ones come from the single
@@ -51,6 +66,8 @@ impl Builder<'_> {
         for (u, d) in index.possible_member_uses() {
             possible.entry((d.file, d.start_byte)).or_default().push(u);
         }
+        let mut guesses = HashMap::new();
+        let mut exact_at: HashSet<(FileId, usize)> = HashSet::new();
         for d in defs {
             let key = (d.file, d.start_byte);
             let Some(to) = self.def_ids.get(&key).cloned() else {
@@ -65,6 +82,7 @@ impl Builder<'_> {
                 {
                     continue;
                 }
+                exact_at.insert((u.file, u.start_byte));
                 self.use_edge(&to, u, Confidence::Exact);
             }
             let Some(uses) = possible.remove(&key) else {
@@ -75,11 +93,46 @@ impl Builder<'_> {
             let owned = uses.into_iter().cloned().collect();
             let (typed, rest) = self.agent.engine.split_bound_uses(d, owned);
             for u in &typed {
+                exact_at.insert((u.file, u.start_byte));
                 self.use_edge(&to, u, Confidence::Exact);
             }
-            for u in &rest {
-                self.use_edge(&to, u, Confidence::Possible);
+            for u in rest {
+                guesses
+                    .entry((u.file, u.start_byte))
+                    .or_insert_with(|| (u, Vec::new()))
+                    .1
+                    .push(to.clone());
             }
+        }
+        guesses.retain(|at, _| !exact_at.contains(at));
+        self.add_guesses(guesses);
+    }
+
+    /// Possible edges of each name-only use, unless it has more candidates
+    /// than `MAX_POSSIBLE_CANDIDATES`: then it is recorded as ambiguous.
+    fn add_guesses(&mut self, guesses: HashMap<(FileId, usize), (Symbol, Vec<String>)>) {
+        for (u, targets) in guesses.into_values() {
+            if targets.len() <= MAX_POSSIBLE_CANDIDATES {
+                for to in &targets {
+                    self.use_edge(to, &u, Confidence::Possible);
+                }
+                continue;
+            }
+            let Some(from) = self.enclosing(u.file, u.start_byte).cloned() else {
+                continue;
+            };
+            let Some(path) = self.paths.get(&u.file).cloned() else {
+                continue;
+            };
+            let (line, column) = self.spot(u.file, u.start_byte);
+            self.ambiguous.push(AmbiguousUse {
+                from,
+                name: u.name.clone(),
+                candidates: targets.len(),
+                path,
+                line,
+                column,
+            });
         }
     }
 
