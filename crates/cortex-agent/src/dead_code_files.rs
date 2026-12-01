@@ -30,6 +30,7 @@ pub(crate) fn dead_files(
             tongue_of(&path).is_some_and(|t| t != Tongue::Go)
                 && !facts.is_entry_file(&path)
                 && !facts.is_test(&path)
+                && !facts.is_star_reexported(&path)
                 && !facts.is_config_or_root(&path)
                 && !declared.contains(f)
                 && res.dependents_of(*f).is_empty()

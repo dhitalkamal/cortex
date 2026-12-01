@@ -4,6 +4,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use crate::agent::Agent;
+use crate::dead_code_reexports::star_reexported;
 use crate::entry_points::EntryPoint;
 use crate::entry_points_manifest::Manifests;
 use crate::entry_points_scan::{dir_of, file_name};
@@ -37,6 +38,9 @@ pub(crate) struct Facts {
     // files whose exported defs are live because a framework or a package
     // manifest points at the file as a whole
     api_files: HashSet<String>,
+    // script files an api file forwards with `export *`: all their exports
+    // are public
+    star_files: BTreeSet<String>,
     test_files: HashSet<String>,
     go_main_files: HashSet<String>,
     manifests: Manifests,
@@ -63,6 +67,7 @@ impl Facts {
             .filter(|e| e.line == 1 && matches!(e.kind, "export" | "route" | "framework"))
             .map(|e| e.path.clone())
             .collect();
+        let star_files = star_reexported(&api_files, &loaded);
         let mut test_files: HashSet<String> = entries
             .iter()
             // a rust or python `#[test]` fn says nothing about its whole
@@ -96,6 +101,7 @@ impl Facts {
             entries,
             entry_files,
             api_files,
+            star_files,
             test_files,
             go_main_files,
             manifests,
@@ -106,6 +112,11 @@ impl Facts {
 
     pub(crate) fn is_entry_file(&self, path: &str) -> bool {
         self.entry_files.contains(path)
+    }
+
+    /// Whether an api file forwards this file wholesale.
+    pub(crate) fn is_star_reexported(&self, path: &str) -> bool {
+        self.star_files.contains(path)
     }
 
     pub(crate) fn is_test(&self, path: &str) -> bool {
@@ -129,7 +140,11 @@ impl Facts {
         match tongue_of(path) {
             Some(Tongue::Rust) => self.in_lib_crate(path),
             Some(Tongue::Python) => file_name(path) == "__init__.py",
-            Some(Tongue::Script) => self.api_files.contains(path) || self.in_open_package(path),
+            Some(Tongue::Script) => {
+                self.api_files.contains(path)
+                    || self.star_files.contains(path)
+                    || self.in_open_package(path)
+            }
             Some(Tongue::Go) => !self.go_main_files.contains(path),
             None => false,
         }
