@@ -1,7 +1,7 @@
 // Big-repo group mode (T5.4): above GROUP_LIMIT files the page starts with one
 // node per group and expands groups on demand. These are pure helpers over the
 // raw data lists ({nodes, edges, clusters, http_links}); the DOM never appears.
-var GROUP_LIMIT = 1500;
+var GROUP_LIMIT = 150;
 
 function chooseMode(fileCount) {
   return fileCount > GROUP_LIMIT ? 'groups' : 'files';
@@ -52,6 +52,44 @@ function buildGroups(data) {
     var ids = files.get(name).sort(cmpStr);
     return { name: name, files: ids, count: ids.length };
   });
+}
+
+// folder groups that each hold at most maxFiles files where folders allow:
+// start at the first folder segment and split an oversized group by the next
+// segment, recursively. Files sitting directly in a split folder keep that
+// folder's name; the root group and single-folder groups stay whole. Clusters
+// are ignored.
+function adaptiveGroups(data, maxFiles) {
+  var out = [];
+  function emit(name, items) {
+    out.push({ name: name, files: items.map(function (i) { return i.id; }).sort(cmpStr), count: items.length });
+  }
+  function split(name, depth, items) {
+    if (items.length <= maxFiles) { emit(name, items); return; }
+    var parts = new Map();
+    items.forEach(function (i) {
+      var key = i.dir.length > depth ? i.dir.slice(0, depth + 1).join('/') : name;
+      if (!parts.has(key)) { parts.set(key, []); }
+      parts.get(key).push(i);
+    });
+    if (parts.size === 1) { emit(name, items); return; }
+    parts.forEach(function (sub, key) {
+      if (key === name) { emit(name, sub); } else { split(key, depth + 1, sub); }
+    });
+  }
+  var top = new Map();
+  byIdFirst(data).forEach(function (n, id) {
+    if (n.kind !== 'file') { return; }
+    var dir = String(n.path == null ? id : n.path).split('/');
+    dir.pop();
+    var key = dir.length ? dir[0] : '(root)';
+    if (!top.has(key)) { top.set(key, []); }
+    top.get(key).push({ id: id, dir: dir });
+  });
+  top.forEach(function (items, key) {
+    if (key === '(root)') { emit(key, items); } else { split(key, 1, items); }
+  });
+  return out.sort(function (a, b) { return cmpStr(a.name, b.name); });
 }
 
 // file id -> group name, undefined for ids that are not grouped files

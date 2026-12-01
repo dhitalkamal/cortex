@@ -40,14 +40,14 @@ const E = (from, to, kind) => ({ from, to, kind: kind || 'imports', confidence: 
 const byFolder = (data) => groupOfFn(call('buildGroups', data));
 
 const cases = [
-  ['GROUP_LIMIT is 1500', () => {
-    assert.strictEqual(norm(lookup('GROUP_LIMIT')), 1500);
+  ['GROUP_LIMIT is 150', () => {
+    assert.strictEqual(norm(lookup('GROUP_LIMIT')), 150);
   }],
   ['chooseMode picks files up to the limit and groups above it', () => {
     assert.strictEqual(call('chooseMode', 0), 'files');
     assert.strictEqual(call('chooseMode', 1), 'files');
-    assert.strictEqual(call('chooseMode', 1500), 'files');
-    assert.strictEqual(call('chooseMode', 1501), 'groups');
+    assert.strictEqual(call('chooseMode', 150), 'files');
+    assert.strictEqual(call('chooseMode', 151), 'groups');
     assert.strictEqual(call('chooseMode', 100000), 'groups');
   }],
   ['buildGroups on empty or missing nodes gives an empty list', () => {

@@ -102,7 +102,7 @@ function buildModel(raw) {
     files.push(gn);
   });
   var mode = chooseMode(files.length);
-  var groupDefs = mode === 'groups' ? buildGroups(raw) : [];
+  var groupDefs = mode === 'groups' ? adaptiveGroups(raw, 40) : [];
   if (mode === 'groups') {
     var gof = groupOf(groupDefs);
     files.forEach(function (f) { f.group = gof(f.id) || f.group; });
