@@ -69,8 +69,21 @@ fn a_call_that_is_only_placeholders_links_to_nothing() {
 }
 
 #[test]
-fn a_hole_then_a_literal_segment_links_to_nothing() {
-    let (c, r) = (mk_call("{}/x", "possible"), mk_route("/{}/x"));
+fn a_hole_then_a_literal_segment_links_as_possible_only() {
+    let (c, r) = (mk_call("{}/x", "exact"), mk_route("/x"));
+    let want = HttpLinks {
+        links: vec![lk(&c, &r, "possible")],
+        ..none()
+    };
+    assert_eq!(
+        link(std::slice::from_ref(&c), std::slice::from_ref(&r)),
+        want
+    );
+}
+
+#[test]
+fn a_hole_then_a_literal_segment_stays_unmatched_when_no_route_fits() {
+    let (c, r) = (mk_call("{}/x", "possible"), mk_route("/y"));
     assert_eq!(
         link(std::slice::from_ref(&c), std::slice::from_ref(&r)),
         only_unmatched(&c, &r)

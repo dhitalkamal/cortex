@@ -59,7 +59,7 @@ impl Server {
                 let byte = num_arg(args, "byte")?;
                 Ok(edit_result(self.agent.inline_variable(f, byte)))
             }
-            _ => unreachable!("dispatch_edits only forwards edit tools"),
+            _ => Err(format!("unknown tool: {name}")),
         }
     }
 }
