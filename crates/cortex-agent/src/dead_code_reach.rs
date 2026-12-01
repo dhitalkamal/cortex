@@ -15,6 +15,7 @@ use cortex_core::{FileId, Symbol, SymbolKind};
 use crate::agent::Agent;
 use crate::dead_code::DeadFinding;
 use crate::dead_code_facts::{tongue_of, Facts, Tongue};
+use crate::dead_code_mdx::mdx_imported_files;
 use crate::dead_code_namespace::namespace_live_files;
 
 pub(crate) type Key = (FileId, usize);
@@ -90,10 +91,16 @@ impl Scan<'_> {
         // a def an api file imports is exported through it
         // and `import * as ns` can reach any export of the module dynamically
         let namespaced = namespace_live_files(self.agent, self.index, self.dead_files);
+        // an mdx page renders what it imports
+        let mdx = mdx_imported_files(self.agent);
         let rescued: Vec<Key> = defs
             .iter()
             .filter(|d| g.nodes.contains(&key(d)) && d.exported && !live.contains(&key(d)))
-            .filter(|d| namespaced.contains(&d.file) || self.imported_by_api_file(d))
+            .filter(|d| {
+                namespaced.contains(&d.file)
+                    || mdx.contains(&d.file)
+                    || self.imported_by_api_file(d)
+            })
             .map(key)
             .collect();
         if !rescued.is_empty() {

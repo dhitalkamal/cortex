@@ -10,6 +10,7 @@ use crate::agent::Agent;
 use crate::dead_code_export_from::rescue_export_from;
 use crate::dead_code_facts::{tongue_of, Facts, Tongue};
 use crate::dead_code_imports::imported_files;
+use crate::dead_code_mdx::mdx_imported_files;
 use crate::dead_code_namespace::namespace_imports;
 
 pub(crate) fn dead_files(
@@ -21,6 +22,7 @@ pub(crate) fn dead_files(
     let declared = declared_rust_files(agent, index);
     let mut imported = imported_files(agent, index);
     imported.extend(namespace_imports(agent, index).into_iter().map(|(_, m)| m));
+    imported.extend(mdx_imported_files(agent));
     let mut dead: BTreeSet<FileId> = agent
         .engine
         .open_files()
