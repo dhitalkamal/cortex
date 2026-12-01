@@ -44,7 +44,7 @@ fn map_page_writes_file_and_returns_path_and_counts() {
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines.len(), 2, "{out}");
     assert_eq!(lines[0], file.to_str().unwrap());
-    assert_eq!(lines[1], "3 nodes, 1 edges");
+    assert_eq!(lines[1], "6 nodes, 5 edges");
     assert!(file.exists(), "MAP.html was not written");
 }
 
@@ -80,7 +80,7 @@ fn map_page_is_listed_with_idempotent_write_annotations() {
 }
 
 #[test]
-fn map_page_embeds_the_interim_json_of_the_project() {
+fn map_page_embeds_the_real_map_data_of_the_project() {
     let (mut server, root, cache) = loaded("embed");
     server.dispatch("map_page", &json!({})).unwrap();
     let html = std::fs::read_to_string(cache.join("MAP.html")).unwrap();
@@ -91,5 +91,23 @@ fn map_page_embeds_the_interim_json_of_the_project() {
 
     let mut agent = cortex_agent::Agent::new();
     agent.load_project(root.to_str().unwrap());
-    assert_eq!(embedded, agent.map_interim_json(root.to_str().unwrap()));
+    assert_eq!(embedded, agent.map_page_json(root.to_str().unwrap()));
+
+    for key in [
+        "nodes",
+        "edges",
+        "entry_points",
+        "dead_code",
+        "problems",
+        "clusters",
+    ] {
+        assert!(embedded.get(key).is_some(), "missing key {key}");
+    }
+    // interim data is file-only, so a def node proves the real builder ran
+    let has_def = embedded["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["kind"] != json!("file"));
+    assert!(has_def, "no def node in embedded nodes");
 }

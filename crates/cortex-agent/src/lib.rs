@@ -42,7 +42,6 @@ mod graph_script;
 mod lookup;
 pub mod manifest;
 mod map_data;
-mod map_interim;
 pub mod map_page;
 mod map_report;
 mod map_report_lines;

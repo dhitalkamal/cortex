@@ -1,8 +1,8 @@
 // Builds the stable node objects (files and their symbols), folder or cluster
 // colors, ownership of symbols by files, and fan-in. Node objects live as long
 // as the page so the layout keeps their positions across re-renders.
-var PALETTE = ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f',
-  '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac', '#2b8a9e', '#8cb63c'];
+var PALETTE = ['#3e63dd', '#5b5bd6', '#8e4ec6', '#b5309f', '#0e8fa8', '#7a5230',
+  '#5f6b7a', '#1f4e8c', '#8c4a8a', '#2f7f8f', '#6a4c93', '#8a6d3b'];
 
 function topSegment(name, depth) { return String(name).split('/').slice(0, depth).join('/'); }
 
