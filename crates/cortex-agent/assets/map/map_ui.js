@@ -53,7 +53,7 @@ function describeLink(l) {
 }
 
 function describeNode(n) {
-  if (n.isGroup) { return 'group ' + n.name + '\n' + n.count + ' files'; }
+  if (n.isGroup) { return 'group ' + n.name + '\n' + n.count + ' files, fan-in ' + n.fanIn; }
   var where = n.isFile ? n.path : n.path + ':' + n.line;
   return n.kind + ' ' + where + '\nfan-in ' + n.fanIn;
 }
@@ -80,20 +80,28 @@ function fillEntries(options) {
   });
 }
 
+// groups by file count, biggest first; thousands of groups in big mode, so
+// list a few and the rest as a count
 function fillGroups(model) {
   var host = document.getElementById('map-groups');
   if (!host) { return; }
-  // thousands of groups in big mode: list a few, the rest is a count
-  var listed = model.groups.slice(0, 40);
-  if (model.groups.length > 40) { listed.push('+' + (model.groups.length - 40) + ' more'); }
-  listed.forEach(function (g) {
+  var counts = new Map();
+  model.files.forEach(function (f) { counts.set(f.group, (counts.get(f.group) || 0) + 1); });
+  var sorted = model.groups.slice().sort(function (a, b) {
+    return (counts.get(b) || 0) - (counts.get(a) || 0) || cmpStr(a, b);
+  });
+  var listed = sorted.slice(0, 40).map(function (g) { return { name: g, count: counts.get(g) || 0 }; });
+  if (sorted.length > 40) { listed.push({ name: '+' + (sorted.length - 40) + ' more', count: 0 }); }
+  listed.forEach(function (g, i) {
     var row = document.createElement('span');
     row.className = 'item';
-    var sw = document.createElement('i');
-    sw.className = 'sw';
-    sw.style.background = model.colorOf.get(g) || '#888';
-    row.appendChild(sw);
-    row.appendChild(document.createTextNode(g));
+    if (i < sorted.length && i < 40) {
+      var sw = document.createElement('i');
+      sw.className = 'sw';
+      sw.style.background = model.colorOf.get(g.name) || '#888';
+      row.appendChild(sw);
+    }
+    row.appendChild(document.createTextNode(g.count ? g.name + ' (' + g.count + ')' : g.name));
     host.appendChild(row);
   });
 }

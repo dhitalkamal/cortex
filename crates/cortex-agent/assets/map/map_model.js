@@ -2,7 +2,18 @@
 // colors, ownership of symbols by files, and fan-in. Node objects live as long
 // as the page so the layout keeps their positions across re-renders.
 var PALETTE = ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f',
-  '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac'];
+  '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac', '#2b8a9e', '#8cb63c'];
+
+function topSegment(name, depth) { return String(name).split('/').slice(0, depth).join('/'); }
+
+// a monorepo has one top folder: go one level deeper until there are a few colors
+function colorDepth(names) {
+  for (var d = 1; d < 3; d++) {
+    var tops = new Set(names.map(function (n) { return topSegment(n, d); }));
+    if (tops.size >= 5) { return d; }
+  }
+  return 3;
+}
 
 function groupKey(path) {
   var i = String(path).indexOf('/');
@@ -120,8 +131,13 @@ function buildModel(raw) {
   var groups = [];
   files.forEach(function (f) { if (groups.indexOf(f.group) < 0) { groups.push(f.group); } });
   groups.sort();
+  // adaptive groups share the color of their top-level folder
+  var depth = mode === 'groups' ? colorDepth(groups) : 0;
+  var colorKey = depth ? function (g) { return topSegment(g, depth); } : String;
+  var tops = [];
+  groups.forEach(function (g) { if (tops.indexOf(colorKey(g)) < 0) { tops.push(colorKey(g)); } });
   var colorOf = new Map();
-  groups.forEach(function (g, i) { colorOf.set(g, PALETTE[i % PALETTE.length]); });
+  groups.forEach(function (g) { colorOf.set(g, PALETTE[tops.indexOf(colorKey(g)) % PALETTE.length]); });
   nodes.forEach(function (gn) { gn.color = colorOf.get(gn.group) || '#888'; });
   var groupNodes = makeGroupNodes(groupDefs, nodes, colorOf);
 
@@ -135,7 +151,15 @@ function buildModel(raw) {
   edges.forEach(function (x) { addFanIn(nodes, x.e); });
   nodes.forEach(function (gn) {
     gn.fanIn = gn.fanSet.size;
-    gn.val = gn.isFile ? 1 + gn.fanIn : 0.5 + 0.5 * gn.fanIn;
+    gn.val = gn.isFile ? 1 + 2 * Math.sqrt(gn.fanIn) : 0.5 + 0.5 * gn.fanIn;
+  });
+  groupNodes.forEach(function (g) {
+    // files of other groups that reach this group: hubs stand out by size
+    var fan = new Set();
+    g.files.forEach(function (f) { f.fanSet.forEach(function (x) { fan.add(x); }); });
+    g.files.forEach(function (f) { fan.delete(f.id); });
+    g.fanIn = fan.size;
+    g.val = 2 + 1.6 * Math.sqrt(g.count) + 1.2 * Math.sqrt(g.fanIn);
   });
   return {
     nodes: nodes, files: files, groups: groups, colorOf: colorOf, edges: edges,

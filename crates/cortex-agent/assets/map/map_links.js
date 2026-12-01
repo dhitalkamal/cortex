@@ -32,7 +32,7 @@ function buildLinks(model, state) {
     var b = visibleEnd(model, x.e.to);
     if (!a || !b || a === b) { return; }
     var conf = confidenceOf(x.e);
-    var key = JSON.stringify([a.id, b.id, x.kind, conf]);
+    var key = a.id + '\u0000' + b.id + '\u0000' + x.kind + '\u0000' + conf;
     var link = merged.get(key);
     if (!link) {
       link = {
@@ -73,8 +73,9 @@ function visibleNodes(model) {
 
 // files appear on a spiral around their group node so the graph does not jump
 function placeGroupFiles(g) {
+  g.anchor = { x: g.x || 0, y: g.y || 0, z: g.z || 0 };
   g.files.forEach(function (f, i) {
-    var r = 6 + 3 * Math.sqrt(i);
+    var r = 10 + 5 * Math.sqrt(i);
     var a = i * 2.4;
     f.x = (g.x || 0) + r * Math.cos(a);
     f.y = (g.y || 0) + r * Math.sin(a);
@@ -85,6 +86,7 @@ function placeGroupFiles(g) {
 
 // a collapsing group node takes the middle of its files
 function settleGroupNode(g) {
+  g.anchor = null;
   var sum = [0, 0, 0];
   var k = 0;
   g.files.forEach(function (f) {

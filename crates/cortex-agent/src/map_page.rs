@@ -40,7 +40,9 @@ const CSS: &str = include_str!("../assets/map/map.css");
 const LIB: &str = include_str!("../assets/vendor/3d-force-graph.min.js");
 const MARKUP: &str = include_str!("../assets/map/map.html");
 // Order matters: the scripts share one scope and later files call earlier ones.
-const SCRIPTS: [&str; 8] = [
+// Rendered order: data, model, links, flow, groups, focus, ui, layout, labels,
+// select, focus_view, view (the view last, it wires everything).
+const SCRIPTS: [&str; 12] = [
     include_str!("../assets/map/map_data.js"),
     include_str!("../assets/map/map_model.js"),
     include_str!("../assets/map/map_links.js"),
@@ -48,6 +50,10 @@ const SCRIPTS: [&str; 8] = [
     include_str!("../assets/map/map_groups.js"),
     include_str!("../assets/map/map_focus.js"),
     include_str!("../assets/map/map_ui.js"),
+    include_str!("../assets/map/map_layout.js"),
+    include_str!("../assets/map/map_labels.js"),
+    include_str!("../assets/map/map_select.js"),
+    include_str!("../assets/map/map_focus_view.js"),
     include_str!("../assets/map/map_view.js"),
 ];
 
