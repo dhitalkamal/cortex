@@ -14,6 +14,7 @@ mod compact_explain;
 mod compact_flow;
 mod compact_path;
 mod format;
+mod http_links;
 mod map_export;
 mod protocol;
 mod schema;

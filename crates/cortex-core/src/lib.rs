@@ -9,6 +9,7 @@ pub mod gitignore;
 pub mod graph;
 pub mod hierarchy;
 pub mod highlight;
+pub mod http;
 pub mod incremental;
 pub mod index;
 pub mod inherit;

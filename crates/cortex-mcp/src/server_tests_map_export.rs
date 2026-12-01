@@ -335,5 +335,5 @@ fn map_export_is_listed_in_tool_schemas() {
         assert!(props.contains_key(p), "missing property {p}");
     }
     assert!(schema["required"].as_array().is_none_or(|r| r.is_empty()));
-    assert_eq!(tools.len(), 29);
+    assert_eq!(tools.len(), 30);
 }

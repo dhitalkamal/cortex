@@ -260,6 +260,7 @@ fn the_other_tool_names_are_unchanged() {
                 "explain",
                 "path",
                 "affected",
+                "http_links",
             ]
             .contains(n)
         })

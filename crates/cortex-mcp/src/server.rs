@@ -249,6 +249,7 @@ impl Server {
             }
             "source" => Ok(self.agent.source(self.file(args)?)),
             "save" => self.save(args),
+            "http_links" => crate::http_links::run(&self.agent, args),
             other => Err(format!("unknown tool: {other}")),
         }
     }
@@ -485,3 +486,7 @@ mod path_tests;
 #[cfg(test)]
 #[path = "server_tests_affected.rs"]
 mod affected_tests;
+
+#[cfg(test)]
+#[path = "server_tests_http.rs"]
+mod http_tests;

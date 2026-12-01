@@ -79,6 +79,7 @@ mod extract_check;
 mod extract_decl;
 mod extract_ret;
 mod extract_value;
+mod http;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
@@ -328,6 +329,11 @@ impl Engine {
 
     pub fn id_of(&self, path: &str) -> Option<FileId> {
         self.ids.get(path).copied()
+    }
+
+    /// Whether any open file's path starts with `prefix`.
+    pub fn has_path_under(&self, prefix: &str) -> bool {
+        self.ids.keys().any(|p| p.starts_with(prefix))
     }
 
     /// All open file ids, sorted — the basis for a project overview.

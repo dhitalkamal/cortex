@@ -352,5 +352,17 @@ pub fn tool_schemas() -> Vec<Value> {
                 "required": ["path"]
             }),
         ),
+        tool(
+            "http_links",
+            "Match outgoing http calls (fetch, axios, requests, ...) to the routes that serve them (express, next, flask, ...). Calls come from files under root, routes from root or from backend_root when the backend is a second loaded project. Lists links with confidence, then unmatched calls and unmatched routes.",
+            with_format(json!({
+                "type": "object",
+                "properties": {
+                    "root": { "type": "string", "description": "project root holding the calls (and the routes unless backend_root is given); must be loaded" },
+                    "backend_root": { "type": "string", "description": "optional root of a second loaded project holding the routes" }
+                },
+                "required": ["root"]
+            })),
+        ),
     ]
 }
