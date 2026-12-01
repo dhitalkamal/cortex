@@ -2,7 +2,7 @@
 //! hot spots and cycles, capped so a huge project still fits one read.
 
 use crate::agent::Agent;
-use crate::map_report_lines::{capped, Stripper};
+use crate::map_report_lines::{capped, dead_section, Stripper};
 use crate::problems::Problem;
 
 /// Hard cap on the report text, in chars. The per-section budgets below sum
@@ -22,7 +22,10 @@ impl Agent {
         let s = Stripper::new(root);
         let entries = self.entry_points(None);
         let problems = self.problems(None);
-        let dead = self.dead_code(None);
+        let (dead, possible): (Vec<_>, Vec<_>) = self
+            .dead_code(None)
+            .into_iter()
+            .partition(|d| d.confidence == "exact");
         let dead_files = dead.iter().filter(|d| d.kind == "file").count();
 
         let spot_line = |p: &Problem| s.strip(&format!("{}:{} {}", p.path, p.line, p.message));
@@ -72,15 +75,18 @@ impl Agent {
             out.push_str(&format!("- {label}: {n}\n"));
         }
         let sections = [
-            ("Entry points", &entry_lines, ENTRY_BUDGET),
-            ("Problems", &problem_lines, PROBLEM_BUDGET),
-            ("Dead code", &dead_lines, DEAD_BUDGET),
-            ("Hot spots", &hot_lines, HOT_BUDGET),
-            ("Cycles", &cycle_lines, CYCLE_BUDGET),
+            ("Entry points", capped(&entry_lines, ENTRY_BUDGET)),
+            ("Problems", capped(&problem_lines, PROBLEM_BUDGET)),
+            (
+                "Dead code",
+                dead_section(&dead_lines, possible.len(), DEAD_BUDGET),
+            ),
+            ("Hot spots", capped(&hot_lines, HOT_BUDGET)),
+            ("Cycles", capped(&cycle_lines, CYCLE_BUDGET)),
         ];
-        for (title, lines, budget) in sections {
+        for (title, lines) in sections {
             out.push_str(&format!("\n## {title}\n"));
-            for l in capped(lines, budget) {
+            for l in lines {
                 out.push_str(&l);
                 out.push('\n');
             }

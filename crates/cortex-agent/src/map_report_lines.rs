@@ -46,3 +46,17 @@ pub(crate) fn capped(lines: &[String], budget: usize) -> Vec<String> {
     }
     out
 }
+
+/// The dead code section: exact findings capped to `budget`, then one
+/// `N possible not shown` line when `possible` > 0. With no exact findings
+/// the possible line stands alone, and with neither it is `none`.
+pub(crate) fn dead_section(exact: &[String], possible: usize, budget: usize) -> Vec<String> {
+    if exact.is_empty() && possible > 0 {
+        return vec![format!("{possible} possible not shown")];
+    }
+    let mut out = capped(exact, budget);
+    if possible > 0 {
+        out.push(format!("{possible} possible not shown"));
+    }
+    out
+}

@@ -38,7 +38,11 @@ fn summary_counts_match_the_agent_queries() {
     );
     assert_eq!(summary_count(&text, "problems"), problems.len());
     assert_eq!(summary_count(&text, "dead files"), dead_files);
-    assert_eq!(summary_count(&text, "dead defs"), dead.len() - dead_files);
+    let exact_defs = dead
+        .iter()
+        .filter(|d| d.kind == "def" && d.confidence == "exact")
+        .count();
+    assert_eq!(summary_count(&text, "dead defs"), exact_defs);
     assert_eq!(summary_count(&text, "hot spots"), of("hot_spot"));
     assert_eq!(summary_count(&text, "cycles"), of("cycle"));
 }
@@ -90,8 +94,16 @@ fn dead_code_section_lists_dead_files_and_defs() {
     assert!(dead.iter().any(|d| d.path.ends_with("lonely.ts")));
     let text = p.report();
     let lines = section(&text, "## Dead code");
-    assert_eq!(lines.len(), dead.len(), "{lines:?}");
-    for d in &dead {
+    let exact: Vec<_> = dead.iter().filter(|d| d.confidence == "exact").collect();
+    let possible = dead.len() - exact.len();
+    assert!(possible >= 1, "fixture needs a possible finding");
+    assert_eq!(lines.len(), exact.len() + 1, "{lines:?}");
+    assert_eq!(
+        lines.last().copied(),
+        Some(format!("{possible} possible not shown").as_str()),
+        "{lines:?}"
+    );
+    for d in exact {
         let at = format!("{}:{}", rel(&p, &d.path), d.line);
         assert!(
             lines.iter().any(|l| l.contains(&at) && l.contains(d.kind)),
