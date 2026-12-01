@@ -203,6 +203,7 @@ impl Scan<'_> {
             if reached
                 || entries.contains(&(path.as_str(), line, d.name.as_str()))
                 || self.facts.is_public_api(&path, d.exported)
+                || self.facts.is_runtime_called(&path, &d.name)
             {
                 g.roots.insert(key(d));
             }

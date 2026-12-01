@@ -151,7 +151,7 @@ impl Facts {
             "lib.rs",
             "main.rs",
         ];
-        if NAMES.contains(&name) || name.starts_with('.') {
+        if NAMES.contains(&name) || name.starts_with('.') || is_sphinx_conf(path) {
             return true;
         }
         let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
@@ -163,6 +163,14 @@ impl Facts {
                 && path
                     .split('/')
                     .any(|p| matches!(p, "bin" | "benches" | "examples")))
+    }
+
+    /// Defs a runtime or tool calls by name with no import in the project:
+    /// python module hooks (PEP 562) and everything in a sphinx `conf.py`.
+    pub(crate) fn is_runtime_called(&self, path: &str, name: &str) -> bool {
+        is_sphinx_conf(path)
+            || (tongue_of(path) == Some(Tongue::Python)
+                && matches!(name, "__getattr__" | "__dir__"))
     }
 
     fn in_lib_crate(&self, path: &str) -> bool {
@@ -177,6 +185,15 @@ impl Facts {
         nearest_dir(self.manifests.package.iter().map(|(d, _)| d.as_str()), path)
             .is_some_and(|d| self.open_pkg_dirs.contains(d))
     }
+}
+
+// sphinx runs docs/conf.py itself; a conf.py elsewhere is just a module
+fn is_sphinx_conf(path: &str) -> bool {
+    file_name(path) == "conf.py"
+        && dir_of(path)
+            .split('/')
+            .next_back()
+            .is_some_and(|d| matches!(d, "docs" | "doc"))
 }
 
 fn under(path: &str, dir: &str) -> bool {
