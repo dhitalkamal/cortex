@@ -39,7 +39,8 @@ impl<'g> Index<'g> {
                     .target_module(reference.file, prefix)
                     .and_then(|t| self.modules.get(t.as_slice()))?;
                 // a library and a binary share the crate root key
-                Some(self.module_path_files(reference.file, prefix, files.clone()))
+                let files = self.alias_files(reference.file, prefix, files.clone());
+                Some(self.module_path_files(reference.file, prefix, files))
             })
             .flatten()
             .collect();

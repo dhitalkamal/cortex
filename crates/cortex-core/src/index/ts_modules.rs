@@ -44,14 +44,13 @@ impl<'g> Index<'g> {
         {
             return Rc::clone(hit);
         }
-        let files: Rc<HashSet<FileId>> = Rc::new(
-            self.target_module(file, spec)
-                .and_then(|t| self.modules.get(t.as_slice()))
-                .into_iter()
-                .flatten()
-                .copied()
-                .collect(),
-        );
+        let files: Vec<FileId> = self
+            .target_module(file, spec)
+            .and_then(|t| self.modules.get(t.as_slice()))
+            .map(|v| v.to_vec())
+            .unwrap_or_default();
+        let files: Rc<HashSet<FileId>> =
+            Rc::new(self.alias_files(file, spec, files).into_iter().collect());
         self.memo
             .module_files
             .borrow_mut()
