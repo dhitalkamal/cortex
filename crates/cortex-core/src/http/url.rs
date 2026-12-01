@@ -29,7 +29,8 @@ fn scheme_len(s: &str) -> Option<usize> {
 }
 
 fn is_http(scheme_and_sep: &str) -> bool {
-    scheme_and_sep == "http://" || scheme_and_sep == "https://"
+    scheme_and_sep.eq_ignore_ascii_case("http://")
+        || scheme_and_sep.eq_ignore_ascii_case("https://")
 }
 
 /// True when the url starts with a literal `scheme://`, whatever the scheme:
@@ -181,8 +182,9 @@ pub fn route_template(parts: &[Part]) -> Option<String> {
 
 /// Split an absolute http(s) url into its path and authority.
 fn split_host(text: &str) -> (&str, Option<String>) {
-    for scheme in ["http://", "https://"] {
-        if let Some(rest) = text.strip_prefix(scheme) {
+    if let Some(n) = scheme_len(text).filter(|&n| is_http(&text[..n])) {
+        {
+            let rest = &text[n..];
             let (auth, path) = rest
                 .find('/')
                 .map_or((rest, "/"), |i| (&rest[..i], &rest[i..]));

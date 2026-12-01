@@ -434,3 +434,7 @@ mod http_junk_tests;
 #[cfg(test)]
 #[path = "server_tests_http_host.rs"]
 mod http_host_tests;
+
+#[cfg(test)]
+#[path = "server_tests_http_base.rs"]
+mod http_base_tests;

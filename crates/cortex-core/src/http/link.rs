@@ -86,11 +86,10 @@ pub fn link(calls: &[HttpCall], routes: &[HttpRoute]) -> HttpLinks {
     let mut unmatched_calls = Vec::new();
 
     for call in calls {
-        if !call.is_anchored() {
+        let Some((cs, variable_base)) = call.linkable_segments() else {
             unmatched_calls.push(call.clone());
             continue;
-        }
-        let cs = segments(call.path_only());
+        };
         let same: Vec<usize> = by_len
             .get(&cs.len())
             .map(|v| {
@@ -122,7 +121,12 @@ pub fn link(calls: &[HttpCall], routes: &[HttpRoute]) -> HttpLinks {
             unmatched_calls.push(call.clone());
             continue;
         }
-        let exact = call.confidence == "exact" && call.host.is_none() && tier1 && hits.len() == 1;
+        // a variable base hides which service the call reaches, so never exact
+        let exact = call.confidence == "exact"
+            && !variable_base
+            && call.host.is_none()
+            && tier1
+            && hits.len() == 1;
         for i in hits {
             used[i] = true;
             links.push(HttpLink {

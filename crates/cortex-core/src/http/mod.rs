@@ -96,12 +96,28 @@ impl HttpCall {
         &self.path_template[..end.unwrap_or(self.path_template.len())]
     }
 
-    /// True when the first path segment is fully literal. A call that starts
-    /// with a hole is a base-url variable or a bare query, which says nothing
-    /// about which route it reaches.
+    /// The path segments left after dropping leading segments that are exactly
+    /// `{}` (a variable base url), and whether any were dropped. None when
+    /// nothing is left to go on or the first remaining segment is fused with
+    /// a hole (`v{}`, `{}.json`): that says nothing about the route.
+    pub fn linkable_segments(&self) -> Option<(Vec<&str>, bool)> {
+        let all: Vec<&str> = self
+            .path_only()
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .collect();
+        let holes = all.iter().take_while(|s| **s == "{}").count();
+        let rest = all[holes..].to_vec();
+        if rest.first().is_some_and(|s| s.contains("{}")) || (holes > 0 && rest.is_empty()) {
+            return None;
+        }
+        Some((rest, holes > 0))
+    }
+
+    /// True when the call can be matched to a route: its first segment, after
+    /// any leading variable-base holes, is fully literal.
     pub fn is_anchored(&self) -> bool {
-        let first = self.path_only().split('/').find(|s| !s.is_empty());
-        first.is_none_or(|s| !s.contains("{}"))
+        self.linkable_segments().is_some()
     }
 }
 
