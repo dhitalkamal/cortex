@@ -104,18 +104,26 @@ impl Builder<'_> {
                     .push(to.clone());
             }
         }
-        guesses.retain(|at, _| !exact_at.contains(at));
-        self.add_guesses(guesses);
+        self.add_guesses(guesses, &exact_at);
     }
 
-    /// Possible edges of each name-only use, unless it has more candidates
-    /// than `MAX_POSSIBLE_CANDIDATES`: then it is recorded as ambiguous.
-    fn add_guesses(&mut self, guesses: HashMap<(FileId, usize), (Symbol, Vec<String>)>) {
+    /// Possible edges of each name-only use, even when the same use already
+    /// has an exact edge (find-usages lists both). With more candidates than
+    /// `MAX_POSSIBLE_CANDIDATES` it emits no edges and is recorded as
+    /// ambiguous, unless it already has an exact edge: then nothing is added.
+    fn add_guesses(
+        &mut self,
+        guesses: HashMap<(FileId, usize), (Symbol, Vec<String>)>,
+        exact_at: &HashSet<(FileId, usize)>,
+    ) {
         for (u, targets) in guesses.into_values() {
             if targets.len() <= MAX_POSSIBLE_CANDIDATES {
                 for to in &targets {
                     self.use_edge(to, &u, Confidence::Possible);
                 }
+                continue;
+            }
+            if exact_at.contains(&(u.file, u.start_byte)) {
                 continue;
             }
             let Some(from) = self.enclosing(u.file, u.start_byte).cloned() else {
