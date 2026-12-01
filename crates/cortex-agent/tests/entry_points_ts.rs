@@ -30,12 +30,13 @@ fn package_json_targets_are_exports_and_bins_are_scripts() {
 }
 
 #[test]
-fn package_json_target_not_on_disk_gives_no_entry() {
+fn package_json_build_output_target_maps_to_its_source_entry() {
     let p = EpProj::new(&[
         ("package.json", "{ \"main\": \"dist/index.js\" }\n"),
         ("src/index.ts", "export const a = 1;\n"),
     ]);
-    assert_eq!(p.rows(), vec![]);
+    assert_eq!(p.rows(), vec![row("src/index.ts", 1, "export", "main")]);
+    assert!(p.reason_of("export", "main").contains("package.json"));
 }
 
 #[test]

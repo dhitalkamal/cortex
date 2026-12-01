@@ -24,6 +24,7 @@ mod dead_code_files;
 mod dead_code_imports;
 mod dead_code_reach;
 mod entry_points;
+mod entry_points_dist;
 mod entry_points_django;
 mod entry_points_go;
 mod entry_points_manifest;
