@@ -17,9 +17,9 @@ use crate::dead_code::DeadFinding;
 use crate::dead_code_facts::{tongue_of, Facts, Tongue};
 use crate::dead_code_namespace::namespace_live_files;
 
-type Key = (FileId, usize);
+pub(crate) type Key = (FileId, usize);
 
-fn key(s: &Symbol) -> Key {
+pub(crate) fn key(s: &Symbol) -> Key {
     (s.file, s.start_byte)
 }
 
@@ -45,8 +45,8 @@ pub(crate) struct Scan<'a> {
 }
 
 /// The reference graph between nodes (candidate defs and methods).
-struct Graph {
-    nodes: HashSet<Key>,
+pub(crate) struct Graph {
+    pub(crate) nodes: HashSet<Key>,
     edges: HashMap<Key, Vec<Key>>,
     roots: HashSet<Key>,
     // type key -> keys of its methods
@@ -162,29 +162,34 @@ impl Scan<'_> {
     // edges owner -> target for every reference; references from outside any
     // node (top-level code, tests, free defs) make their target a root
     fn link(&self, defs: &[Symbol], g: &mut Graph) {
-        let engine = &self.agent.engine;
         for d in defs {
             let target = key(d);
             for r in self.res.usages_of(d) {
-                let in_test = self
-                    .facts
-                    .is_test(&engine.path_of(r.file).unwrap_or_default());
-                let owner = engine
-                    .enclosing_def(r.file, r.start_byte)
-                    .map(|o| (r.file, o));
-                match owner {
-                    _ if in_test => {
-                        g.roots.insert(target);
-                    }
-                    Some(o) if o == target => {}
-                    Some(o) if g.nodes.contains(&o) => {
-                        g.edges.entry(o).or_default().push(target);
-                    }
-                    None if self.dead_files.contains(&r.file) => {}
-                    _ => {
-                        g.roots.insert(target);
-                    }
-                }
+                self.record_use(g, target, r.file, r.start_byte);
+            }
+        }
+        self.link_python_aliases(defs, g);
+    }
+
+    // one reference to `target` at a byte of a file: an edge from its owner
+    // node, or a root when the owner is not a node
+    pub(crate) fn record_use(&self, g: &mut Graph, target: Key, file: FileId, byte: usize) {
+        let engine = &self.agent.engine;
+        let in_test = self
+            .facts
+            .is_test(&engine.path_of(file).unwrap_or_default());
+        let owner = engine.enclosing_def(file, byte).map(|o| (file, o));
+        match owner {
+            _ if in_test => {
+                g.roots.insert(target);
+            }
+            Some(o) if o == target => {}
+            Some(o) if g.nodes.contains(&o) => {
+                g.edges.entry(o).or_default().push(target);
+            }
+            None if self.dead_files.contains(&file) => {}
+            _ => {
+                g.roots.insert(target);
             }
         }
     }

@@ -24,6 +24,7 @@ mod dead_code_facts;
 mod dead_code_files;
 mod dead_code_imports;
 mod dead_code_namespace;
+mod dead_code_py_alias;
 mod dead_code_reach;
 mod dead_code_reexports;
 mod entry_points;
