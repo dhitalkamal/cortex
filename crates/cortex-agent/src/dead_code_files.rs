@@ -8,6 +8,7 @@ use cortex_core::{FileId, SymbolKind, SymbolRole};
 
 use crate::agent::Agent;
 use crate::dead_code_facts::{tongue_of, Facts, Tongue};
+use crate::dead_code_imports::imported_files;
 
 pub(crate) fn dead_files(
     agent: &Agent,
@@ -16,6 +17,7 @@ pub(crate) fn dead_files(
     res: &Resolution,
 ) -> BTreeSet<FileId> {
     let declared = declared_rust_files(agent, index);
+    let imported = imported_files(agent, index);
     agent
         .engine
         .open_files()
@@ -32,6 +34,7 @@ pub(crate) fn dead_files(
                 && !declared.contains(f)
                 && res.dependents_of(*f).is_empty()
                 && !is_imported(agent, index, *f)
+                && !imported.contains(f)
         })
         .collect()
 }
