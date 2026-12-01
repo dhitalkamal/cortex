@@ -4,15 +4,11 @@ use cortex_agent::Agent;
 use cortex_core::FileId;
 use serde_json::{json, Value};
 
-use crate::args::{num_arg, opt_num_arg, str_arg, validate_identifier, validate_range};
-use crate::compact::{
-    normalize_abs, normalize_rel, render_context, render_defs, render_dependencies,
-    render_locations,
-};
+use crate::args::{opt_num_arg, str_arg};
+use crate::compact::{normalize_abs, normalize_rel, render_context, render_defs, render_locations};
 use crate::format::{pretty, Format};
 use crate::protocol::negotiate;
 use crate::schema::tool_schemas;
-use crate::scope;
 
 /// A minimal MCP server over JSON-RPC. Holds the engine (via `Agent`) and a
 /// path→file map so tools can address files by path.
@@ -97,6 +93,12 @@ impl Server {
     }
 
     fn dispatch(&mut self, name: &str, args: &Value) -> Result<String, String> {
+        if let Some(res) = self.dispatch_views(name, args) {
+            return res;
+        }
+        if let Some(res) = self.dispatch_edits(name, args) {
+            return res;
+        }
         match name {
             "open_file" => {
                 let path = str_arg(args, "path")?;
@@ -123,52 +125,6 @@ impl Server {
                 self.root = Some(root.clone());
                 self.write_manifest(&root);
                 Ok(format!("loaded {n} files from {root}"))
-            }
-            "affected" => {
-                crate::compact_affected::affected_tool(&self.agent, self.root.as_deref(), args)
-            }
-            "explain" => {
-                crate::compact_explain::explain_tool(&self.agent, self.root.as_deref(), args)
-            }
-            "path" => crate::compact_path::path_tool(&self.agent, self.root.as_deref(), args),
-            "flow" => crate::compact_flow::flow_tool(&self.agent, self.root.as_deref(), args),
-            "codemap" => crate::cache::codemap_tool(
-                &mut self.agent,
-                self.root.as_deref(),
-                self.cache_dir.as_ref(),
-            ),
-            "map_export" => crate::map_export::map_export_tool(
-                args,
-                self.root.as_deref(),
-                self.cache_dir.as_ref(),
-            ),
-            "map_page" => {
-                crate::cache::map_page_tool(self.root.as_deref(), self.cache_dir.as_ref())
-            }
-            "map_report" => crate::cache_report::map_report_tool(
-                args,
-                self.root.as_deref(),
-                self.cache_dir.as_ref(),
-            ),
-            "outline" => scope::outline(args, self.root.as_deref(), self.agent.outline()),
-            "overview" => scope::overview(args, self.root.as_deref(), self.agent.overview()),
-            "dependencies" => {
-                let fmt = Format::parse(args)?;
-                let v = self.agent.dependencies(self.file(args)?);
-                Ok(fmt.render(&v, || render_dependencies(self.root.as_deref(), &v)))
-            }
-            "diagnostics" => {
-                scope::diagnostics(args, self.root.as_deref(), self.agent.diagnostics())
-            }
-            "quick_fixes" => {
-                let f = self.file(args)?;
-                let name = str_arg(args, "symbol")?;
-                Ok(pretty(&self.agent.quick_fixes(f, &name)))
-            }
-            "apply_quick_fix" => {
-                let f = self.file(args)?;
-                let name = str_arg(args, "symbol")?;
-                Ok(edit_result(self.agent.apply_quick_fix(f, &name)))
             }
             "context" => {
                 let fmt = Format::parse(args)?;
@@ -222,34 +178,8 @@ impl Server {
                 let v = self.agent.goto_definition(f, b);
                 Ok(fmt.render(&v, || render_locations(self.root.as_deref(), &v)))
             }
-            "rename" => {
-                let (f, b) = self.at(args)?;
-                let to = str_arg(args, "new_name")?;
-                validate_identifier(&to)?;
-                Ok(edit_result(self.agent.rename(f, b, &to)))
-            }
-            "extract" => {
-                let f = self.file(args)?;
-                let start = num_arg(args, "start")?;
-                let end = num_arg(args, "end")?;
-                let name = str_arg(args, "name")?;
-                validate_identifier(&name)?;
-                validate_range(&self.agent.source(f), start, end)?;
-                if let Some(why) = self.agent.extract_blocker(f, start, end) {
-                    return Err(format!("cannot extract: {why}"));
-                }
-                Ok(edit_result(
-                    self.agent.extract_function(f, start, end, &name),
-                ))
-            }
-            "inline" => {
-                let f = self.file(args)?;
-                let byte = num_arg(args, "byte")?;
-                Ok(edit_result(self.agent.inline_variable(f, byte)))
-            }
             "source" => Ok(self.agent.source(self.file(args)?)),
             "save" => self.save(args),
-            "http_links" => crate::http_links::run(&self.agent, args),
             other => Err(format!("unknown tool: {other}")),
         }
     }
@@ -343,9 +273,15 @@ fn tool_text(text: String, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
 }
 
-// the save tool, kept apart from dispatch so this file stays small
+// the save tool and the view tools, kept apart from dispatch so this file stays small
 #[path = "server_save.rs"]
 mod save;
+
+#[path = "server_map.rs"]
+mod map;
+
+#[path = "server_edit.rs"]
+mod edit;
 
 #[cfg(test)]
 #[path = "server_tests_validate.rs"]
