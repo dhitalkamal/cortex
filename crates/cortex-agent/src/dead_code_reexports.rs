@@ -26,7 +26,7 @@ pub(crate) fn star_reexported(
             continue;
         };
         for spec in star_specifiers(text) {
-            let Some(target) = resolve(&path, &spec, &texts) else {
+            let Some(target) = resolve(&path, &spec, |t| texts.contains_key(t)) else {
                 continue;
             };
             if seen.insert(target.clone()) {
@@ -65,11 +65,9 @@ fn star_specifiers(text: &str) -> Vec<String> {
     out
 }
 
-fn resolve(
-    from: &str,
-    spec: &str,
-    texts: &std::collections::HashMap<&str, &str>,
-) -> Option<String> {
+/// The loaded path a relative module specifier written in `from` names;
+/// `exists` says whether a candidate path is a loaded file.
+pub(crate) fn resolve(from: &str, spec: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
     if !spec.starts_with('.') {
         return None;
     }
@@ -96,5 +94,5 @@ fn resolve(
         tries.push(format!("{stem}.{ext}"));
         tries.push(format!("{base}/index.{ext}"));
     }
-    tries.into_iter().find(|t| texts.contains_key(t.as_str()))
+    tries.into_iter().find(|t| exists(t))
 }

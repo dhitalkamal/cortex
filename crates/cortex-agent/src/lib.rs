@@ -19,6 +19,7 @@ mod codemap_hubs;
 mod codemap_rollup;
 mod codemap_sections;
 mod dead_code;
+mod dead_code_export_from;
 mod dead_code_facts;
 mod dead_code_files;
 mod dead_code_imports;
