@@ -8,7 +8,7 @@ use cortex_core::index::Index;
 use cortex_core::{FileId, Symbol, SymbolKind};
 
 use crate::agent::Agent;
-use crate::code_graph_types::{CodeGraph, Confidence, Edge, EdgeKind, Node};
+use crate::code_graph_types::{AmbiguousUse, CodeGraph, Confidence, Edge, EdgeKind, Node};
 
 /// Path of `path` seen from `root`: `None` when it is not under it. The root
 /// matches at a component boundary, so `src2/x` is not under `src`.
@@ -49,6 +49,7 @@ pub(crate) struct Builder<'a> {
     pub(crate) def_ids: HashMap<(FileId, usize), String>,
     pub(crate) nodes: BTreeMap<String, Node>,
     pub(crate) edges: Vec<Edge>,
+    pub(crate) ambiguous: Vec<AmbiguousUse>,
     /// (def node id, file, byte) of each import line: a js/ts import name is
     /// also captured as a use, and find-usages lists it once, as the import
     pub(crate) import_at: HashSet<(String, FileId, usize)>,
@@ -76,6 +77,7 @@ impl<'a> Builder<'a> {
             def_ids: HashMap::new(),
             nodes: BTreeMap::new(),
             edges: Vec::new(),
+            ambiguous: Vec::new(),
             import_at: HashSet::new(),
         }
     }
@@ -190,9 +192,12 @@ impl<'a> Builder<'a> {
     fn finish(mut self) -> CodeGraph {
         self.edges.sort_unstable_by(|a, b| a.key().cmp(&b.key()));
         self.edges.dedup_by(|a, b| a.key() == b.key());
+        self.ambiguous
+            .sort_unstable_by(|a, b| a.key().cmp(&b.key()));
         CodeGraph {
             nodes: self.nodes.into_values().collect(),
             edges: self.edges,
+            ambiguous: self.ambiguous,
         }
     }
 }

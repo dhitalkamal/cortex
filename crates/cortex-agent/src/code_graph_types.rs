@@ -6,6 +6,27 @@ use serde::Serialize;
 pub struct CodeGraph {
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
+    /// Name-only member uses with too many candidate targets to draw edges.
+    pub ambiguous: Vec<AmbiguousUse>,
+}
+
+/// A use of a member name that matched more candidates than the graph will
+/// guess at; no possible edges are emitted for it.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct AmbiguousUse {
+    /// Node id of the def (or file) containing the use.
+    pub from: String,
+    pub name: String,
+    pub candidates: usize,
+    pub path: String,
+    pub line: usize,
+    pub column: usize,
+}
+
+impl AmbiguousUse {
+    pub(crate) fn key(&self) -> (&str, usize, usize, &str, &str) {
+        (&self.path, self.line, self.column, &self.from, &self.name)
+    }
 }
 
 /// A file (`id` is its path) or a definition (`id` is `path#name@line`).

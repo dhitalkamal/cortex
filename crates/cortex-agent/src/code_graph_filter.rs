@@ -12,6 +12,7 @@ pub struct GraphCounts {
     pub edges: usize,
     pub by_kind: BTreeMap<String, usize>,
     pub by_confidence: BTreeMap<String, usize>,
+    pub ambiguous_uses: usize,
 }
 
 impl EdgeKind {
@@ -50,7 +51,8 @@ impl Confidence {
 }
 
 impl CodeGraph {
-    /// A copy with the edges narrowed; nodes and edge order are kept.
+    /// A copy with the edges narrowed; nodes, edge order and ambiguous uses
+    /// are kept.
     pub fn filtered(&self, include_possible: bool, kinds: Option<&[EdgeKind]>) -> CodeGraph {
         let edges = self
             .edges
@@ -62,6 +64,7 @@ impl CodeGraph {
         CodeGraph {
             nodes: self.nodes.clone(),
             edges,
+            ambiguous: self.ambiguous.clone(),
         }
     }
 
@@ -85,6 +88,7 @@ impl CodeGraph {
             edges: self.edges.len(),
             by_kind,
             by_confidence,
+            ambiguous_uses: self.ambiguous.len(),
         }
     }
 }

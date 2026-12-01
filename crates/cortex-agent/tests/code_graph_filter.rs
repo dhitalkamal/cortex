@@ -130,6 +130,7 @@ fn counts_match_a_manual_tally_and_include_zero_keys() {
             edges: g.edges.len(),
             by_kind,
             by_confidence,
+            ambiguous_uses: g.ambiguous.len(),
         }
     );
     assert_eq!(c.by_kind.len(), 5);
