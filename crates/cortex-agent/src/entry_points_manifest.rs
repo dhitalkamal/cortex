@@ -6,6 +6,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::entry_points_dist::sources_for;
+
 /// A manifest's directory (no trailing `/`) and text.
 pub(crate) type Manifest = (String, String);
 
@@ -111,9 +113,17 @@ impl Manifests {
             }
             for (kind, name, target, field) in found {
                 let rel = target.trim_start_matches("./");
+                if rel.ends_with(".json") {
+                    continue;
+                }
                 let path = format!("{dir}/{rel}");
+                let reason = format!("{field} field of package.json");
                 if !rel.contains('*') && Path::new(&path).is_file() {
-                    out.push((path, kind, name, format!("{field} field of package.json")));
+                    out.push((path, kind, name, reason));
+                    continue;
+                }
+                for src in sources_for(dir, rel) {
+                    out.push((src, kind, name.clone(), reason.clone()));
                 }
             }
         }

@@ -42,16 +42,17 @@ pub(crate) fn detect(ctx: &mut Ctx) {
 }
 
 // why the file is a next.js route, when it sits in a pages/ or app/ dir of a
-// root or package
+// root or package. Every base is tried: a monorepo root also prefixes the
+// package paths, so the first prefix match may not be the route base.
 fn route_reason(bases: &[&str], path: &str, stem: &str) -> Option<String> {
-    let rel = bases
-        .iter()
-        .find_map(|b| path.strip_prefix(b)?.strip_prefix('/'))?;
-    let dir = ROUTE_DIRS.iter().find(|d| rel.starts_with(**d))?;
-    let ok = if dir.ends_with("pages/") {
-        !stem.starts_with('_')
-    } else {
-        APP_FILES.contains(&stem)
-    };
-    ok.then(|| format!("next.js route file under {}", dir.trim_end_matches('/')))
+    bases.iter().find_map(|b| {
+        let rel = path.strip_prefix(b)?.strip_prefix('/')?;
+        let dir = ROUTE_DIRS.iter().find(|d| rel.starts_with(**d))?;
+        let ok = if dir.ends_with("pages/") {
+            !stem.starts_with('_')
+        } else {
+            APP_FILES.contains(&stem)
+        };
+        ok.then(|| format!("next.js route file under {}", dir.trim_end_matches('/')))
+    })
 }

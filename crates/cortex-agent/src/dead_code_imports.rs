@@ -11,7 +11,7 @@ use crate::agent::Agent;
 
 pub(crate) fn imported_files(agent: &Agent, index: &Index) -> BTreeSet<FileId> {
     let mut out = BTreeSet::new();
-    let mut py_modules: Option<Vec<(FileId, Vec<String>)>> = None;
+    let mut py_modules: PyModules = None;
     for imp in agent.engine.graph().imports() {
         out.extend(index.import_files(&imp));
         if !is_python(agent, imp.file) {
@@ -23,36 +23,12 @@ pub(crate) fn imported_files(agent: &Agent, index: &Index) -> BTreeSet<FileId> {
         let Some(path) = python_module_path(&imp, &agent.source(imp.file)) else {
             continue;
         };
-        if path.starts_with('.') {
-            let named = Symbol {
-                module: Some(path),
-                ..imp.clone()
-            };
-            out.extend(index.import_files(&named));
-        } else {
-            // module paths carry the file's whole location, not a project
-            // root, so an absolute name matches the tail of a path
-            let mods = py_modules.get_or_insert_with(|| {
-                agent
-                    .engine
-                    .open_files()
-                    .into_iter()
-                    .filter(|f| is_python(agent, *f))
-                    .map(|f| (f, index.module_path_of(f)))
-                    .collect()
-            });
-            let segs: Vec<&str> = path.split('.').collect();
-            out.extend(
-                mods.iter()
-                    .filter(|(f, m)| *f != imp.file && ends_with_segments(m, &segs))
-                    .map(|(f, _)| *f),
-            );
-        }
+        out.extend(python_files_of(agent, index, &imp, &path, &mut py_modules));
     }
     out
 }
 
-fn is_python(agent: &Agent, file: FileId) -> bool {
+pub(crate) fn is_python(agent: &Agent, file: FileId) -> bool {
     agent
         .engine
         .path_of(file)
@@ -67,7 +43,7 @@ fn ends_with_segments(module: &[String], segs: &[&str]) -> bool {
             .all(|(a, b)| a == b)
 }
 
-fn python_module_path(imp: &Symbol, src: &str) -> Option<String> {
+pub(crate) fn python_module_path(imp: &Symbol, src: &str) -> Option<String> {
     let before = src.get(..imp.start_byte)?.trim_end();
     // `x as y`: the symbol is the alias, the module sits before `as`
     let name = match before.strip_suffix(" as") {
@@ -97,4 +73,40 @@ fn leading_dotted(s: &str) -> String {
 fn trailing_dotted(s: &str) -> String {
     let n = s.chars().rev().take_while(|c| is_dotted(*c)).count();
     s.chars().skip(s.chars().count() - n).collect()
+}
+
+pub(crate) type PyModules = Option<Vec<(FileId, Vec<String>)>>;
+
+/// Files a dotted python module path names, as seen from the import `imp`.
+/// `modules` caches the module path of every python file across calls.
+pub(crate) fn python_files_of(
+    agent: &Agent,
+    index: &Index,
+    imp: &Symbol,
+    path: &str,
+    modules: &mut PyModules,
+) -> Vec<FileId> {
+    if path.starts_with('.') {
+        let named = Symbol {
+            module: Some(path.to_string()),
+            ..imp.clone()
+        };
+        return index.import_files(&named).into_iter().collect();
+    }
+    // module paths carry the file's whole location, not a project
+    // root, so an absolute name matches the tail of a path
+    let mods = modules.get_or_insert_with(|| {
+        agent
+            .engine
+            .open_files()
+            .into_iter()
+            .filter(|f| is_python(agent, *f))
+            .map(|f| (f, index.module_path_of(f)))
+            .collect()
+    });
+    let segs: Vec<&str> = path.split('.').collect();
+    mods.iter()
+        .filter(|(f, m)| *f != imp.file && ends_with_segments(m, &segs))
+        .map(|(f, _)| *f)
+        .collect()
 }
