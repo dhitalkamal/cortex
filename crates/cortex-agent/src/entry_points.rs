@@ -96,6 +96,7 @@ impl Agent {
         crate::entry_points_django::detect(&mut ctx);
         crate::entry_points_ts::detect(&mut ctx);
         crate::entry_points_go::detect(&mut ctx);
+        crate::entry_points_scripts::detect(&mut ctx);
         finish(ctx.out, root)
     }
 }

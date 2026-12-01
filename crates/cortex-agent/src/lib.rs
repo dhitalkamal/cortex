@@ -36,6 +36,7 @@ mod entry_points_manifest;
 mod entry_points_python;
 mod entry_points_rust;
 mod entry_points_scan;
+mod entry_points_scripts;
 mod entry_points_ts;
 mod explain;
 mod explain_types;

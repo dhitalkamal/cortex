@@ -8,6 +8,7 @@ use crate::dead_code_reexports::star_reexported;
 use crate::entry_points::EntryPoint;
 use crate::entry_points_manifest::Manifests;
 use crate::entry_points_scan::{dir_of, file_name};
+use crate::entry_points_scripts::is_script_ref;
 
 /// Language family of a path, by extension.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,6 +39,8 @@ pub(crate) struct Facts {
     // files whose exported defs are live because a framework or a package
     // manifest points at the file as a whole
     api_files: HashSet<String>,
+    // files a package script or ci workflow runs by path
+    script_ref_files: HashSet<String>,
     // script files an api file forwards with `export *`: all their exports
     // are public
     star_files: BTreeSet<String>,
@@ -64,7 +67,15 @@ impl Facts {
         let entry_files = entries.iter().map(|e| e.path.clone()).collect();
         let api_files: HashSet<String> = entries
             .iter()
-            .filter(|e| e.line == 1 && matches!(e.kind, "export" | "route" | "framework"))
+            .filter(|e| {
+                e.line == 1
+                    && (matches!(e.kind, "export" | "route" | "framework") || is_script_ref(e))
+            })
+            .map(|e| e.path.clone())
+            .collect();
+        let script_ref_files = entries
+            .iter()
+            .filter(|e| is_script_ref(e))
             .map(|e| e.path.clone())
             .collect();
         let star_files = star_reexported(&api_files, &loaded);
@@ -101,6 +112,7 @@ impl Facts {
             entries,
             entry_files,
             api_files,
+            script_ref_files,
             star_files,
             test_files,
             go_main_files,
@@ -139,7 +151,9 @@ impl Facts {
         }
         match tongue_of(path) {
             Some(Tongue::Rust) => self.in_lib_crate(path),
-            Some(Tongue::Python) => file_name(path) == "__init__.py",
+            Some(Tongue::Python) => {
+                file_name(path) == "__init__.py" || self.script_ref_files.contains(path)
+            }
             Some(Tongue::Script) => {
                 self.api_files.contains(path)
                     || self.star_files.contains(path)
