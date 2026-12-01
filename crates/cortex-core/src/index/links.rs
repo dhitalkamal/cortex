@@ -29,6 +29,24 @@ impl<'g> Index<'g> {
         out
     }
 
+    /// The loaded files a go import path written in `file` names, other than
+    /// `file` itself: every file of the in-project package, none for stdlib,
+    /// third-party or unloaded paths.
+    pub fn go_import_files(&self, file: FileId, path: &str) -> Vec<FileId> {
+        let mut files: Vec<FileId> = self
+            .target_module(file, path)
+            .and_then(|t| self.modules.get(t.as_slice()))
+            .and_then(|fs| fs.first())
+            .and_then(|f| self.go_dir_files.get(self.graph.raw_dir_of(*f)))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|f| *f != file)
+            .collect();
+        files.sort();
+        files
+    }
+
     /// Every import resolved the way `Graph::importers_in` does, for all
     /// definitions at once.
     pub fn import_links(&self) -> ImportLinks<'g> {

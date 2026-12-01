@@ -14,7 +14,7 @@ const MAX_POSSIBLE_CANDIDATES: usize = 3;
 
 impl Builder<'_> {
     /// File -> def for each import that resolves to a def, and file -> file
-    /// for a dynamic import that binds no name.
+    /// for a dynamic import that binds no name and for a go import.
     pub(crate) fn add_imports(&mut self, index: &Index) {
         let links = index.import_links();
         for (imp, def) in links.bound {
@@ -43,6 +43,18 @@ impl Builder<'_> {
                 EdgeKind::Imports,
                 Confidence::Exact,
                 (imp.file, imp.start_byte),
+            );
+        }
+        for (file, at, target) in self.agent.engine.go_import_links(index) {
+            let (Some(from), Some(to)) = (self.paths.get(&file), self.paths.get(&target)) else {
+                continue;
+            };
+            let (from, to) = (from.clone(), to.clone());
+            self.link(
+                (&from, &to),
+                EdgeKind::Imports,
+                Confidence::Exact,
+                (file, at),
             );
         }
     }

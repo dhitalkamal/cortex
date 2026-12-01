@@ -64,6 +64,8 @@ pub struct Index<'g> {
     /// go: one file's module path per package directory (raw dir key), so an
     /// import path that names a directory can hit `modules`
     go_pkgs: HashMap<String, Vec<String>>,
+    /// the loaded go files of each package directory
+    go_dir_files: HashMap<String, Vec<FileId>>,
     /// module paths set by rust `#[path]` mod declarations, over the file path
     module_overrides: HashMap<FileId, Vec<String>>,
     /// memo tables for lookups every reference in a file repeats (an import
@@ -174,6 +176,7 @@ impl<'g> Index<'g> {
         let mut modules: HashMap<Vec<String>, Vec<FileId>> = HashMap::new();
         let mut crate_modules: HashMap<FileId, Vec<String>> = HashMap::new();
         let mut go_pkgs: HashMap<String, Vec<String>> = HashMap::new();
+        let mut go_dir_files: HashMap<String, Vec<FileId>> = HashMap::new();
         for (f, mp) in graph.modules() {
             let mp = module_overrides.get(f).unwrap_or(mp);
             let in_crate = (graph.lang_of(*f) == Some(Lang::Rust))
@@ -187,6 +190,10 @@ impl<'g> Index<'g> {
             }
             modules.entry(mp.clone()).or_default().push(*f);
             if graph.lang_of(*f) == Some(Lang::Go) {
+                go_dir_files
+                    .entry(graph.raw_dir_of(*f).to_string())
+                    .or_default()
+                    .push(*f);
                 // smallest path wins so the pick does not depend on hash order
                 let rep = go_pkgs.entry(graph.raw_dir_of(*f).to_string()).or_default();
                 if rep.is_empty() || mp < rep {
@@ -205,6 +212,7 @@ impl<'g> Index<'g> {
             modules,
             crate_modules,
             go_pkgs,
+            go_dir_files,
             module_overrides,
             memo: Memo::default(),
         }
