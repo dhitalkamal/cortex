@@ -9,22 +9,18 @@ use cortex_core::{FileId, Symbol, SymbolKind};
 
 use crate::agent::Agent;
 use crate::code_graph_types::{CodeGraph, Confidence, Edge, EdgeKind, Node};
+use crate::root_scope::below_root;
 
 /// Path of `path` seen from `root`: `None` when it is not under it. The root
 /// matches at a component boundary, so `src2/x` is not under `src`.
 fn relative(root: Option<&str>, path: &str) -> Option<String> {
-    let Some(root) = root
-        .map(|r| r.trim_end_matches('/'))
-        .filter(|r| !r.is_empty())
-    else {
+    let Some(root) = root.filter(|r| !r.trim_end_matches('/').is_empty()) else {
         return Some(path.to_string());
     };
-    if path == root {
-        return path.rsplit('/').next().map(str::to_string);
+    match below_root(root, path)? {
+        "" => path.rsplit('/').next().map(str::to_string),
+        rest => Some(rest.to_string()),
     }
-    path.strip_prefix(root)?
-        .strip_prefix('/')
-        .map(str::to_string)
 }
 
 fn is_container(kind: SymbolKind) -> bool {

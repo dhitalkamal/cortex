@@ -48,6 +48,7 @@ mod problems;
 mod problems_cycles;
 mod problems_edges;
 mod problems_hot;
+mod root_scope;
 mod route;
 pub mod types;
 mod walk;

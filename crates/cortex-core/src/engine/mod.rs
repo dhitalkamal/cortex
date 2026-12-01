@@ -331,9 +331,10 @@ impl Engine {
         self.ids.get(path).copied()
     }
 
-    /// Whether any open file's path starts with `prefix`.
-    pub fn has_path_under(&self, prefix: &str) -> bool {
-        self.ids.keys().any(|p| p.starts_with(prefix))
+    /// Whether any open file's path satisfies `matches`; the caller owns the
+    /// notion of "under a root" so it can match at a path boundary.
+    pub fn has_path_where(&self, matches: impl Fn(&str) -> bool) -> bool {
+        self.ids.keys().any(|p| matches(p))
     }
 
     /// All open file ids, sorted — the basis for a project overview.
