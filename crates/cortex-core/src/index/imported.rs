@@ -56,15 +56,14 @@ impl<'g> Index<'g> {
         {
             return imports.to_vec();
         }
-        // python: a bare import no source-root module answers is a library
-        // (`json`), so no project def of the same name is the one meant
+        // python: an import whose module is not a loaded file (stdlib, third
+        // party, a missing relative module) binds to itself, so no project
+        // def of the same name is the one meant
         if !precise
             && lang == Some(Lang::Python)
-            && imports.iter().all(|imp| {
-                imp.module
-                    .as_deref()
-                    .is_some_and(|m| !m.is_empty() && !m.contains(['.', ':']))
-            })
+            && imports
+                .iter()
+                .all(|imp| self.python_import_unloaded(reference.file, imp))
         {
             return imports.to_vec();
         }
@@ -124,6 +123,19 @@ impl<'g> Index<'g> {
         }
         found
     }
+    /// A python import whose module is not a loaded file. A plain
+    /// `import a.b` records no module, so its first segment is the one looked
+    /// up; `from . import x` names the package itself.
+    fn python_import_unloaded(&self, file: FileId, imp: &Symbol) -> bool {
+        let prefix = match imp.module.as_deref() {
+            Some("") => return false,
+            Some(m) => m,
+            None => imp.name.as_str(),
+        };
+        self.target_module(file, prefix)
+            .is_none_or(|t| !self.modules.contains_key(t.as_slice()))
+    }
+
     /// The defs a js/ts default import reaches: the default export of each
     /// module it names. A module the project does not hold, or one whose
     /// default is anonymous, leaves the import as the local binding.
