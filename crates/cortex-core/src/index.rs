@@ -18,6 +18,7 @@ mod imported;
 mod links;
 pub use links::ImportLinks;
 mod members;
+mod py_fixtures;
 mod py_inherit;
 mod py_reexports;
 mod py_roots;

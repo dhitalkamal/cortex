@@ -41,6 +41,7 @@ impl<'g> Index<'g> {
                     d.file == m.file
                         || (self.graph.is_conftest_file(d.file)
                             && dir.starts_with(self.graph.dir_of(d.file)))
+                        || self.fixture_imported_into(m.file, d)
                 })
                 .collect();
             return (precise, Possible::None);
