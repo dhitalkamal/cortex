@@ -57,6 +57,17 @@ impl<'g> Index<'g> {
         {
             return imports.to_vec();
         }
+        // python: an import whose module is not a loaded file (stdlib, third
+        // party, a missing relative module) binds to itself, so no project
+        // def of the same name is the one meant
+        if !precise
+            && lang == Some(Lang::Python)
+            && imports
+                .iter()
+                .all(|imp| self.python_import_unloaded(reference.file, imp))
+        {
+            return imports.to_vec();
+        }
         let found: Vec<&Symbol> = candidates
             .iter()
             .copied()
@@ -84,6 +95,14 @@ impl<'g> Index<'g> {
                 return imports.to_vec();
             }
             return through;
+        }
+        // python: the imported module may only re-export the name
+        if found.is_empty() && precise && lang == Some(Lang::Python) {
+            let files: Vec<FileId> = target_files.iter().copied().collect();
+            let through = self.python_reexported(&reference.name, &files);
+            if !through.is_empty() {
+                return through;
+            }
         }
         // js/ts: the imported module may be a barrel that re-exports the name
         if found.is_empty() && precise && js_like {
@@ -113,6 +132,19 @@ impl<'g> Index<'g> {
         }
         found
     }
+    /// A python import whose module is not a loaded file. A plain
+    /// `import a.b` records no module, so its first segment is the one looked
+    /// up; `from . import x` names the package itself.
+    fn python_import_unloaded(&self, file: FileId, imp: &Symbol) -> bool {
+        let prefix = match imp.module.as_deref() {
+            Some("") => return false,
+            Some(m) => m,
+            None => imp.name.as_str(),
+        };
+        self.target_module(file, prefix)
+            .is_none_or(|t| !self.modules.contains_key(t.as_slice()))
+    }
+
     /// The defs a js/ts default import reaches: the default export of each
     /// module it names. A module the project does not hold, or one whose
     /// default is anonymous, leaves the import as the local binding.
@@ -150,7 +182,7 @@ impl<'g> Index<'g> {
 
     /// The module-level defs of one name in a file: items, or failing those
     /// the widest-scoped binding (`const x = ..` at the top of a module).
-    fn module_level_named(&self, file: FileId, name: &str) -> Vec<&'g Symbol> {
+    pub(super) fn module_level_named(&self, file: FileId, name: &str) -> Vec<&'g Symbol> {
         let defs: &[&Symbol] = self
             .file_defs
             .get(&(file, name))
