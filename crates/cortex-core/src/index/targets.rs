@@ -55,6 +55,9 @@ impl<'g> Index<'g> {
         if spec.starts_with('.') {
             return self.relative_files(file, spec, files);
         }
+        if let Some(dir) = g.packages().package_dir(spec) {
+            return self.workspace_files(dir, files);
+        }
         if files.len() < 2 || !matches!(g.lang_of(file), Some(Lang::TypeScript | Lang::Tsx)) {
             return files;
         }

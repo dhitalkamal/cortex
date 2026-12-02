@@ -145,6 +145,6 @@ fn module_level<'g>(candidates: &[&'g Symbol], files: &HashSet<FileId>) -> Vec<&
 }
 
 // whether `dir` is `base` or below it
-fn under_dir(dir: &str, base: &str) -> bool {
+pub(super) fn under_dir(dir: &str, base: &str) -> bool {
     base.is_empty() || dir == base || dir.strip_prefix(base).is_some_and(|r| r.starts_with('/'))
 }

@@ -90,6 +90,18 @@ impl Packages {
         }
         None
     }
+
+    /// The directory (raw path key) of the package `resolve` takes `spec`
+    /// from: the first one with a matching name and exports entry.
+    pub fn package_dir(&self, spec: &str) -> Option<&str> {
+        self.packages.iter().find_map(|p| {
+            let sub = split(spec, &p.name)?;
+            p.exports
+                .iter()
+                .any(|(pattern, _)| match_pattern(pattern, &sub).is_some())
+                .then_some(p.dir.as_str())
+        })
+    }
 }
 
 // the exports subpath of `spec` in package `name`: `zod/mini` -> `./mini`,
