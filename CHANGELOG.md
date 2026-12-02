@@ -117,8 +117,8 @@ that proves it, and the output is byte-identical across runs.
 Compared with graphify 0.9.111 (AST mode, no LLM) on seven pinned public
 repos: four RealWorld apps (react-redux and dojo frontends, express, flask
 and gin backends), makeplane/plane and BurntSushi/ripgrep. 30 random
-non-structural edges per tool per repo were checked by hand against the
-source:
+non-structural edges per tool per repo were judged against the source by
+reviewer agents reading each use site:
 
 | | correct | wrong | unclear |
 |---|---|---|---|
