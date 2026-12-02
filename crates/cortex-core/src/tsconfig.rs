@@ -3,7 +3,7 @@
 //! tokens (strings and structural punctuation) and tolerates comments and
 //! trailing commas, which tsconfig files commonly contain.
 
-use crate::module::module_path;
+use crate::module::{module_path, raw_path_key};
 
 /// Path alias rules gathered from every tsconfig in the loaded program.
 #[derive(Default, Clone)]
@@ -15,6 +15,11 @@ pub struct PathAliases {
 /// joined onto the tsconfig directory and baseUrl (`src/*`).
 #[derive(Clone)]
 struct Rule {
+    /// The tsconfig's directory, normalized like a file's raw directory.
+    dir: String,
+    /// The tsconfig dir was absolute: file module keys keep that leading
+    /// root segment, so the alias-derived key must too.
+    absolute: bool,
     pattern: String,
     targets: Vec<String>,
 }
@@ -34,21 +39,73 @@ impl PathAliases {
         let base = join(dir, &base);
         for (pattern, targets) in paths_entries(&toks) {
             let targets = targets.iter().map(|t| join(&base, t)).collect();
-            self.rules.push(Rule { pattern, targets });
+            self.rules.push(Rule {
+                dir: raw_path_key(dir),
+                absolute: dir.starts_with('/'),
+                pattern,
+                targets,
+            });
         }
     }
 
     /// The module path an aliased specifier maps to (`@/a/b` -> `["a","b"]`
     /// under `"@/*": ["src/*"]`), or `None` when no rule matches.
     pub fn resolve(&self, spec: &str) -> Option<Vec<String>> {
-        self.rules.iter().find_map(|rule| {
-            let captured = match_pattern(&rule.pattern, spec)?;
-            let target = rule.targets.first()?;
-            let path = target.replacen('*', captured, 1);
-            // reuse the file-path rule so `src/` and `index` collapse the same way
-            Some(module_path(&format!("{path}.ts")))
-        })
+        self.rules.iter().find_map(|rule| rule.apply(spec))
     }
+
+    /// Like `resolve`, for an importer in `raw_dir`: only configs in that
+    /// directory or above count, and the deepest one with a matching rule wins.
+    pub fn resolve_for(&self, raw_dir: &str, spec: &str) -> Option<Vec<String>> {
+        let (rule, path) = self.nearest_rule(raw_dir, spec)?;
+        Some(rule.module_of(&path))
+    }
+
+    /// The project-relative path (no extension) `resolve_for` maps `spec` to.
+    /// Module paths drop `src/`, so this is what tells `a/src/x` from `src/x`.
+    pub fn target_path_for(&self, raw_dir: &str, spec: &str) -> Option<String> {
+        self.nearest_rule(raw_dir, spec).map(|(_, path)| path)
+    }
+
+    fn nearest_rule(&self, raw_dir: &str, spec: &str) -> Option<(&Rule, String)> {
+        self.rules
+            .iter()
+            .filter(|r| is_ancestor(&r.dir, raw_dir))
+            .filter_map(|r| Some((r, r.target_path(spec)?)))
+            .reduce(|best, cur| {
+                if cur.0.dir.len() > best.0.dir.len() {
+                    cur
+                } else {
+                    best
+                }
+            })
+    }
+}
+
+impl Rule {
+    fn target_path(&self, spec: &str) -> Option<String> {
+        let captured = match_pattern(&self.pattern, spec)?;
+        let target = self.targets.first()?;
+        Some(target.replacen('*', captured, 1))
+    }
+
+    fn apply(&self, spec: &str) -> Option<Vec<String>> {
+        Some(self.module_of(&self.target_path(spec)?))
+    }
+
+    /// Reuse the file-path rule so `src/` and `index` collapse the same way.
+    fn module_of(&self, target: &str) -> Vec<String> {
+        let root = if self.absolute { "/" } else { "" };
+        module_path(&format!("{root}{target}.ts"))
+    }
+}
+
+fn is_ancestor(dir: &str, raw_dir: &str) -> bool {
+    dir.is_empty()
+        || raw_dir == dir
+        || raw_dir
+            .strip_prefix(dir)
+            .is_some_and(|r| r.starts_with('/'))
 }
 
 /// Match a `paths` pattern with at most one `*`; returns the text the star

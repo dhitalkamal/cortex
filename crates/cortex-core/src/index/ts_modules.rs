@@ -44,14 +44,13 @@ impl<'g> Index<'g> {
         {
             return Rc::clone(hit);
         }
-        let files: Rc<HashSet<FileId>> = Rc::new(
-            self.target_module(file, spec)
-                .and_then(|t| self.modules.get(t.as_slice()))
-                .into_iter()
-                .flatten()
-                .copied()
-                .collect(),
-        );
+        let files: Vec<FileId> = self
+            .target_module(file, spec)
+            .and_then(|t| self.modules.get(t.as_slice()))
+            .map(|v| v.to_vec())
+            .unwrap_or_default();
+        let files: Rc<HashSet<FileId>> =
+            Rc::new(self.alias_files(file, spec, files).into_iter().collect());
         self.memo
             .module_files
             .borrow_mut()
@@ -146,6 +145,6 @@ fn module_level<'g>(candidates: &[&'g Symbol], files: &HashSet<FileId>) -> Vec<&
 }
 
 // whether `dir` is `base` or below it
-fn under_dir(dir: &str, base: &str) -> bool {
+pub(super) fn under_dir(dir: &str, base: &str) -> bool {
     base.is_empty() || dir == base || dir.strip_prefix(base).is_some_and(|r| r.starts_with('/'))
 }

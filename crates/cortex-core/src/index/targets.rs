@@ -48,11 +48,40 @@ impl<'g> Index<'g> {
         found
     }
 
+    /// Narrow `files` (all sharing the aliased module path) to the ones in the
+    /// directory the nearest tsconfig alias names. Nothing left keeps all.
+    pub(super) fn alias_files(&self, file: FileId, spec: &str, files: Vec<FileId>) -> Vec<FileId> {
+        let g = self.graph;
+        if spec.starts_with('.') {
+            return self.relative_files(file, spec, files);
+        }
+        if let Some(dir) = g.packages().package_dir(spec) {
+            return self.workspace_files(dir, files);
+        }
+        if files.len() < 2 || !matches!(g.lang_of(file), Some(Lang::TypeScript | Lang::Tsx)) {
+            return files;
+        }
+        let Some(path) = g.ts_aliases().target_path_for(g.raw_dir_of(file), spec) else {
+            return files;
+        };
+        let parent = path.rsplit_once('/').map_or("", |(d, _)| d);
+        let near: Vec<FileId> = files
+            .iter()
+            .copied()
+            .filter(|f| matches!(g.raw_dir_of(*f), d if d == parent || d == path))
+            .collect();
+        if near.is_empty() {
+            files
+        } else {
+            near
+        }
+    }
+
     fn target_module_uncached(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
         let g = self.graph;
         let lang = g.lang_of(file)?;
         if matches!(lang, Lang::TypeScript | Lang::Tsx) {
-            if let Some(t) = g.ts_aliases().resolve(prefix) {
+            if let Some(t) = g.ts_aliases().resolve_for(g.raw_dir_of(file), prefix) {
                 return Some(t);
             }
         }
