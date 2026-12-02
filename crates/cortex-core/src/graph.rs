@@ -205,6 +205,14 @@ impl Graph {
         })
     }
 
+    /// Whether a file is a pytest `conftest.py`, the only file whose fixtures
+    /// reach other files.
+    pub(crate) fn is_conftest_file(&self, file: FileId) -> bool {
+        self.raw_paths
+            .get(&file)
+            .is_some_and(|p| p.rsplit('/').next() == Some("conftest.py"))
+    }
+
     /// Every file's normalized path.
     pub(crate) fn raw_paths(&self) -> impl Iterator<Item = (&FileId, &String)> {
         self.raw_paths.iter()
