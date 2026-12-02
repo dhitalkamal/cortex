@@ -95,6 +95,14 @@ impl<'g> Index<'g> {
             }
             return through;
         }
+        // python: the imported module may only re-export the name
+        if found.is_empty() && precise && lang == Some(Lang::Python) {
+            let files: Vec<FileId> = target_files.iter().copied().collect();
+            let through = self.python_reexported(&reference.name, &files);
+            if !through.is_empty() {
+                return through;
+            }
+        }
         // js/ts: the imported module may be a barrel that re-exports the name
         if found.is_empty() && precise && js_like {
             let through: Vec<&Symbol> = self
@@ -173,7 +181,7 @@ impl<'g> Index<'g> {
 
     /// The module-level defs of one name in a file: items, or failing those
     /// the widest-scoped binding (`const x = ..` at the top of a module).
-    fn module_level_named(&self, file: FileId, name: &str) -> Vec<&'g Symbol> {
+    pub(super) fn module_level_named(&self, file: FileId, name: &str) -> Vec<&'g Symbol> {
         let defs: &[&Symbol] = self
             .file_defs
             .get(&(file, name))

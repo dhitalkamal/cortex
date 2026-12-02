@@ -19,6 +19,7 @@ mod links;
 pub use links::ImportLinks;
 mod members;
 mod py_inherit;
+mod py_reexports;
 mod py_roots;
 mod resolve;
 mod resolve_all;
