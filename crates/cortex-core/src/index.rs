@@ -19,6 +19,7 @@ mod links;
 pub use links::ImportLinks;
 mod members;
 mod py_inherit;
+mod py_roots;
 mod resolve;
 mod resolve_all;
 pub(crate) use resolve_all::imports_from_enum;
@@ -66,6 +67,10 @@ pub struct Index<'g> {
     go_pkgs: HashMap<String, Vec<String>>,
     /// the loaded go files of each package directory
     go_dir_files: HashMap<String, Vec<FileId>>,
+    /// python module keys by their last segment, so an absolute import can
+    /// find the file whose key ends with the dotted path
+    py_tails: HashMap<String, Vec<Vec<String>>>,
+    py_roots: py_roots::PyRoots,
     /// module paths set by rust `#[path]` mod declarations, over the file path
     module_overrides: HashMap<FileId, Vec<String>>,
     /// memo tables for lookups every reference in a file repeats (an import
@@ -202,6 +207,18 @@ impl<'g> Index<'g> {
             }
         }
         crate_aliases::mirror_crate_aliases(graph, &crate_modules, &mut modules);
+        let mut py_tails: HashMap<String, Vec<Vec<String>>> = HashMap::new();
+        for (f, mp) in graph.modules() {
+            if graph.lang_of(*f) != Some(Lang::Python) {
+                continue;
+            }
+            if let Some(last) = mp.last() {
+                let keys = py_tails.entry(last.clone()).or_default();
+                if !keys.contains(mp) {
+                    keys.push(mp.clone());
+                }
+            }
+        }
         Self {
             graph,
             defs,
@@ -213,6 +230,8 @@ impl<'g> Index<'g> {
             crate_modules,
             go_pkgs,
             go_dir_files,
+            py_tails,
+            py_roots: py_roots::PyRoots::build(graph),
             module_overrides,
             memo: Memo::default(),
         }

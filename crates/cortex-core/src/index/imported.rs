@@ -56,6 +56,18 @@ impl<'g> Index<'g> {
         {
             return imports.to_vec();
         }
+        // python: a bare import no source-root module answers is a library
+        // (`json`), so no project def of the same name is the one meant
+        if !precise
+            && lang == Some(Lang::Python)
+            && imports.iter().all(|imp| {
+                imp.module
+                    .as_deref()
+                    .is_some_and(|m| !m.is_empty() && !m.contains(['.', ':']))
+            })
+        {
+            return imports.to_vec();
+        }
         let found: Vec<&Symbol> = candidates
             .iter()
             .copied()

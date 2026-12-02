@@ -72,7 +72,38 @@ impl<'g> Index<'g> {
         if lang == Lang::Rust {
             return self.rust_target(file, prefix);
         }
-        crate::module::resolve_import(self.module_of(file), g.dir_of(file), prefix, lang)
+        let found =
+            crate::module::resolve_import(self.module_of(file), g.dir_of(file), prefix, lang)?;
+        if lang == Lang::Python && !prefix.starts_with('.') {
+            return Some(self.python_absolute_key(file, found));
+        }
+        Some(found)
+    }
+
+    /// A python absolute import's module key. Files loaded under an absolute
+    /// root have keys longer than the dotted path (`tmp/x/pkg/lib` for
+    /// `pkg.lib`), so when the path is not a key itself, take the loaded key
+    /// that ends with it: the one sharing the longest prefix with the
+    /// importing file, smallest key on a tie so the pick is deterministic.
+    fn python_absolute_key(&self, file: FileId, path: Vec<String>) -> Vec<String> {
+        if self.modules.contains_key(&path) {
+            return path;
+        }
+        let Some(cands) = path.last().and_then(|l| self.py_tails.get(l)) else {
+            return path;
+        };
+        let here = self.module_of(file);
+        // a bare name is a source-root module only; a dotted path may sit anywhere
+        let dir = self.graph.raw_dir_of(file);
+        let one = path.len() == 1;
+        let shared = |k: &Vec<String>| k.iter().zip(here).take_while(|(a, b)| a == b).count();
+        cands
+            .iter()
+            .filter(|k| k.ends_with(&path))
+            .filter(|k| !one || self.py_roots.at_root(k, dir))
+            .max_by(|a, b| shared(a).cmp(&shared(b)).then_with(|| b.cmp(a)))
+            .cloned()
+            .unwrap_or(path)
     }
 
     /// A rust path's target module, crate aware: a head naming a workspace
