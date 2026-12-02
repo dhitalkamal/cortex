@@ -34,6 +34,7 @@ mod targets;
 mod trait_assoc;
 mod ts_dynamic;
 mod ts_modules;
+mod ts_relative;
 
 /// Borrowed lookup tables over one graph. Candidate lists keep the graph's
 /// symbol iteration order, so results match a plain scan exactly.

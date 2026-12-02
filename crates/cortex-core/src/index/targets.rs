@@ -52,6 +52,9 @@ impl<'g> Index<'g> {
     /// directory the nearest tsconfig alias names. Nothing left keeps all.
     pub(super) fn alias_files(&self, file: FileId, spec: &str, files: Vec<FileId>) -> Vec<FileId> {
         let g = self.graph;
+        if spec.starts_with('.') {
+            return self.relative_files(file, spec, files);
+        }
         if files.len() < 2 || !matches!(g.lang_of(file), Some(Lang::TypeScript | Lang::Tsx)) {
             return files;
         }
