@@ -68,14 +68,18 @@ fn runner_config(path: &str) -> Option<(String, String)> {
 }
 
 mod bound_uses;
+mod code_links;
+pub use code_links::{FileShape, InheritLink};
 mod callees;
 mod callers;
 mod callers_infer;
+mod enclosing;
 mod extract_call_ret;
 mod extract_check;
 mod extract_decl;
 mod extract_ret;
 mod extract_value;
+mod http;
 mod infer;
 mod infer_bounds;
 mod infer_lookup;
@@ -95,6 +99,8 @@ mod mutate;
 mod path_goto;
 mod quickfix_types;
 mod refactor;
+mod rename_alias;
+mod rename_shorthand;
 mod self_keyword;
 mod syntax_goto;
 
@@ -103,7 +109,7 @@ mod syntax_goto;
 /// use.
 struct LangState {
     language: Language,
-    query: Query,
+    query: symbols::TagsQuery,
     bindings: Query,
     returns: Query,
     value_bindings: Query,
@@ -181,7 +187,7 @@ impl Engine {
             lang.tags_query(),
             crate::member_refs::extra_patterns(lang)
         );
-        let query = Query::new(&language, &tags).expect("valid tags query");
+        let query = symbols::TagsQuery::new(&language, &tags).expect("valid tags query");
         let bindings = Query::new(&language, lang.bindings_query()).expect("valid bindings query");
         let returns = Query::new(&language, lang.returns_query()).expect("valid returns query");
         let value_bindings =
@@ -323,6 +329,12 @@ impl Engine {
 
     pub fn id_of(&self, path: &str) -> Option<FileId> {
         self.ids.get(path).copied()
+    }
+
+    /// Whether any open file's path satisfies `matches`; the caller owns the
+    /// notion of "under a root" so it can match at a path boundary.
+    pub fn has_path_where(&self, matches: impl Fn(&str) -> bool) -> bool {
+        self.ids.keys().any(|p| matches(p))
     }
 
     /// All open file ids, sorted — the basis for a project overview.

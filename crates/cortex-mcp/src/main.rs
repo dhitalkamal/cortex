@@ -6,9 +6,16 @@ use std::io::{self, BufRead, Write};
 
 mod args;
 mod cache;
+mod cache_report;
 mod cli;
 mod compact;
+mod compact_affected;
+mod compact_explain;
+mod compact_flow;
+mod compact_path;
 mod format;
+mod http_links;
+mod map_export;
 mod protocol;
 mod schema;
 mod scope;

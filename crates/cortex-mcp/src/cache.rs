@@ -25,7 +25,7 @@ pub fn resolve(injected: Option<&PathBuf>, root: &Path) -> PathBuf {
 }
 
 // write one named artifact into the dir, creating it first, returning its path
-fn write_artifact(dir: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
+pub(crate) fn write_artifact(dir: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let file = dir.join(name);
     std::fs::write(&file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
@@ -36,6 +36,23 @@ fn write_artifact(dir: &Path, name: &str, text: &str) -> Result<PathBuf, String>
 // unreadable, or of another version
 fn read_recorded(dir: &Path) -> Option<cortex_agent::manifest::Manifest> {
     cortex_agent::manifest::Manifest::read(dir).ok()
+}
+
+/// Run the map_page tool: writes MAP.html next to CODEMAP.md and returns
+/// `<path>\n<N nodes, M edges>`. The page embeds the real map data
+/// (`map_page_json`) and is built from a scratch agent so the live agent is
+/// untouched.
+pub fn map_page_tool(root: Option<&str>, injected: Option<&PathBuf>) -> Result<String, String> {
+    let root = root.ok_or_else(|| "no project loaded".to_string())?;
+    let dir = resolve(injected, Path::new(root));
+    let mut scratch = cortex_agent::Agent::new();
+    scratch.load_project(root);
+    let data = scratch.map_page_json(root);
+    let count = |k: &str| data[k].as_array().map_or(0, Vec::len);
+    let summary = format!("{} nodes, {} edges", count("nodes"), count("edges"));
+    let html = cortex_agent::map_page::map_html_from(&data)?;
+    let file = write_artifact(&dir, "MAP.html", &html)?;
+    Ok(format!("{}\n{summary}", file.display()))
 }
 
 /// Run the codemap tool: returns `<path>\n<N modules, M files>`. CODEMAP.md and

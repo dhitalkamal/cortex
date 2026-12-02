@@ -1,3 +1,19 @@
+/// module-level values: top-level const, let and var (exported or not) and
+/// every name bound by a top-level destructuring. one def per name; function
+/// values are dropped in ts_ns::filter_capture. shared by all four grammars.
+macro_rules! module_consts {
+    () => {
+        "(program (_ (variable_declarator name: (identifier) @def.const)))\n\
+         (program (export_statement (_ (variable_declarator name: (identifier) @def.const))))\n\
+         (program (_ (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @def.const))))\n\
+         (program (export_statement (_ (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @def.const)))))\n\
+         (program (_ (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @def.const)))))\n\
+         (program (export_statement (_ (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @def.const))))))\n\
+         (program (_ (variable_declarator name: (array_pattern (identifier) @def.const))))\n\
+         (program (export_statement (_ (variable_declarator name: (array_pattern (identifier) @def.const)))))"
+    };
+}
+
 /// shared typescript tags query, a macro so it can be used inside concat!.
 macro_rules! ts_tags {
     () => {
@@ -20,6 +36,10 @@ macro_rules! ts_tags {
                  (import_clause (identifier) @import)\n\
          (export_statement \"*\" source: (string (string_fragment) @import.star))\n\
                  (export_statement \"*\" source: (string (string_fragment) @import.star))\n\
+                 (call_expression function: (import) arguments: (arguments . (string (string_fragment)) @import.dyn))\n\
+                 (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @import.dyn.bind) value: (await_expression (call_expression function: (import))))\n\
+                 (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @import.dyn.bind)) value: (await_expression (call_expression function: (import))))\n\
+                 (variable_declarator name: (identifier) @import.dyn.bind value: (await_expression (call_expression function: (import))))\n\
 (member_expression object: (identifier) property: (property_identifier) @ref.nsmember)\n\
                  (nested_type_identifier module: (identifier) name: (type_identifier) @ref.nstype)\n\
                  (identifier) @ref\n\
@@ -105,6 +125,10 @@ macro_rules! js_tags {
          (import_specifier alias: (identifier) @import)\n\
          (namespace_import (identifier) @import)\n\
          (import_clause (identifier) @import)\n\
+         (call_expression function: (import) arguments: (arguments . (string (string_fragment)) @import.dyn))\n\
+         (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @import.dyn.bind) value: (await_expression (call_expression function: (import))))\n\
+         (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @import.dyn.bind)) value: (await_expression (call_expression function: (import))))\n\
+         (variable_declarator name: (identifier) @import.dyn.bind value: (await_expression (call_expression function: (import))))\n\
          (member_expression object: (identifier) property: (property_identifier) @ref.nsmember)\n\
          (identifier) @ref\n\
          (shorthand_property_identifier) @ref"

@@ -22,14 +22,12 @@ pub enum Lang {
 }
 
 impl Lang {
-    /// Whether two languages resolve names against each other: tsx shares
-    /// typescript's namespace, so a .tsx file can import from a .ts module.
+    /// Whether two languages resolve names against each other: tsx and js
+    /// share typescript's namespace, so a .tsx or .js file can import from a
+    /// .ts module and the reverse.
     pub fn same_family(self, other: Lang) -> bool {
-        self == other
-            || matches!(
-                (self, other),
-                (Lang::TypeScript, Lang::Tsx) | (Lang::Tsx, Lang::TypeScript)
-            )
+        let ts_js = |l| matches!(l, Lang::TypeScript | Lang::Tsx | Lang::JavaScript);
+        self == other || (ts_js(self) && ts_js(other))
     }
 
     /// Whether cortex supports this language end to end. Java, C, C++, Ruby

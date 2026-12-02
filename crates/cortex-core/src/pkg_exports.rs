@@ -90,6 +90,18 @@ impl Packages {
         }
         None
     }
+
+    /// The directory (raw path key) of the package `resolve` takes `spec`
+    /// from: the first one with a matching name and exports entry.
+    pub fn package_dir(&self, spec: &str) -> Option<&str> {
+        self.packages.iter().find_map(|p| {
+            let sub = split(spec, &p.name)?;
+            p.exports
+                .iter()
+                .any(|(pattern, _)| match_pattern(pattern, &sub).is_some())
+                .then_some(p.dir.as_str())
+        })
+    }
 }
 
 // the exports subpath of `spec` in package `name`: `zod/mini` -> `./mini`,
@@ -115,6 +127,16 @@ fn match_pattern<'a>(pattern: &str, sub: &'a str) -> Option<&'a str> {
 fn collect_sources(v: &Json, out: &mut Vec<String>) {
     match v {
         Json::Str(s) => {
+            // built output under dist maps back to its source: dist/a.js -> src/a.ts
+            if let Some(rest) = s.strip_prefix("./dist/") {
+                let stem = [".js", ".mjs", ".cjs"]
+                    .iter()
+                    .find_map(|e| rest.strip_suffix(e));
+                if let Some(stem) = stem.filter(|_| !s.ends_with(".d.ts")) {
+                    out.push(format!("src/{stem}.ts"));
+                }
+                return;
+            }
             let src = [".ts", ".tsx", ".mts", ".cts"]
                 .iter()
                 .any(|e| s.ends_with(e))

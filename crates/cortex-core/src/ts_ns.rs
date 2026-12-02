@@ -14,7 +14,12 @@ use crate::walk::Up;
 
 /// name -> import specifier for every `import * as name from "spec"` of a
 /// file, read from the top-level import statements. Empty for other languages.
-pub(crate) fn namespace_imports(lang: Lang, root: Node, rope: &Rope) -> HashMap<String, String> {
+pub(crate) fn namespace_imports(
+    lang: Lang,
+    root: Node,
+    rope: &Rope,
+    dynamic: bool,
+) -> HashMap<String, String> {
     if !matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
         return HashMap::new();
     }
@@ -43,6 +48,9 @@ pub(crate) fn namespace_imports(lang: Lang, root: Node, rope: &Rope) -> HashMap<
                 }
             }
         }
+    }
+    if dynamic {
+        crate::ts_dynamic::namespace_bindings(root, rope, &mut out);
     }
     out
 }
@@ -108,6 +116,19 @@ pub(crate) fn filter_capture<'t>(
     if !js_like {
         return Capture::Keep(None);
     }
+    // a dynamic import records its module; a name it binds is an import,
+    // not a local or a module constant
+    if capture.starts_with("import.dyn") {
+        return match crate::ts_dynamic::module_of(capture, node, rope) {
+            Some(module) => Capture::Keep(Some(module)),
+            None => Capture::Skip,
+        };
+    }
+    if matches!(capture, "def.binding" | "def.const")
+        && crate::ts_dynamic::binding_module(node, rope).is_some()
+    {
+        return Capture::Skip;
+    }
     let ns_capture = matches!(capture, "ref.nsmember" | "ref.nstype");
     // every check below reads the parent: look it up once
     let parent = up.up(node);
@@ -122,6 +143,22 @@ pub(crate) fn filter_capture<'t>(
         && module.is_none()
         && is_declaration_name(node, parent, rope)
     {
+        return Capture::Skip;
+    }
+    // a function-valued declarator is already a @def.function; the const
+    // pattern matches every exported declarator
+    if capture == "def.const"
+        && parent
+            .and_then(|p| p.child_by_field_name("value"))
+            .is_some_and(|v| matches!(v.kind(), "arrow_function" | "function_expression"))
+    {
+        return Capture::Skip;
+    }
+    // the jsx rule tags every capitalized declarator as a component. A
+    // top-level non-function one is already the @def.const. Below the top
+    // level js/jsx/tsx keep only function-valued declarators as defs, whatever
+    // their case (call hierarchy needs them); the rest are locals (@def.binding)
+    if capture == "def.function" && parent.is_some_and(|p| drops_function_def(lang, p)) {
         return Capture::Skip;
     }
     // `ns.member` of a namespace import: kept only when the qualifier really
@@ -160,4 +197,37 @@ fn is_variance_word(node: Node, rope: &Rope) -> bool {
         rope.byte_slice(node.byte_range()).to_string().as_str(),
         "in" | "out" | "const"
     )
+}
+
+/// whether a declarator's `@def.function` capture is not a definition
+fn drops_function_def(lang: Lang, declarator: Node<'_>) -> bool {
+    let value_is_fn = declarator
+        .child_by_field_name("value")
+        .is_some_and(|v| matches!(v.kind(), "arrow_function" | "function_expression"));
+    if is_top_level_declarator(declarator) {
+        return !value_is_fn;
+    }
+    if lang == Lang::TypeScript || declarator.kind() != "variable_declarator" {
+        return false;
+    }
+    !value_is_fn
+}
+
+/// A declarator the const query tags: any top-level const, let or var,
+/// exported or not.
+fn is_top_level_declarator(declarator: Node<'_>) -> bool {
+    if declarator.kind() != "variable_declarator" {
+        return false;
+    }
+    let Some(decl) = declarator.parent() else {
+        return false;
+    };
+    let Some(holder) = decl.parent() else {
+        return false;
+    };
+    match holder.kind() {
+        "program" => true,
+        "export_statement" => holder.parent().is_some_and(|p| p.kind() == "program"),
+        _ => false,
+    }
 }

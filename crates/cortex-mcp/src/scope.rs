@@ -25,7 +25,7 @@ struct Scope {
 
 /// Rooted paths (unix, backslash, drive letter) are not root-relative, so
 /// folding them would turn them into bogus relative ones.
-fn is_rooted(p: &str) -> bool {
+pub(crate) fn is_rooted(p: &str) -> bool {
     p.starts_with(['/', '\\']) || p.as_bytes().get(1) == Some(&b':')
 }
 

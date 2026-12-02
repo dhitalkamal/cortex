@@ -1,0 +1,38 @@
+<div id="map-controls">
+<input id="map-search" type="search" aria-label="Search nodes by name or path" placeholder="Search name or path" autocomplete="off">
+<div class="row">
+<input id="kind-imports" type="checkbox" checked><label for="kind-imports">imports</label>
+<input id="kind-calls" type="checkbox" checked><label for="kind-calls">calls</label>
+<input id="kind-references" type="checkbox" checked><label for="kind-references">references</label>
+<input id="kind-inherits" type="checkbox" checked><label for="kind-inherits">inherits</label>
+<input id="kind-http" type="checkbox" checked><label for="kind-http">http</label>
+</div>
+<div class="row">
+<input id="conf-possible" type="checkbox"><label for="conf-possible">possible edges</label>
+<input id="overlay-problems" type="checkbox" checked><label for="overlay-problems">problems</label>
+</div>
+<div class="row">
+<label for="map-entry">Flow from</label><select id="map-entry"><option value="">none</option></select>
+<button id="map-reset" type="button">Reset camera</button>
+</div>
+<div class="row">
+<button id="map-expand-all" type="button">Expand all</button>
+<button id="map-collapse-all" type="button">Collapse all</button>
+</div>
+</div>
+<div id="map-legend"><b>Edges</b>
+<span class="item"><i class="sw" data-kind="imports"></i>imports</span>
+<span class="item"><i class="sw" data-kind="calls"></i>calls</span>
+<span class="item"><i class="sw" data-kind="references"></i>references</span>
+<span class="item"><i class="sw" data-kind="inherits"></i>inherits</span>
+<span class="item"><i class="sw" data-kind="http"></i>http</span>
+<span class="note">thin and faint = possible</span>
+</div>
+<div id="map-problems-legend"><b>Problems</b>
+<span class="item"><i class="sw" data-mark="cycle"></i>cycle</span>
+<span class="item"><i class="sw" data-mark="hot_spot"></i>hot spot</span>
+<span class="item"><i class="sw" data-mark="dead_code"></i>dead code</span>
+<span class="item"><i class="sw" data-mark="entry"></i>entry point</span>
+</div>
+<div id="map-groups"></div>
+<div id="map-tip" role="status" aria-live="polite"></div>

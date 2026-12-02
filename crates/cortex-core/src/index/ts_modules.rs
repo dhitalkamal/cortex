@@ -28,6 +28,11 @@ impl<'g> Index<'g> {
         found
     }
 
+    /// whether import specifier `spec` written in `file` names `target`
+    pub fn specifier_reaches(&self, file: FileId, spec: &str, target: FileId) -> bool {
+        self.module_files(file, spec).contains(&target)
+    }
+
     /// the loaded files an import specifier points at
     pub(super) fn module_files(&self, file: FileId, spec: &str) -> Rc<HashSet<FileId>> {
         if let Some(hit) = self
@@ -39,14 +44,13 @@ impl<'g> Index<'g> {
         {
             return Rc::clone(hit);
         }
-        let files: Rc<HashSet<FileId>> = Rc::new(
-            self.target_module(file, spec)
-                .and_then(|t| self.modules.get(t.as_slice()))
-                .into_iter()
-                .flatten()
-                .copied()
-                .collect(),
-        );
+        let files: Vec<FileId> = self
+            .target_module(file, spec)
+            .and_then(|t| self.modules.get(t.as_slice()))
+            .map(|v| v.to_vec())
+            .unwrap_or_default();
+        let files: Rc<HashSet<FileId>> =
+            Rc::new(self.alias_files(file, spec, files).into_iter().collect());
         self.memo
             .module_files
             .borrow_mut()
@@ -80,6 +84,7 @@ impl<'g> Index<'g> {
             .copied()
             .filter(|d| {
                 d.scope.is_none()
+                    && d.exported
                     && d.kind != SymbolKind::Method
                     && dirs
                         .iter()
@@ -130,11 +135,16 @@ fn module_level<'g>(candidates: &[&'g Symbol], files: &HashSet<FileId>) -> Vec<&
     candidates
         .iter()
         .copied()
-        .filter(|d| d.scope.is_none() && d.kind != SymbolKind::Method && files.contains(&d.file))
+        .filter(|d| {
+            d.scope.is_none()
+                && d.exported
+                && d.kind != SymbolKind::Method
+                && files.contains(&d.file)
+        })
         .collect()
 }
 
 // whether `dir` is `base` or below it
-fn under_dir(dir: &str, base: &str) -> bool {
+pub(super) fn under_dir(dir: &str, base: &str) -> bool {
     base.is_empty() || dir == base || dir.strip_prefix(base).is_some_and(|r| r.starts_with('/'))
 }

@@ -58,6 +58,8 @@ impl QuickFix {
 pub struct IntentResult {
     pub files_touched: usize,
     pub occurrences: usize,
+    /// Files a rename actually edited.
+    pub touched: Vec<FileId>,
     pub parse: Duration,
     pub diff: Duration,
     pub extract: Duration,

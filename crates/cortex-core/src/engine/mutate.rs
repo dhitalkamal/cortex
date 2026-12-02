@@ -110,6 +110,7 @@ impl Engine {
             diff: times.diff,
             extract: times.extract,
             shift: times.shift,
+            ..Default::default()
         }
     }
 
@@ -162,6 +163,7 @@ impl Engine {
             diff: Duration::ZERO,
             extract,
             shift: Duration::ZERO,
+            ..Default::default()
         }
     }
 
@@ -187,31 +189,51 @@ impl Engine {
                 occurrences.push(def.clone());
             }
             for u in self.graph.usages(def) {
-                if seen.insert((u.file, u.start_byte)) {
+                // a use under a renamed dynamic binding keeps its local name
+                if u.name == def.name && seen.insert((u.file, u.start_byte)) {
                     occurrences.push(u);
                 }
             }
         }
+        let index = crate::index::Index::new(&self.graph);
         for imp in self.graph.imports_named(&target.name) {
             // `use a::b::{self}` is an import named `b` spelled `self`:
             // rewriting it would replace the keyword
             let spelled = imp.end_byte - imp.start_byte == imp.name.len();
             if spelled
                 && self.files.get(&imp.file).map(|f| f.lang) == target_lang
+                && self.import_names_defs(&index, &imp, &defs)
                 && seen.insert((imp.file, imp.start_byte))
             {
                 occurrences.push(imp);
             }
         }
+        let mut aliased = Vec::new();
+        for def in &defs {
+            aliased.extend(self.aliased_import_names(&index, def));
+        }
 
         let mut by_file: HashMap<FileId, Vec<RawEdit>> = HashMap::new();
+        for (file, start, end) in aliased {
+            if seen.insert((file, start)) {
+                by_file.entry(file).or_default().push(RawEdit {
+                    start,
+                    old_end: end,
+                    new_text: to.to_string(),
+                });
+            }
+        }
         for s in &occurrences {
             // `Point { x }` names both the field and a local: renaming the
             // field must keep the local, `Point { new: x }`
             let shorthand = s.role == SymbolRole::MemberRef
                 && crate::member_refs::is_shorthand(s.module.as_deref());
+            // TS/JS `{ a }` keeps the property name: `{ a: new }`
+            let js_shorthand = self.is_js_shorthand(s);
             let new_text = if shorthand {
                 format!("{to}: {}", s.name)
+            } else if js_shorthand {
+                format!("{}: {to}", s.name)
             } else {
                 to.to_string()
             };
@@ -223,13 +245,14 @@ impl Engine {
         }
 
         let mut result = IntentResult {
-            occurrences: occurrences.len(),
+            occurrences: by_file.values().map(Vec::len).sum(),
             ..Default::default()
         };
         for (file, mut edits) in by_file {
             edits.sort_by_key(|e| std::cmp::Reverse(e.start));
             let r = self.edit_file(file, edits);
             result.files_touched += 1;
+            result.touched.push(file);
             result.parse += r.parse;
             result.extract += r.extract;
         }

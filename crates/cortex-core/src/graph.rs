@@ -7,6 +7,7 @@ use crate::tsconfig::PathAliases;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 mod queries;
+pub(crate) use queries::imported_name;
 
 /// The semantic graph. Symbols are stored per file so an edit replaces exactly
 /// one file's slice — the incremental-update primitive. Resolution is
@@ -204,6 +205,14 @@ impl Graph {
         })
     }
 
+    /// Whether a file is a pytest `conftest.py`, the only file whose fixtures
+    /// reach other files.
+    pub(crate) fn is_conftest_file(&self, file: FileId) -> bool {
+        self.raw_paths
+            .get(&file)
+            .is_some_and(|p| p.rsplit('/').next() == Some("conftest.py"))
+    }
+
     /// Every file's normalized path.
     pub(crate) fn raw_paths(&self) -> impl Iterator<Item = (&FileId, &String)> {
         self.raw_paths.iter()
@@ -349,6 +358,11 @@ impl Graph {
             .filter(|s| s.role == SymbolRole::MemberRef)
             .cloned()
             .collect()
+    }
+
+    /// Every import across all files, ordered by file then position.
+    pub fn imports(&self) -> Vec<Symbol> {
+        self.collect_role(SymbolRole::Import)
     }
 
     /// Every reference across all files.

@@ -126,6 +126,7 @@ impl<'g> Index<'g> {
                 }
             }
         }
+        self.add_dynamic_edges(&mut res);
         self.add_module_uses(&mut res.usages);
         self.mark_path_head_imports(&mut res.used_imports);
         // a use whose receiver says nothing may reach every same-named

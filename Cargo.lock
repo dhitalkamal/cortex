@@ -23,7 +23,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-agent"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cortex-core",
  "serde",
@@ -32,7 +32,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-bench"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cortex-agent",
  "serde",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ropey",
  "streaming-iterator",
@@ -63,7 +63,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cortex-agent",
  "cortex-core",
@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-spike"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cortex-core",
 ]

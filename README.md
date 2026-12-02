@@ -28,6 +28,18 @@ next.
   the complete program, not just hand-opened files.
 - **Refactoring**: scope-aware rename (updates imports too), extract-function,
   inline-variable.
+- **Code graph**: the whole project as one graph of files and definitions,
+  with `calls`, `contains`, `imports`, `inherits` and `references` edges. Each
+  edge has a confidence (exact, or possible for a name-only match) and the
+  file:line that proves it. On top of it: forward call trees (`flow`), a
+  one-card briefing on any node (`explain`), the shortest chain between two
+  nodes (`path`), the blast radius of a change (`affected`), a report of entry
+  points, dead code, hot spots and import cycles (`map_report`), and a 3D map
+  of the project that opens offline (`map_page`). Possible edges are left out
+  unless asked for. See [Code graph](#code-graph).
+- **HTTP links**: matches frontend http calls (fetch, axios, requests, ...)
+  to the backend routes that serve them (express, next, flask, ...), within
+  one project or across two loaded projects (`http_links`).
 - **AI surface**: all of the above over an MCP server.
 
 The incremental engine is proven **O(edit)** by a differential test (400 random
@@ -59,8 +71,10 @@ cargo run --release -p cortex-bench -- compare crates/cortex-bench/baseline.json
 `cortex-mcp` speaks MCP over stdio. Register it (a `.mcp.json` at the repo root
 is included for project scope), then an agent can call `open_file`, `context`,
 `find_usages`, `callers`/`callees`, `subtypes`/`supertypes`, `dependencies`,
-`overview`, `diagnostics`, `rename`, `extract`, `inline`, `apply_quick_fix`, and
-`load_project` (index a whole directory tree at once). The name-based tools
+`overview`, `diagnostics`, `rename`, `extract`, `inline`, `apply_quick_fix`, the
+graph tools (`map_export`, `map_report`, `map_page`, `flow`, `explain`, `path`,
+`affected`, `http_links`), and `load_project` (index a whole directory tree at
+once). The name-based tools
 (`goto_definition`, `find_usages`, `context`, `rename`) accept a `symbol` that is
 only used in `path`, not defined there; an optional `line` picks one use.
 A relative `path` is read against the `load_project` root, the same base the
@@ -82,9 +96,9 @@ Or take a prebuilt binary from a release (Linux x86_64, macOS arm64). The repo
 is private, so the download needs access to it:
 
 ```sh
-gh release download v0.1.0 -R dhitalkamal/cortex -p '*aarch64-apple-darwin.tar.gz'
-tar -xzf cortex-mcp-v0.1.0-aarch64-apple-darwin.tar.gz
-install cortex-mcp-v0.1.0-aarch64-apple-darwin/cortex-mcp ~/.local/bin/
+gh release download v0.2.0 -R dhitalkamal/cortex -p '*aarch64-apple-darwin.tar.gz'
+tar -xzf cortex-mcp-v0.2.0-aarch64-apple-darwin.tar.gz
+install cortex-mcp-v0.2.0-aarch64-apple-darwin/cortex-mcp ~/.local/bin/
 ```
 
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is
@@ -95,10 +109,41 @@ hand.
 The bundled `.mcp.json` runs `cortex-mcp` from PATH, so it works on any machine
 after the `cargo install` above.
 
+## Code graph
+
+`map_export` writes MAP.json to the cache dir: nodes (files and definitions,
+with ids like `path#name@line`) and edges (`from`, `to`, `kind`,
+`confidence`, and the `path`, `line`, `column` of the use). It is one json
+line, meant for jq or a script, and the same project gives byte-identical
+output on every run.
+
+Confidence is `exact` when cortex resolved the use (an import, a typed
+receiver, a lexical scope) and `possible` when it only matched a member name,
+the same uses find_usages marks `[maybe]`. A member use that matches more
+than 3 definitions by name gives no possible edges, and with no exact edge
+either it is listed under `ambiguous`. `map_export`, `flow`, `explain`,
+`path` and `affected` leave possible edges out unless `include_possible` is
+true.
+
+`flow`, `explain`, `path` and `affected` take a node as `path` plus
+`symbol` (and `line` when the name is defined twice), or as an `id`. With
+`path` alone the node is the file itself.
+
+`map_report` calls a top-level function, type or constant dead when no chain
+of exact uses from an entry point reaches it. It lists those that nothing
+refers to, and counts the ones something still refers to (other dead code, an
+import, a name-only use) as "N possible not shown". Public API (a lib
+crate's items, Go exports, package exports) counts as an entry point, so a
+library shows little dead code.
+
+What changed and what is known not to work yet is in
+[CHANGELOG.md](CHANGELOG.md).
+
 ## Status
 
-0.1.0 is the first release. It is built for AI agents driving it over MCP, and
-it is early: tool names and output formats may still change before 1.0.
+0.2.0 adds the code graph; 0.1.0 was the first release.
+
+Cortex is built for AI agents driving it over MCP, and it is early: tool names and output formats may still change before 1.0.
 
 What is measured, and what is not:
 

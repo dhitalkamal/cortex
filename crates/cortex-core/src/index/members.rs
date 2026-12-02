@@ -27,6 +27,7 @@ impl<'g> Index<'g> {
     pub(crate) fn member_fanout(&self, m: &Symbol) -> (Vec<&'g Symbol>, Possible<'g>) {
         let lang = family(self.graph.lang_of(m.file));
         // a test parameter requests the fixtures of its name at or above it
+        // in a conftest.py, or in its own file
         if m.module.as_deref() == Some(crate::python_refs::FIXTURE) {
             let dir = self.graph.dir_of(m.file);
             let precise = self
@@ -36,7 +37,12 @@ impl<'g> Index<'g> {
                 .flatten()
                 .copied()
                 .filter(|d| d.module.as_deref() == Some(crate::python_refs::FIXTURE))
-                .filter(|d| dir.starts_with(self.graph.dir_of(d.file)))
+                .filter(|d| {
+                    d.file == m.file
+                        || (self.graph.is_conftest_file(d.file)
+                            && dir.starts_with(self.graph.dir_of(d.file)))
+                        || self.fixture_imported_into(m.file, d)
+                })
                 .collect();
             return (precise, Possible::None);
         }

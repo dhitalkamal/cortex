@@ -1,6 +1,9 @@
 //! read queries over the graph: resolution, usages, importers, counts.
 
+use std::collections::HashSet;
+
 use super::Graph;
+use crate::lang::Lang;
 use crate::types::{Diagnostic, FileId, Symbol, SymbolKind, SymbolRole};
 
 impl Graph {
@@ -24,6 +27,22 @@ impl Graph {
             .collect();
         out.sort_by(|a, b| a.file.cmp(&b.file).then(a.start_byte.cmp(&b.start_byte)));
         out
+    }
+
+    /// (file, local name) of the dynamic bindings that rename `def`'s name
+    /// (`const { name: local } = await import(..)`).
+    fn renamed_imports(&self, def: &Symbol) -> HashSet<(FileId, &str)> {
+        // only js/ts dynamic bindings rename: skip the scan for other languages
+        if !matches!(
+            self.lang_of(def.file),
+            Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
+        ) {
+            return HashSet::new();
+        }
+        self.symbols()
+            .filter(|s| s.role == SymbolRole::Import && s.container.as_deref() == Some(&def.name))
+            .map(|s| (s.file, s.name.as_str()))
+            .collect()
     }
 
     /// Every import statement bringing in `name`, across files.
@@ -67,9 +86,13 @@ impl Graph {
     /// call builds it once instead of per part.
     pub fn usages_in(&self, index: &crate::index::Index, def: &Symbol) -> Vec<Symbol> {
         let is_def = |d: &&Symbol| d.file == def.file && d.start_byte == def.start_byte;
+        let renames = self.renamed_imports(def);
         let mut out: Vec<Symbol> = self
             .symbols()
-            .filter(|r| r.name == def.name)
+            .filter(|r| {
+                r.name == def.name
+                    || (!renames.is_empty() && renames.contains(&(r.file, r.name.as_str())))
+            })
             .filter(|r| match r.role {
                 SymbolRole::Ref => index.resolve(r).iter().any(is_def),
                 // a member use whose receiver type pinned this method
@@ -168,7 +191,7 @@ impl Graph {
     pub fn importers_in(&self, index: &crate::index::Index, def: &Symbol) -> Vec<Symbol> {
         let mut out: Vec<Symbol> = self
             .symbols()
-            .filter(|imp| imp.role == SymbolRole::Import && imp.name == def.name)
+            .filter(|imp| imp.role == SymbolRole::Import && imported_name(imp) == def.name)
             .filter(|imp| {
                 // resolve the imported name as a use in the importing file; the
                 // resolver already follows the import (and rust re-exports)
@@ -210,4 +233,10 @@ impl Graph {
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         crate::inspect::diagnostics(self)
     }
+}
+
+/// the name an import brings in from its module: the exported name behind a
+/// renamed dynamic binding, else the local one
+pub(crate) fn imported_name(imp: &Symbol) -> &str {
+    imp.container.as_deref().unwrap_or(&imp.name)
 }

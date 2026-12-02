@@ -15,8 +15,13 @@ use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 mod fxmap;
 mod imported;
+mod links;
+pub use links::ImportLinks;
 mod members;
+mod py_fixtures;
 mod py_inherit;
+mod py_reexports;
+mod py_roots;
 mod resolve;
 mod resolve_all;
 pub(crate) use resolve_all::imports_from_enum;
@@ -30,7 +35,10 @@ mod rust_module_uses;
 mod rust_qualified;
 mod targets;
 mod trait_assoc;
+mod ts_dynamic;
 mod ts_modules;
+mod ts_relative;
+mod ts_workspace;
 
 /// Borrowed lookup tables over one graph. Candidate lists keep the graph's
 /// symbol iteration order, so results match a plain scan exactly.
@@ -61,6 +69,12 @@ pub struct Index<'g> {
     /// go: one file's module path per package directory (raw dir key), so an
     /// import path that names a directory can hit `modules`
     go_pkgs: HashMap<String, Vec<String>>,
+    /// the loaded go files of each package directory
+    go_dir_files: HashMap<String, Vec<FileId>>,
+    /// python module keys by their last segment, so an absolute import can
+    /// find the file whose key ends with the dotted path
+    py_tails: HashMap<String, Vec<Vec<String>>>,
+    py_roots: py_roots::PyRoots,
     /// module paths set by rust `#[path]` mod declarations, over the file path
     module_overrides: HashMap<FileId, Vec<String>>,
     /// memo tables for lookups every reference in a file repeats (an import
@@ -107,11 +121,11 @@ pub struct Resolution<'g> {
     depended_by: HashMap<FileId, BTreeSet<FileId>>,
 }
 
-/// defs are keyed by language family so .ts and .tsx resolve to each other
+/// defs are keyed by language family so .ts, .tsx and .js/.jsx resolve to each other
 /// (see Lang::same_family); every other language is its own family.
 fn family(lang: Option<Lang>) -> Option<Lang> {
     match lang {
-        Some(Lang::Tsx) => Some(Lang::TypeScript),
+        Some(Lang::Tsx | Lang::JavaScript) => Some(Lang::TypeScript),
         other => other,
     }
 }
@@ -171,6 +185,7 @@ impl<'g> Index<'g> {
         let mut modules: HashMap<Vec<String>, Vec<FileId>> = HashMap::new();
         let mut crate_modules: HashMap<FileId, Vec<String>> = HashMap::new();
         let mut go_pkgs: HashMap<String, Vec<String>> = HashMap::new();
+        let mut go_dir_files: HashMap<String, Vec<FileId>> = HashMap::new();
         for (f, mp) in graph.modules() {
             let mp = module_overrides.get(f).unwrap_or(mp);
             let in_crate = (graph.lang_of(*f) == Some(Lang::Rust))
@@ -184,6 +199,10 @@ impl<'g> Index<'g> {
             }
             modules.entry(mp.clone()).or_default().push(*f);
             if graph.lang_of(*f) == Some(Lang::Go) {
+                go_dir_files
+                    .entry(graph.raw_dir_of(*f).to_string())
+                    .or_default()
+                    .push(*f);
                 // smallest path wins so the pick does not depend on hash order
                 let rep = go_pkgs.entry(graph.raw_dir_of(*f).to_string()).or_default();
                 if rep.is_empty() || mp < rep {
@@ -192,6 +211,18 @@ impl<'g> Index<'g> {
             }
         }
         crate_aliases::mirror_crate_aliases(graph, &crate_modules, &mut modules);
+        let mut py_tails: HashMap<String, Vec<Vec<String>>> = HashMap::new();
+        for (f, mp) in graph.modules() {
+            if graph.lang_of(*f) != Some(Lang::Python) {
+                continue;
+            }
+            if let Some(last) = mp.last() {
+                let keys = py_tails.entry(last.clone()).or_default();
+                if !keys.contains(mp) {
+                    keys.push(mp.clone());
+                }
+            }
+        }
         Self {
             graph,
             defs,
@@ -202,6 +233,9 @@ impl<'g> Index<'g> {
             modules,
             crate_modules,
             go_pkgs,
+            go_dir_files,
+            py_tails,
+            py_roots: py_roots::PyRoots::build(graph),
             module_overrides,
             memo: Memo::default(),
         }

@@ -222,7 +222,15 @@ fn ts_is_exported<'t>(node: Node<'t>, may_declare: bool, up: &impl Up<'t>) -> bo
                     .and_then(|body| up.up(body))
                     .is_some_and(under_export);
             }
-            "nested_identifier" | "variable_declarator" => decl = up.up(d),
+            // a destructured name belongs to the declarator its pattern sits in
+            "nested_identifier"
+            | "variable_declarator"
+            | "object_pattern"
+            | "array_pattern"
+            | "pair_pattern"
+            | "assignment_pattern"
+            | "object_assignment_pattern"
+            | "rest_pattern" => decl = up.up(d),
             _ => return under_export(d),
         }
     }

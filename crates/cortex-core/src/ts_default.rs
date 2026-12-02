@@ -3,6 +3,8 @@
 //! default }` and the commonjs `module.exports = X`. A default import binds to
 //! that name in the module it comes through.
 
+use std::collections::HashSet;
+
 use ropey::Rope;
 use tree_sitter::{Node, Tree};
 
@@ -66,6 +68,37 @@ fn export_default_name(item: Node, text: &dyn Fn(Node) -> String) -> Option<Stri
         }
     }
     None
+}
+
+/// Names a file exports without declaring them under `export`: the local
+/// side of `export { a, b as c }` and the identifier of `export default a`.
+/// Re-exports with a `from` source name definitions elsewhere, so they are
+/// left out.
+pub(crate) fn local_export_names(tree: &Tree, rope: &Rope) -> HashSet<String> {
+    let text = |n: Node| rope.byte_slice(n.byte_range()).to_string();
+    let root = tree.root_node();
+    let mut names = HashSet::new();
+    for item in root.named_children(&mut root.walk()) {
+        if item.kind() != "export_statement" || item.child_by_field_name("source").is_some() {
+            continue;
+        }
+        if let Some(value) = item.child_by_field_name("value") {
+            if value.kind() == "identifier" {
+                names.insert(text(value));
+            }
+        }
+        for clause in item
+            .named_children(&mut item.walk())
+            .filter(|c| c.kind() == "export_clause")
+        {
+            for spec in clause.named_children(&mut clause.walk()) {
+                if let Some(name) = spec.child_by_field_name("name") {
+                    names.insert(text(name));
+                }
+            }
+        }
+    }
+    names
 }
 
 fn module_exports_name(stmt: Node, text: &dyn Fn(Node) -> String) -> Option<String> {
