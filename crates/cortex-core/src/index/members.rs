@@ -128,9 +128,7 @@ impl<'g> Index<'g> {
         if !own_type && !project_type && lang.is_some_and(|l| l.is_builtin(ty)) {
             return (vec![], Possible::None);
         }
-        // a macro-token use on a project type that lacks the member reaches
-        // nothing; an unresolved type stays possible
-        if field_use || (m.quiet && project_type) {
+        if field_use {
             return (vec![], Possible::None);
         }
         (vec![], Possible::All)

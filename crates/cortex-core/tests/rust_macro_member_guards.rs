@@ -1,6 +1,7 @@
 // confidence and guard cases for `recv.name` inside macro tokens: a typed
-// receiver lacking the member reaches nothing, an untyped one is only
-// possible, and numbers, tuple indexes and macro_rules bodies make no member use.
+// receiver lacking the member resolves the same as outside a macro, an untyped
+// one is only possible, and numbers, tuple indexes and macro_rules bodies make
+// no member use.
 use cortex_core::{Engine, Symbol};
 
 fn open(src: &str) -> Engine {
@@ -60,7 +61,7 @@ fn offset_of(src: &str, needle: &str) -> usize {
 }
 
 #[test]
-fn typed_receiver_lacking_the_member_reaches_no_same_named_method() {
+fn typed_receiver_lacking_the_member_resolves_like_outside_a_macro() {
     let src = "\
 struct S;
 struct T;
@@ -68,13 +69,39 @@ impl T {
     fn go(&self) {}
 }
 fn f(s: S) {
+    let _ = s.go();
     assert!(s.go());
 }
 ";
     let engine = open(src);
-    let at = offset_of(src, "go());");
-    assert_eq!(exact(&engine, "go", at), Vec::<String>::new());
-    assert_eq!(possible(&engine, "go", at), Vec::<String>::new());
+    let outside = offset_of(src, "go();\n    assert");
+    let inside = offset_of(src, "go());");
+    let outside_exact = exact(&engine, "go", outside);
+    let outside_possible = possible(&engine, "go", outside);
+    assert_eq!(outside_exact, Vec::<String>::new());
+    assert_eq!(outside_possible, vec!["Method:T".to_string()]);
+    assert_eq!(exact(&engine, "go", inside), outside_exact);
+    assert_eq!(possible(&engine, "go", inside), outside_possible);
+}
+
+#[test]
+fn blanket_trait_method_in_a_macro_resolves_like_outside_a_macro() {
+    let src = "\
+pub trait Ext { fn go(&self) -> bool; }
+impl<T> Ext for T { fn go(&self) -> bool { true } }
+struct S;
+pub fn f(s: S) {
+    let _ = s.go();
+    assert!(s.go());
+}
+";
+    let engine = open(src);
+    let outside = offset_of(src, "go();\n    assert");
+    let inside = offset_of(src, "go());");
+    let outside_possible = possible(&engine, "go", outside);
+    assert!(!outside_possible.is_empty(), "outside is a possible use");
+    assert_eq!(possible(&engine, "go", inside), outside_possible);
+    assert_eq!(exact(&engine, "go", inside), exact(&engine, "go", outside));
 }
 
 #[test]
