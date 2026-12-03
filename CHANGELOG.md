@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Improved
+
+- TypeScript and JavaScript path aliases now follow `extends`. A file resolves
+  `@/x` through the effective config of its nearest tsconfig.json or
+  jsconfig.json, including `baseUrl` and `paths` inherited from a base config.
+  Relative `extends`, `extends` arrays (later entries win) and workspace
+  package names (a package.json in the project) are followed. `paths` is
+  replaced whole by the nearest config that defines it, and targets resolve
+  against the effective `baseUrl`, else the directory of the config that
+  defined `paths`.
+- jsconfig.json is read like tsconfig.json, and .js and .jsx files resolve
+  aliases too. When both files sit in one directory, tsconfig.json wins.
+- The project walk reads jsconfig.json and every `tsconfig*.json` or
+  `jsconfig*.json` file, so bases such as tsconfig.base.json are found.
+
+Not supported yet: `extends` that names an npm package in node_modules (for
+example `@tsconfig/node18`) is treated as missing and skipped, as are
+`${configDir}`, `rootDirs`, `typeRoots` and project `references`. A base with
+another name (`configs/base.json`) is only seen when handed to the engine
+directly, not by the project walk.
+
 ## 0.2.0
 
 The code graph release: cortex now exports the whole project as one graph,
