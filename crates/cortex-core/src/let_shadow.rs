@@ -11,6 +11,7 @@ use std::rc::Rc;
 use ropey::Rope;
 use tree_sitter::Node;
 
+use crate::let_shadow_macros::token_binders;
 use crate::walk::Up;
 
 /// name -> (start byte of the binder, end byte of its scope)
@@ -89,6 +90,11 @@ fn collect(func: Node, rope: &Rope) -> Binders {
                 }
             }
             "closure_parameters" => names_in(n, scope, rope, &mut out),
+            "token_tree" => {
+                for (name, start) in token_binders(n, rope) {
+                    out.entry(name).or_default().push((start, n.end_byte()));
+                }
+            }
             _ => {}
         }
         for child in n.children(&mut cursor) {

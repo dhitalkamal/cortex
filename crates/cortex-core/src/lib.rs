@@ -30,6 +30,7 @@ mod let_init;
 #[cfg(test)]
 mod let_init_tests;
 mod let_shadow;
+mod let_shadow_macros;
 pub mod louvain;
 mod macro_members;
 mod member_refs;

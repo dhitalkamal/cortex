@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use super::Index;
 use crate::lang::Lang;
 use crate::let_init::{parse_init, InitSpec};
-use crate::types::{Symbol, SymbolKind};
+use crate::types::{Symbol, SymbolKind, SymbolRole};
 
 /// (container, fn name) -> distinct trimmed return texts over all files.
 pub(super) type ReturnTable = HashMap<(Option<String>, String), Vec<String>>;
@@ -24,7 +24,7 @@ impl Index<'_> {
         let ty = match spec.kind {
             's' => self.struct_literal_type(&spec)?,
             'a' => self.assoc_call_type(&spec)?,
-            'f' => self.free_call_type(&spec)?,
+            'f' => self.free_call_type(m, &spec)?,
             _ => return None,
         };
         self.is_project_adt(&ty).then_some(ty)
@@ -48,18 +48,53 @@ impl Index<'_> {
         (got == ty).then_some(got)
     }
 
-    fn free_call_type(&self, spec: &InitSpec) -> Option<String> {
+    fn free_call_type(&self, m: &Symbol, spec: &InitSpec) -> Option<String> {
         let mut fns = self
             .defs
             .get(&(Some(Lang::Rust), spec.path.as_str()))
             .into_iter()
             .flatten()
             .filter(|d| d.kind == SymbolKind::Function && d.container.is_none());
-        fns.next()?;
-        if fns.next().is_some() {
+        let only = fns.next()?;
+        if fns.next().is_some() || !self.bare_name_is(m, &spec.path, only) {
             return None;
         }
         self.agreed_return(&(None, spec.path.clone()), &spec.layers, None)
+    }
+
+    /// Whether the bare fn name at the use resolves to exactly `def`: an import
+    /// of the same name from outside the project resolves to nothing here, so
+    /// the project fn is not what the use calls.
+    fn bare_name_is(&self, m: &Symbol, name: &str, def: &Symbol) -> bool {
+        let probe = Symbol {
+            name: name.to_string(),
+            role: SymbolRole::Ref,
+            file: m.file,
+            start_byte: m.start_byte,
+            end_byte: m.start_byte,
+            scope: None,
+            kind: SymbolKind::Reference,
+            module: None,
+            container: None,
+            exported: false,
+            attributed: false,
+            quiet: true,
+            inline_mod: None,
+            trait_impl: false,
+        };
+        let got = self.resolve(&probe);
+        if got.len() != 1 || !std::ptr::eq(got[0], def) {
+            return false;
+        }
+        self.imports
+            .get(&(m.file, name))
+            .into_iter()
+            .flatten()
+            .all(|imp| {
+                imp.module
+                    .as_deref()
+                    .is_some_and(|p| self.is_project_path(p))
+            })
     }
 
     /// The one type every return text of `key` classifies to.
@@ -89,6 +124,14 @@ impl Index<'_> {
             }
         }
         table
+    }
+
+    /// Whether a module path starts at the crate, a relative root or a
+    /// project module, rather than at an outside crate.
+    fn is_project_path(&self, path: &str) -> bool {
+        let head = path.split("::").next().unwrap_or(path);
+        matches!(head, "crate" | "self" | "super")
+            || self.modules.keys().any(|m| m.iter().any(|seg| seg == head))
     }
 
     fn is_project_adt(&self, ty: &str) -> bool {
