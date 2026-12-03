@@ -25,7 +25,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Build
         # drop the release artifacts once built: the runner's disk cannot hold
-        # them and the debug test binaries (one per test file) at once
+        # them and the debug test binaries at once
         run: |
           cargo build --release --workspace
           cargo clean --release
