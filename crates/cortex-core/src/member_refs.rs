@@ -97,12 +97,12 @@ pub(crate) fn extra_patterns(lang: Lang) -> String {
         .replace("@type", "@bind.type");
     // a type written through a module path keeps its whole path as the type,
     // for the index to check the head against the project's modules
-    let scoped = if lang == Lang::Rust {
-        SCOPED_BINDINGS
+    let (scoped, in_macros) = if lang == Lang::Rust {
+        (SCOPED_BINDINGS, crate::macro_members::PATTERN)
     } else {
-        ""
+        ("", "")
     };
-    format!("\n{members}\n{typed}\n{scoped}")
+    format!("\n{members}\n{typed}\n{scoped}\n{in_macros}")
 }
 
 /// Rust parameters and lets typed `mod::Type` or `&mod::Type`.
@@ -147,7 +147,10 @@ impl<'t> Collector<'t> {
             }
         }
         if let (Some(r), Some(n)) = (recv, name) {
-            self.members.push((r, n));
+            let in_macro = r.parent().is_some_and(|p| p.kind() == "token_tree");
+            if !in_macro || crate::macro_members::accepts(r, n) {
+                self.members.push((r, n));
+            }
         }
         if let (Some(n), Some(t)) = (bname, btype) {
             if let Some((lo, hi)) = binding_scope_in(n, up) {
@@ -211,13 +214,20 @@ impl<'t> Collector<'t> {
                     container,
                     exported: false,
                     attributed: false,
-                    quiet: false,
+                    // a use in macro tokens is resolved when the receiver's
+                    // type allows, and never guessed at otherwise
+                    quiet: in_macro_tokens(recv),
                     inline_mod: None,
                     trait_impl: false,
                 }
             })
             .collect()
     }
+}
+
+/// Whether a member receiver sits directly in a macro's token tree.
+fn in_macro_tokens(recv: Node) -> bool {
+    recv.parent().is_some_and(|p| p.kind() == "token_tree")
 }
 
 /// A typed local or parameter: name and type byte ranges, plus the byte
@@ -282,6 +292,9 @@ fn receiver_type<'t>(
 fn is_field_use(recv: Node, name: Node) -> bool {
     if is_type_node(recv) {
         return true;
+    }
+    if name.kind() == "identifier" {
+        return !crate::macro_members::is_call(name);
     }
     let Some(access) = name.parent() else {
         return false;

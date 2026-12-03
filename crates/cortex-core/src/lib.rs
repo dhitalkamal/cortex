@@ -27,6 +27,7 @@ mod ts_lib_names;
 mod ts_queries;
 pub mod lang;
 pub mod louvain;
+mod macro_members;
 mod member_refs;
 pub mod module;
 pub mod parse;

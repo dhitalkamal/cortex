@@ -62,6 +62,11 @@ impl<'g> Index<'g> {
                 .filter(move |d| field_use || is_member(d, lang))
         };
         if field_use && m.container.is_none() {
+            // a field read in macro tokens off an unknown receiver may reach
+            // any same-named field, as a possible use only
+            if m.quiet {
+                return (vec![], Possible::These(members().collect()));
+            }
             return (vec![], Possible::None);
         }
         if lang == Some(Lang::Rust) && m.container.is_none() {
