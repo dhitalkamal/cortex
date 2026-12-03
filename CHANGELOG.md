@@ -17,6 +17,21 @@
 - The project walk reads jsconfig.json and every `tsconfig*.json` or
   `jsconfig*.json` file, so bases such as tsconfig.base.json are found.
 
+### Fixed
+
+- A `paths` target that names a file (`libs/ui/src/index.ts`) now resolves.
+  The extension (.d.ts, .ts, .tsx, .mts, .cts, .js, .jsx, .mjs, .cjs) is
+  dropped before the target is matched to a module, where before it never
+  matched any file.
+- Aliases that look like npm packages (`@ui/button`, `@amplication/ui/x`) are
+  no longer treated as external when a `paths` rule matches them. find-usages,
+  the code graph importers and dead code now see these importers.
+
+### Changed
+
+- A file now uses only the paths of the nearest tsconfig or jsconfig that owns
+  it; add `extends` to inherit an outer config's aliases.
+
 Not supported yet: `extends` that names an npm package in node_modules (for
 example `@tsconfig/node18`) is treated as missing and skipped, as are
 `${configDir}`, `rootDirs`, `typeRoots` and project `references`. A base with
