@@ -14,6 +14,9 @@ use std::collections::BTreeMap;
 pub struct PathAliases {
     /// rules in sorted config-path order (see `finalize`)
     rules: Vec<Rule>,
+    /// directory (as `Rule.dir`) of every leaf config, pathless ones included,
+    /// in sorted finalize order: a pathless nested config still owns its files
+    owners: Vec<String>,
     configs: BTreeMap<String, Stored>,
     dirty: bool,
 }
@@ -76,11 +79,13 @@ impl PathAliases {
             entry.clone()
         };
         let mut rules = Vec::new();
+        let mut owners = Vec::new();
         for (key, config) in self
             .configs
             .iter()
             .filter(|(k, _)| is_leaf(k, &self.configs))
         {
+            owners.push(raw_path_key(&config.dir));
             for (pattern, targets) in effective_paths(key, &read, package_dir) {
                 rules.push(Rule {
                     dir: raw_path_key(&config.dir),
@@ -91,6 +96,7 @@ impl PathAliases {
             }
         }
         self.rules = rules;
+        self.owners = owners;
     }
 
     /// The module path an aliased specifier maps to (`@/a/b` -> `["a","b"]`
@@ -112,21 +118,23 @@ impl PathAliases {
         self.nearest_rule(raw_dir, spec).map(|(_, path)| path)
     }
 
+    /// Only the owning config's rules count: the deepest leaf config whose
+    /// directory contains the importer. A nested config without the alias
+    /// does not borrow an outer one.
     fn nearest_rule(&self, raw_dir: &str, spec: &str) -> Option<(&Rule, String)> {
+        // sorted finalize order and strict `>` keep an equal-dir pick stable
+        let owner = self
+            .owners
+            .iter()
+            .filter(|d| is_ancestor(d, raw_dir))
+            .fold(None::<&String>, |best, cur| match best {
+                Some(b) if b.len() >= cur.len() => Some(b),
+                _ => Some(cur),
+            })?;
         self.rules
             .iter()
-            .filter(|r| is_ancestor(&r.dir, raw_dir))
-            .filter_map(|r| Some((r, r.target_path(spec)?)))
-            // rules come in sorted finalize order and the first wins an equal
-            // dir (only a strictly longer dir replaces), so the pick never
-            // depends on load order
-            .reduce(|best, cur| {
-                if cur.0.dir.len() > best.0.dir.len() {
-                    cur
-                } else {
-                    best
-                }
-            })
+            .filter(|r| r.dir == *owner)
+            .find_map(|r| Some((r, r.target_path(spec)?)))
     }
 }
 
