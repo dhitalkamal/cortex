@@ -35,8 +35,31 @@ pub(crate) fn is_member_name(name: Node) -> bool {
         .is_some_and(|recv| matches!(recv.kind(), "identifier" | "self") && accepts(recv, name))
 }
 
-/// Whether the member is called: its token is followed by a `( .. )` group.
+/// Whether the member is called: its token, optionally followed by a
+/// `::<..>` turbofish, is followed by a `( .. )` group.
 pub(crate) fn is_call(name: Node) -> bool {
-    name.next_sibling()
-        .is_some_and(|t| t.kind() == "token_tree" && t.child(0).is_some_and(|c| c.kind() == "("))
+    let mut next = name.next_sibling();
+    if next.is_some_and(|t| t.kind() == "::") {
+        next = after_generics(next.and_then(|t| t.next_sibling()));
+    }
+    next.is_some_and(|t| t.kind() == "token_tree" && t.child(0).is_some_and(|c| c.kind() == "("))
+}
+
+/// The token after a balanced `<..>` run starting at `open`, or `None` when
+/// `open` is not `<` or the run never closes. `>>` can be lexed as one token.
+fn after_generics(open: Option<Node>) -> Option<Node> {
+    let mut tok = open.filter(|t| t.kind() == "<")?;
+    let mut depth = 0usize;
+    loop {
+        match tok.kind() {
+            "<" => depth += 1,
+            ">" => depth = depth.saturating_sub(1),
+            ">>" => depth = depth.saturating_sub(2),
+            _ => {}
+        }
+        tok = tok.next_sibling()?;
+        if depth == 0 {
+            return Some(tok);
+        }
+    }
 }

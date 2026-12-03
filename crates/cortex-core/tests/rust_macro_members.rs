@@ -191,3 +191,95 @@ fn f(s: &S) {
     assert_eq!(goto(&engine, "len", field_at), vec!["Field:S"]);
     assert_eq!(goto(&engine, "len", call_at), vec!["Method:S"]);
 }
+
+/// Number of exact usages of the one method definition called `name`.
+fn method_usage_count(engine: &Engine, name: &str) -> usize {
+    let def = defs(engine, name)
+        .into_iter()
+        .find(|d| d.kind == SymbolKind::Method)
+        .unwrap();
+    engine.graph().usages(&def).len()
+}
+
+#[test]
+fn turbofish_method_call_in_assert_resolves_like_outside_a_macro() {
+    let src = "\
+pub struct S;
+impl S { pub fn get<T>(&self) -> bool { true } }
+pub fn f(s: S) {
+    assert!(s.get::<u8>());
+    s.get::<u8>();
+}
+";
+    let engine = open(src);
+    let in_macro = offset_of(src, "get::<u8>());");
+    let outside = offset_of(src, "get::<u8>();\n}");
+    assert_eq!(goto(&engine, "get", outside), vec!["Method:S"]);
+    assert_eq!(
+        goto(&engine, "get", in_macro),
+        goto(&engine, "get", outside)
+    );
+    assert_eq!(goto(&engine, "get", in_macro), vec!["Method:S"]);
+    assert_eq!(method_usage_count(&engine, "get"), 2);
+}
+
+#[test]
+fn collect_and_parse_turbofish_in_a_macro_resolve_like_outside() {
+    let src = "\
+pub struct P;
+impl P {
+    pub fn collect<T>(&self) -> bool { true }
+    pub fn parse<T>(&self) -> bool { true }
+}
+pub fn f(x: P) {
+    assert!(x.collect::<Vec<_>>());
+    assert!(x.parse::<i32>());
+    assert!(x.collect::<Option<Vec<u8>>>());
+    x.collect::<Vec<_>>();
+    x.parse::<i32>();
+    x.collect::<Option<Vec<u8>>>();
+}
+";
+    let engine = open(src);
+    for (needle, outside_needle, def) in [
+        (
+            "collect::<Vec<_>>());",
+            "collect::<Vec<_>>();\n    x.parse",
+            "collect",
+        ),
+        (
+            "parse::<i32>());",
+            "parse::<i32>();\n    x.collect",
+            "parse",
+        ),
+        (
+            "collect::<Option<Vec<u8>>>());",
+            "collect::<Option<Vec<u8>>>();\n}",
+            "collect",
+        ),
+    ] {
+        let a = offset_of(src, needle);
+        let b = offset_of(src, outside_needle);
+        assert_eq!(goto(&engine, def, b), vec!["Method:P"], "{needle} outside");
+        assert_eq!(goto(&engine, def, a), vec!["Method:P"], "{needle} in macro");
+        assert_eq!(goto(&engine, def, a), goto(&engine, def, b), "{needle}");
+    }
+    assert_eq!(method_usage_count(&engine, "collect"), 4);
+    assert_eq!(method_usage_count(&engine, "parse"), 2);
+}
+
+#[test]
+fn field_read_before_a_comparison_in_a_macro_stays_a_field() {
+    let src = "\
+pub struct S { pub len: usize }
+impl S {
+    pub fn len(&self) -> usize { 0 }
+}
+pub fn f(s: S) {
+    assert!(s.len < 3);
+}
+";
+    let engine = open(src);
+    let at = offset_of(src, "len < 3");
+    assert_eq!(goto(&engine, "len", at), vec!["Field:S"]);
+}
