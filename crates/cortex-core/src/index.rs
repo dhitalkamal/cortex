@@ -15,6 +15,7 @@ use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 mod fxmap;
 mod imported;
+mod let_init_types;
 mod links;
 pub use links::ImportLinks;
 mod members;
@@ -99,6 +100,8 @@ struct Memo<'g> {
     imported: RefCell<PerFile<Vec<&'g Symbol>>>,
     /// each file's cargo target root, built on the first lookup
     cargo_targets: RefCell<Option<Rc<cargo_targets::CargoTargets>>>,
+    /// every rust fn's distinct return texts, built on the first let init
+    returns: std::cell::OnceCell<let_init_types::ReturnTable>,
     /// python class tables and subclass closures
     py: py_inherit::PyMemo,
 }

@@ -126,7 +126,6 @@ impl Graph {
     }
 
     /// Record a rust file's fn return types.
-    #[allow(dead_code)]
     pub(crate) fn set_file_rust_returns(
         &mut self,
         file: FileId,
@@ -139,17 +138,7 @@ impl Graph {
         }
     }
 
-    /// A rust file's fn return types, in document order.
-    #[allow(dead_code)]
-    pub(crate) fn rust_returns_of(&self, file: FileId) -> &[crate::rust_returns::RustReturn] {
-        self.rust_returns
-            .get(&file)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
-    }
-
     /// Every file's fn return types, ordered by file id.
-    #[allow(dead_code)]
     pub(crate) fn rust_returns_all(
         &self,
     ) -> impl Iterator<Item = (FileId, &[crate::rust_returns::RustReturn])> {

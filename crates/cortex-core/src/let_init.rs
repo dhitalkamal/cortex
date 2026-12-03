@@ -42,7 +42,6 @@ pub(crate) fn recv_name(module: Option<&str>) -> Option<&str> {
 }
 
 /// The initializer spec a member ref's marker carries, if any.
-#[allow(dead_code)] // read by the index wiring that follows
 pub(crate) fn parse_init(module: Option<&str>) -> Option<InitSpec> {
     let rest = module?
         .split(' ')
