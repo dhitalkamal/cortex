@@ -214,13 +214,20 @@ impl<'t> Collector<'t> {
                     container,
                     exported: false,
                     attributed: false,
-                    quiet: false,
+                    // a use in macro tokens is resolved when the receiver's
+                    // type allows, and never guessed at otherwise
+                    quiet: in_macro_tokens(recv),
                     inline_mod: None,
                     trait_impl: false,
                 }
             })
             .collect()
     }
+}
+
+/// Whether a member receiver sits directly in a macro's token tree.
+fn in_macro_tokens(recv: Node) -> bool {
+    recv.parent().is_some_and(|p| p.kind() == "token_tree")
 }
 
 /// A typed local or parameter: name and type byte ranges, plus the byte

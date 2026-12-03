@@ -62,6 +62,11 @@ impl<'g> Index<'g> {
                 .filter(move |d| field_use || is_member(d, lang))
         };
         if field_use && m.container.is_none() {
+            // a field read in macro tokens off an unknown receiver may reach
+            // any same-named field, as a possible use only
+            if m.quiet {
+                return (vec![], Possible::These(members().collect()));
+            }
             return (vec![], Possible::None);
         }
         if lang == Some(Lang::Rust) && m.container.is_none() {
@@ -123,7 +128,9 @@ impl<'g> Index<'g> {
         if !own_type && !project_type && lang.is_some_and(|l| l.is_builtin(ty)) {
             return (vec![], Possible::None);
         }
-        if field_use {
+        // a macro-token use on a project type that lacks the member reaches
+        // nothing; an unresolved type stays possible
+        if field_use || (m.quiet && project_type) {
             return (vec![], Possible::None);
         }
         (vec![], Possible::All)
