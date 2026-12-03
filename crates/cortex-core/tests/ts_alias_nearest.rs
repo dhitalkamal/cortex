@@ -1,7 +1,8 @@
 // a ts/tsx import alias resolves through the nearest tsconfig.json above the
 // importing file (walking up directory by directory), with baseUrl and paths
-// relative to that config's own directory. A config with no matching rule
-// falls back to the next one up.
+// relative to that config's own directory. The nearest config owns the file:
+// an outer config is not borrowed when it has no matching rule (add `extends`
+// to inherit one).
 use cortex_core::Engine;
 
 const AT_ROOT: &str = r#"{"compilerOptions":{"paths":{"@/*":["./*"]}}}"#;
@@ -53,6 +54,7 @@ const ALL: &[&str] = &[
     "apps/admin/hooks/user.ts",
     "apps/web/hooks/user.ts",
     "apps/web/src/hooks/user.ts",
+    "decoy/hooks/user.ts",
     "hooks/user.ts",
     "src/hooks/user.ts",
     "lib/hooks/user.ts",
@@ -113,17 +115,29 @@ fn root_file_still_uses_the_root_alias_when_a_nested_tsconfig_exists() {
 }
 
 #[test]
-fn nearest_config_without_a_matching_rule_falls_back_to_the_next_one_up() {
+fn nearest_config_without_a_matching_rule_does_not_borrow_the_next_one_up() {
     let engine = load(&[
         ("packages/ui/tsconfig.json", NO_PATHS),
         ("packages/ui/hooks/user.ts", USE_USER),
         ("packages/ui/src/hooks/user.ts", USE_USER),
         ("tsconfig.json", AT_SRC),
         ("src/hooks/user.ts", USE_USER),
+        ("decoy/hooks/user.ts", USE_USER),
         ("packages/ui/page.tsx", PAGE),
     ]);
-    let got = resolved_paths(&engine, "packages/ui/page.tsx");
-    assert_eq!(got, vec!["src/hooks/user.ts"]);
+    // the unresolved alias falls back to every same-name def, not the one
+    // src/hooks/user.ts the root alias would narrow it to
+    let mut got = resolved_paths(&engine, "packages/ui/page.tsx");
+    got.sort();
+    assert_eq!(
+        got,
+        vec![
+            "decoy/hooks/user.ts",
+            "packages/ui/hooks/user.ts",
+            "packages/ui/src/hooks/user.ts",
+            "src/hooks/user.ts",
+        ]
+    );
 }
 
 #[test]

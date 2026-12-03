@@ -14,6 +14,9 @@ use std::collections::BTreeMap;
 pub struct PathAliases {
     /// rules in sorted config-path order (see `finalize`)
     rules: Vec<Rule>,
+    /// directory (as `Rule.dir`) of every leaf config, pathless ones included,
+    /// in sorted finalize order: a pathless nested config still owns its files
+    owners: Vec<String>,
     configs: BTreeMap<String, Stored>,
     dirty: bool,
 }
@@ -76,11 +79,13 @@ impl PathAliases {
             entry.clone()
         };
         let mut rules = Vec::new();
+        let mut owners = Vec::new();
         for (key, config) in self
             .configs
             .iter()
             .filter(|(k, _)| is_leaf(k, &self.configs))
         {
+            owners.push(raw_path_key(&config.dir));
             for (pattern, targets) in effective_paths(key, &read, package_dir) {
                 rules.push(Rule {
                     dir: raw_path_key(&config.dir),
@@ -91,6 +96,7 @@ impl PathAliases {
             }
         }
         self.rules = rules;
+        self.owners = owners;
     }
 
     /// The module path an aliased specifier maps to (`@/a/b` -> `["a","b"]`
@@ -99,8 +105,8 @@ impl PathAliases {
         self.rules.iter().find_map(|rule| rule.apply(spec))
     }
 
-    /// Like `resolve`, for an importer in `raw_dir`: only configs in that
-    /// directory or above count, and the deepest one with a matching rule wins.
+    /// Like `resolve`, for an importer in `raw_dir`: only the rules of its
+    /// owning config count (see `nearest_rule`).
     pub fn resolve_for(&self, raw_dir: &str, spec: &str) -> Option<Vec<String>> {
         let (rule, path) = self.nearest_rule(raw_dir, spec)?;
         Some(rule.module_of(&path))
@@ -112,21 +118,24 @@ impl PathAliases {
         self.nearest_rule(raw_dir, spec).map(|(_, path)| path)
     }
 
+    /// Only the owning config's rules count: the deepest leaf config whose
+    /// directory contains the importer. A nested config without the alias
+    /// does not borrow an outer one.
     fn nearest_rule(&self, raw_dir: &str, spec: &str) -> Option<(&Rule, String)> {
+        // sorted finalize order and `>=` (the earlier of two equal-length dirs
+        // wins) keep an equal-dir pick stable
+        let owner = self
+            .owners
+            .iter()
+            .filter(|d| is_ancestor(d, raw_dir))
+            .fold(None::<&String>, |best, cur| match best {
+                Some(b) if b.len() >= cur.len() => Some(b),
+                _ => Some(cur),
+            })?;
         self.rules
             .iter()
-            .filter(|r| is_ancestor(&r.dir, raw_dir))
-            .filter_map(|r| Some((r, r.target_path(spec)?)))
-            // rules come in sorted finalize order and the first wins an equal
-            // dir (only a strictly longer dir replaces), so the pick never
-            // depends on load order
-            .reduce(|best, cur| {
-                if cur.0.dir.len() > best.0.dir.len() {
-                    cur
-                } else {
-                    best
-                }
-            })
+            .filter(|r| r.dir == *owner)
+            .find_map(|r| Some((r, r.target_path(spec)?)))
     }
 }
 
@@ -134,7 +143,7 @@ impl Rule {
     fn target_path(&self, spec: &str) -> Option<String> {
         let captured = match_pattern(&self.pattern, spec)?;
         let target = self.targets.first()?;
-        Some(target.replacen('*', captured, 1))
+        Some(strip_ts_extension(&target.replacen('*', captured, 1)).to_string())
     }
 
     fn apply(&self, spec: &str) -> Option<Vec<String>> {
@@ -146,6 +155,18 @@ impl Rule {
         let root = if self.absolute { "/" } else { "" };
         module_path(&format!("{root}{target}.ts"))
     }
+}
+
+/// `paths` targets may name the file itself; module paths want it bare.
+/// `.d.ts` is listed first so it is not mistaken for a plain `.ts`.
+fn strip_ts_extension(target: &str) -> &str {
+    const EXTENSIONS: [&str; 9] = [
+        ".d.ts", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
+    ];
+    EXTENSIONS
+        .iter()
+        .find_map(|ext| target.strip_suffix(ext))
+        .unwrap_or(target)
 }
 
 /// A tsconfig.json covers its directory, and so does a jsconfig.json unless a
@@ -242,5 +263,68 @@ mod tests {
     fn no_paths_means_no_rules() {
         let a = aliases("", r#"{ "compilerOptions": {} }"#);
         assert!(a.resolve("@/a").is_none());
+    }
+
+    fn alias_to(target: &str) -> PathAliases {
+        aliases(
+            "",
+            &format!(
+                r#"{{ "compilerOptions": {{ "baseUrl": ".", "paths": {{ "~ui": ["{target}"] }} }} }}"#
+            ),
+        )
+    }
+
+    #[test]
+    fn target_with_ts_extension_resolves_like_the_extensionless_target() {
+        let control = alias_to("libs/ui/index").resolve("~ui").unwrap();
+        assert_eq!(control, ["libs", "ui"]);
+        let with_ext = alias_to("libs/ui/index.ts").resolve("~ui").unwrap();
+        assert_eq!(with_ext, control);
+    }
+
+    #[test]
+    fn every_known_extension_resolves_like_the_extensionless_target() {
+        let control = alias_to("libs/ui/index").resolve("~ui").unwrap();
+        for ext in [
+            ".d.ts", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
+        ] {
+            let a = alias_to(&format!("libs/ui/index{ext}"));
+            assert_eq!(a.resolve("~ui").unwrap(), control, "extension {ext}");
+        }
+    }
+
+    #[test]
+    fn d_ts_is_stripped_as_one_unit() {
+        let control = alias_to("types/index").resolve("~ui").unwrap();
+        let a = alias_to("types/index.d.ts");
+        assert_eq!(a.resolve("~ui").unwrap(), control);
+        assert_eq!(a.target_path_for("", "~ui").unwrap(), "types/index");
+    }
+
+    #[test]
+    fn target_path_for_drops_the_extension() {
+        let a = alias_to("libs/ui/src/index.ts");
+        assert_eq!(a.target_path_for("", "~ui").unwrap(), "libs/ui/src/index");
+    }
+
+    #[test]
+    fn wildcard_target_with_extension_gives_the_extensionless_path() {
+        let a = aliases(
+            "",
+            r#"{ "compilerOptions": { "baseUrl": ".", "paths": { "~l/*": ["libs/*/src/index.tsx"] } } }"#,
+        );
+        assert_eq!(a.target_path_for("", "~l/ui").unwrap(), "libs/ui/src/index");
+        assert_eq!(a.resolve("~l/ui").unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn unknown_extension_in_the_filename_is_not_stripped() {
+        let a = alias_to("lib/foo.config");
+        assert_eq!(a.target_path_for("", "~ui").unwrap(), "lib/foo.config");
+        let b = aliases(
+            "",
+            r#"{ "compilerOptions": { "baseUrl": ".", "paths": { "~x/*": ["src/*"] } } }"#,
+        );
+        assert_eq!(b.target_path_for("", "~x/a.b").unwrap(), "src/a.b");
     }
 }
