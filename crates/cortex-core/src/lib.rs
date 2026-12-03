@@ -26,6 +26,10 @@ mod ts_lib_names;
 #[macro_use]
 mod ts_queries;
 pub mod lang;
+mod let_init;
+#[cfg(test)]
+mod let_init_tests;
+mod let_shadow;
 pub mod louvain;
 mod macro_members;
 mod member_refs;

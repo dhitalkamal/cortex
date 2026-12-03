@@ -96,11 +96,7 @@ impl<'g> Index<'g> {
     /// `handler.f()` where `handler` is a fn item: a fn has no methods of its
     /// own, so `f` is a blanket impl's (`impl<H: Handler> Ext for H`).
     pub(super) fn fn_item_members(&self, m: &Symbol) -> Vec<&'g Symbol> {
-        let Some(recv) = m
-            .module
-            .as_deref()
-            .and_then(|x| x.strip_prefix(crate::member_refs::RECV_PREFIX))
-        else {
+        let Some(recv) = crate::let_init::recv_name(m.module.as_deref()) else {
             return vec![];
         };
         let probe = Symbol {

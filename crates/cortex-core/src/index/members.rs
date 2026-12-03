@@ -253,11 +253,7 @@ impl<'g> Index<'g> {
     /// `util.make()`): non-method defs of that name whose container is the
     /// receiver. Same-named namespaces in other files merge.
     fn namespace_members(&self, m: &Symbol, lang: Option<Lang>) -> Vec<&'g Symbol> {
-        let Some(recv) = m
-            .module
-            .as_deref()
-            .and_then(|x| x.strip_prefix(crate::member_refs::RECV_PREFIX))
-        else {
+        let Some(recv) = crate::let_init::recv_name(m.module.as_deref()) else {
             return vec![];
         };
         if lang == Some(Lang::Go) {
@@ -280,10 +276,7 @@ impl<'g> Index<'g> {
     /// The import path a go member use's receiver names, if the receiver is an
     /// import of the file (a hash lookup, so cheap per use).
     fn go_import_of(&self, m: &Symbol) -> Option<&'g str> {
-        let recv = m
-            .module
-            .as_deref()?
-            .strip_prefix(crate::member_refs::RECV_PREFIX)?;
+        let recv = crate::let_init::recv_name(m.module.as_deref())?;
         self.imports
             .get(&(m.file, recv))?
             .iter()
