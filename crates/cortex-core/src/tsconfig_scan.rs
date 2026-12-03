@@ -48,14 +48,6 @@ pub(crate) fn tokenize(text: &str) -> Vec<Tok> {
     toks
 }
 
-/// The string value of the first `"key": "value"` pair.
-pub(crate) fn string_after_key(toks: &[Tok], key: &str) -> Option<String> {
-    toks.windows(3).find_map(|w| match w {
-        [Tok::Str(k), Tok::Punct(':'), Tok::Str(v)] if k == key => Some(v.clone()),
-        _ => None,
-    })
-}
-
 /// The `(pattern, targets)` pairs of the `"paths": { ... }` object.
 pub(crate) fn paths_entries(toks: &[Tok]) -> Vec<(String, Vec<String>)> {
     let start = toks
@@ -88,7 +80,6 @@ pub(crate) fn paths_entries(toks: &[Tok]) -> Vec<(String, Vec<String>)> {
 
 /// What alias resolution needs from one config file: top-level structure only.
 #[derive(Debug, PartialEq, Default, Clone)]
-#[allow(dead_code)]
 pub(crate) struct RawConfig {
     pub extends: Vec<String>,
     pub base_url: Option<String>,
@@ -105,8 +96,6 @@ enum Ctx {
 /// Reads `extends`, `baseUrl` and `paths` from one config's text. `baseUrl` and
 /// `paths` count only as direct keys of the root's `compilerOptions`; the stack
 /// tracks depth through both objects and arrays so deeper look-alikes are ignored.
-// wired in a later task (alias resolution still goes through add_tsconfig)
-#[allow(dead_code)]
 pub(crate) fn scan_config(text: &str) -> RawConfig {
     let toks = tokenize(text);
     let mut out = RawConfig::default();

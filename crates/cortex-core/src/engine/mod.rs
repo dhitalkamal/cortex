@@ -15,16 +15,20 @@ use crate::parse::reparse;
 use crate::symbols;
 use crate::types::{FileId, Symbol};
 
-/// The directory of a tsconfig.json path ("" at the root), `/` separated.
-fn tsconfig_dir(path: &str) -> Option<String> {
+/// (dir, file name) of a json file that may be a tsconfig or one of its
+/// `extends` bases (`tsconfig.base.json`, `configs/node.json`); `dir` is ""
+/// at the root, `/` separated. package.json is handled on its own.
+fn json_config(path: &str) -> Option<(String, String)> {
     let norm = path.replace('\\', "/");
-    let dir = match norm.rsplit_once('/') {
-        Some((dir, "tsconfig.json")) => dir,
-        None if norm == "tsconfig.json" => "",
-        _ => return None,
-    };
-    Some(dir.trim_start_matches("./").to_string())
+    let (dir, name) = norm.rsplit_once('/').unwrap_or(("", norm.as_str()));
+    if !name.ends_with(".json") || name == "package.json" {
+        return None;
+    }
+    Some((dir.trim_start_matches("./").to_string(), name.to_string()))
 }
+
+// bases are small; this keeps lockfiles and data dumps out of memory
+const MAX_CONFIG_BYTES: usize = 256 * 1024;
 
 /// The directory of a go.mod path ("" at the root), `/` separated.
 fn go_mod_dir(path: &str) -> Option<String> {
@@ -294,9 +298,12 @@ impl Engine {
     pub fn load_files(&mut self, files: Vec<(String, String)>) -> usize {
         let mut loaded = 0;
         for (path, text) in files {
-            // tsconfig.json has no language but carries ts path aliases
-            if let Some(dir) = tsconfig_dir(&path) {
-                self.graph.add_tsconfig(&dir, &text);
+            // tsconfig.json has no language but carries ts path aliases, and
+            // other json files may be the bases it extends
+            if let Some((dir, name)) = json_config(&path) {
+                if text.len() <= MAX_CONFIG_BYTES {
+                    self.graph.add_ts_config(&dir, &name, &text);
+                }
                 continue;
             }
             if let Some(dir) = go_mod_dir(&path) {
@@ -322,6 +329,8 @@ impl Engine {
             self.open(&path, &text);
             loaded += 1;
         }
+        // tsconfig extends may name packages, so build rules after package.json
+        self.graph.finalize_ts_aliases();
         // a project has been loaded as one program: enable closed-world checks.
         self.graph.set_whole_program(true);
         loaded

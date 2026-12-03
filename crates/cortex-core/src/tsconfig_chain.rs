@@ -96,8 +96,6 @@ fn load(
 
 /// effective (pattern, targets) pairs for the config at `leaf`; `read` looks up a
 /// normalized path, `package_dir` maps a workspace package name to its dir.
-// wired in a later task
-#[allow(dead_code)]
 pub(crate) fn effective_paths(leaf: &str, read: Read, package_dir: PackageDir) -> Pairs {
     let leaf = join("", leaf);
     let Some(cfg) = read(&leaf) else {

@@ -4,12 +4,25 @@
 //! trailing commas, which tsconfig files commonly contain.
 
 use crate::module::{module_path, raw_path_key};
-use crate::tsconfig_scan::{paths_entries, string_after_key, tokenize};
+use crate::tsconfig_chain::effective_paths;
+use crate::tsconfig_scan::{scan_config, RawConfig};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 /// Path alias rules gathered from every tsconfig in the loaded program.
 #[derive(Default, Clone)]
 pub struct PathAliases {
+    /// rules in sorted config-path order (see `finalize`)
     rules: Vec<Rule>,
+    configs: BTreeMap<String, Stored>,
+    dirty: bool,
+}
+
+/// A config's directory as given, and its raw text.
+#[derive(Clone)]
+struct Stored {
+    dir: String,
+    text: String,
 }
 
 /// One `paths` entry: a pattern (`@/*`) and its target templates, already
@@ -26,21 +39,54 @@ struct Rule {
 }
 
 impl PathAliases {
-    /// Add the rules of one tsconfig. `dir` is the directory holding it, as a
-    /// `/` separated path relative to the program root ("" for the root).
+    /// Add the rules of one tsconfig, eagerly. `dir` is the directory holding
+    /// it, as a `/` separated path relative to the program root ("" for the
+    /// root). No workspace package lookup: use `add_config` + `finalize` for that.
     pub fn add_tsconfig(&mut self, dir: &str, text: &str) {
-        let toks = tokenize(text);
-        let base = string_after_key(&toks, "baseUrl").unwrap_or_else(|| ".".to_string());
-        let base = join(dir, &base);
-        for (pattern, targets) in paths_entries(&toks) {
-            let targets = targets.iter().map(|t| join(&base, t)).collect();
-            self.rules.push(Rule {
-                dir: raw_path_key(dir),
-                absolute: dir.starts_with('/'),
-                pattern,
-                targets,
-            });
+        self.add_config(dir, "tsconfig.json", text);
+        self.finalize(&|_| None);
+    }
+
+    /// Store a config file's text; rules are built later by `finalize`, once
+    /// every config (and package.json) of the program is known.
+    pub fn add_config(&mut self, dir: &str, file_name: &str, text: &str) {
+        let key = join(dir, file_name);
+        let config = Stored {
+            dir: dir.to_string(),
+            text: text.to_string(),
+        };
+        self.configs.insert(key, config);
+        self.dirty = true;
+    }
+
+    /// Rebuild the rules from every stored config, following `extends`. Does
+    /// nothing unless a config was added since the last call.
+    pub fn finalize(&mut self, package_dir: &dyn Fn(&str) -> Option<String>) {
+        if !self.dirty {
+            return;
         }
+        self.dirty = false;
+        // parse on demand: only leaves and the bases they reach are scanned
+        let parsed: RefCell<BTreeMap<String, Option<RawConfig>>> = RefCell::default();
+        let read = |p: &str| {
+            let mut cache = parsed.borrow_mut();
+            let entry = cache
+                .entry(p.to_string())
+                .or_insert_with(|| self.configs.get(p).map(|c| scan_config(&c.text)));
+            entry.clone()
+        };
+        let mut rules = Vec::new();
+        for (key, config) in self.configs.iter().filter(|(k, _)| is_leaf(k)) {
+            for (pattern, targets) in effective_paths(key, &read, package_dir) {
+                rules.push(Rule {
+                    dir: raw_path_key(&config.dir),
+                    absolute: config.dir.starts_with('/'),
+                    pattern,
+                    targets,
+                });
+            }
+        }
+        self.rules = rules;
     }
 
     /// The module path an aliased specifier maps to (`@/a/b` -> `["a","b"]`
@@ -67,6 +113,9 @@ impl PathAliases {
             .iter()
             .filter(|r| is_ancestor(&r.dir, raw_dir))
             .filter_map(|r| Some((r, r.target_path(spec)?)))
+            // rules come in sorted finalize order and the first wins an equal
+            // dir (only a strictly longer dir replaces), so the pick never
+            // depends on load order
             .reduce(|best, cur| {
                 if cur.0.dir.len() > best.0.dir.len() {
                     cur
@@ -93,6 +142,12 @@ impl Rule {
         let root = if self.absolute { "/" } else { "" };
         module_path(&format!("{root}{target}.ts"))
     }
+}
+
+/// Only a file named tsconfig.json covers a directory; other json files are
+/// bases that `extends` may pull in.
+fn is_leaf(key: &str) -> bool {
+    key == "tsconfig.json" || key.ends_with("/tsconfig.json")
 }
 
 fn is_ancestor(dir: &str, raw_dir: &str) -> bool {
