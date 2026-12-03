@@ -1,6 +1,8 @@
 //! MAP_REPORT.md text: summary counts plus entry points, problems, dead code,
 //! hot spots and cycles, capped so a huge project still fits one read.
 
+use cortex_core::index::Index;
+
 use crate::agent::Agent;
 use crate::map_report_lines::{capped, dead_section, Stripper};
 use crate::problems::Problem;
@@ -15,17 +17,36 @@ const DEAD_BUDGET: usize = 4_000;
 const HOT_BUDGET: usize = 2_500;
 const CYCLE_BUDGET: usize = 2_500;
 
+/// Whole-project counts behind the report, so callers need not recompute
+/// them. `dead` counts exact and possible findings together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MapReportCounts {
+    pub entry_points: usize,
+    pub problems: usize,
+    pub dead: usize,
+    pub hot_spots: usize,
+    pub cycles: usize,
+}
+
 impl Agent {
     /// The MAP_REPORT.md text for the loaded project under `root`: root
     /// relative paths, fixed section order, "none" for empty sections.
     pub fn map_report(&self, root: &str) -> String {
+        self.map_report_with_counts(root).0
+    }
+
+    /// The report text plus its counts, from one index, resolution, entry
+    /// point scan and dead code pass.
+    pub fn map_report_with_counts(&self, root: &str) -> (String, MapReportCounts) {
         let s = Stripper::new(root);
         let entries = self.entry_points(None);
-        let problems = self.problems(None);
-        let (dead, possible): (Vec<_>, Vec<_>) = self
-            .dead_code(None)
-            .into_iter()
-            .partition(|d| d.confidence == "exact");
+        let index = Index::new(self.engine.graph());
+        let res = index.resolve_all();
+        let all_dead = self.dead_code_with(&index, &res, &entries, None);
+        let problems = self.problems_from(&index, &res, &all_dead, None);
+        let dead_total = all_dead.len();
+        let (dead, possible): (Vec<_>, Vec<_>) =
+            all_dead.into_iter().partition(|d| d.confidence == "exact");
         let dead_files = dead.iter().filter(|d| d.kind == "file").count();
 
         let spot_line = |p: &Problem| s.strip(&format!("{}:{} {}", p.path, p.line, p.message));
@@ -61,6 +82,13 @@ impl Agent {
         let hot_lines = of("hot_spot");
         let cycle_lines = of("cycle");
 
+        let counts_out = MapReportCounts {
+            entry_points: entries.len(),
+            problems: problems.len(),
+            dead: dead_total,
+            hot_spots: hot_lines.len(),
+            cycles: cycle_lines.len(),
+        };
         let mut out = String::from("# Map report\n\n## Summary\n");
         let counts = [
             ("files", self.overview().files.len()),
@@ -91,6 +119,6 @@ impl Agent {
                 out.push('\n');
             }
         }
-        out
+        (out, counts_out)
     }
 }

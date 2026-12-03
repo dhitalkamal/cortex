@@ -6,6 +6,7 @@ use crate::test_globals::TestEnvs;
 use crate::tsconfig::PathAliases;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
+mod bulk;
 mod queries;
 pub(crate) use queries::imported_name;
 
