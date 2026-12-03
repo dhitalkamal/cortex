@@ -4,13 +4,14 @@
 
 use std::collections::BTreeSet;
 
-use cortex_core::index::Index;
+use cortex_core::index::{Index, Resolution};
 use serde::Serialize;
 
 use crate::agent::Agent;
 use crate::dead_code_facts::Facts;
 use crate::dead_code_files::dead_files;
 use crate::dead_code_reach::Scan;
+use crate::entry_points::EntryPoint;
 use crate::entry_points_scan::file_name;
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -28,16 +29,34 @@ impl Agent {
     /// sorted by (path, line, kind, name). "exact" means nothing refers to
     /// the item; "possible" means only maybe-uses or other dead code does.
     pub fn dead_code(&self, root: Option<&str>) -> Vec<DeadFinding> {
-        let facts = Facts::new(self);
+        let entries = self.entry_points(None);
         let index = Index::new(self.engine.graph());
         let res = index.resolve_all();
-        let dead = dead_files(self, &facts, &index, &res);
+        self.dead_code_with(&index, &res, &entries, root)
+    }
+
+    /// `dead_code` over an index, resolution and entry points the caller
+    /// already computed from this agent's current graph.
+    pub(crate) fn dead_code_with<'g>(
+        &self,
+        index: &Index<'g>,
+        res: &Resolution<'g>,
+        entries: &[EntryPoint],
+        root: Option<&str>,
+    ) -> Vec<DeadFinding> {
+        let facts = Facts::new(self, entries.to_vec());
+        let graph = self.engine.graph();
+        let importers = graph.importers_map(index);
+        let possible = graph.possible_usages_map(index);
+        let dead = dead_files(self, &facts, index, res, &importers);
         let scan = Scan {
             agent: self,
             facts: &facts,
-            index: &index,
-            res: &res,
+            index,
+            res,
             dead_files: &dead,
+            importers: &importers,
+            possible: &possible,
         };
         let mut out = scan.dead_defs();
         let dead_paths: BTreeSet<String> = dead

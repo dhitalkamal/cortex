@@ -15,7 +15,7 @@ use crate::dead_code_py_alias::alias_uses;
 use crate::dead_code_reach::{Graph, Scan};
 use crate::dead_code_reexports::resolve;
 
-impl Scan<'_> {
+impl Scan<'_, '_> {
     pub(crate) fn link_ts_aliases(&self, defs: &[Symbol], g: &mut Graph) {
         let engine = &self.agent.engine;
         let paths: HashMap<String, FileId> = engine

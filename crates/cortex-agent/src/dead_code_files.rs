@@ -1,7 +1,7 @@
 //! Dead files: loaded source files nothing imports, that no entry point,
 //! test, config or crate declaration keeps alive.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use cortex_core::index::{Index, Resolution};
 use cortex_core::{FileId, SymbolKind, SymbolRole};
@@ -12,13 +12,16 @@ use crate::dead_code_facts::{tongue_of, Facts, Tongue};
 use crate::dead_code_imports::imported_files;
 use crate::dead_code_mdx::mdx_imported_files;
 use crate::dead_code_namespace::namespace_imports;
+use crate::dead_code_reach::{key, Buckets};
 
 pub(crate) fn dead_files(
     agent: &Agent,
     facts: &Facts,
     index: &Index,
     res: &Resolution,
+    importers: &Buckets,
 ) -> BTreeSet<FileId> {
+    let importing = imported_by_other_file(agent, importers);
     let declared = declared_rust_files(agent, index);
     let mut imported = imported_files(agent, index);
     imported.extend(namespace_imports(agent, index).into_iter().map(|(_, m)| m));
@@ -39,7 +42,7 @@ pub(crate) fn dead_files(
                 && !facts.is_config_or_root(&path)
                 && !declared.contains(f)
                 && res.dependents_of(*f).is_empty()
-                && !is_imported(agent, index, *f)
+                && !importing.contains(f)
                 && !imported.contains(f)
         })
         .collect();
@@ -49,13 +52,19 @@ pub(crate) fn dead_files(
 
 // an import line that brings one of the file's defs into another file (a
 // re-export in a package init) uses the file without referencing the def
-fn is_imported(agent: &Agent, index: &Index, file: FileId) -> bool {
-    let graph = agent.engine.graph();
-    graph
+fn imported_by_other_file(agent: &Agent, importers: &Buckets) -> HashSet<FileId> {
+    agent
+        .engine
+        .graph()
         .definitions()
         .iter()
-        .filter(|d| d.file == file)
-        .any(|d| graph.importers_in(index, d).iter().any(|i| i.file != file))
+        .filter(|d| {
+            importers
+                .get(&key(d))
+                .is_some_and(|b| b.iter().any(|i| i.file != d.file))
+        })
+        .map(|d| d.file)
+        .collect()
 }
 
 // a rust `mod x;` always compiles the file it names, used or not
