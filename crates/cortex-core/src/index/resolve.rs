@@ -274,10 +274,9 @@ impl<'g> Index<'g> {
         let js_like = matches!(lang, Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript));
         if js_like
             && imports.iter().all(|imp| {
-                imp.module.as_deref().is_some_and(|m| {
-                    crate::module::is_bare_package_specifier(m)
-                        && !self.graph.packages().is_workspace(m)
-                })
+                imp.module
+                    .as_deref()
+                    .is_some_and(|m| self.is_external_import(reference.file, m))
             })
         {
             return imports.to_vec();

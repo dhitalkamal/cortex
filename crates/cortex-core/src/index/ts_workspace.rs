@@ -5,6 +5,19 @@ use super::Index;
 use crate::types::FileId;
 
 impl<'g> Index<'g> {
+    /// True when `spec` names an npm package from `file`: bare-looking, not a
+    /// workspace package, and not claimed by a tsconfig/jsconfig `paths`
+    /// alias that applies to the importing file (`@ui/x` may be an alias).
+    pub(super) fn is_external_import(&self, file: FileId, spec: &str) -> bool {
+        crate::module::is_bare_package_specifier(spec)
+            && !self.graph.packages().is_workspace(spec)
+            && self
+                .graph
+                .ts_aliases()
+                .resolve_for(self.graph.raw_dir_of(file), spec)
+                .is_none()
+    }
+
     /// Narrow `files` (all sharing the specifier's module key, which drops
     /// everything up to the last `src/`) to the ones under the package
     /// directory `dir`. Nothing left keeps all.
