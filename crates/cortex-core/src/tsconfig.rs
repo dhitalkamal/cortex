@@ -134,7 +134,7 @@ impl Rule {
     fn target_path(&self, spec: &str) -> Option<String> {
         let captured = match_pattern(&self.pattern, spec)?;
         let target = self.targets.first()?;
-        Some(target.replacen('*', captured, 1))
+        Some(strip_ts_extension(&target.replacen('*', captured, 1)).to_string())
     }
 
     fn apply(&self, spec: &str) -> Option<Vec<String>> {
@@ -146,6 +146,18 @@ impl Rule {
         let root = if self.absolute { "/" } else { "" };
         module_path(&format!("{root}{target}.ts"))
     }
+}
+
+/// `paths` targets may name the file itself; module paths want it bare.
+/// `.d.ts` is listed first so it is not mistaken for a plain `.ts`.
+fn strip_ts_extension(target: &str) -> &str {
+    const EXTENSIONS: [&str; 9] = [
+        ".d.ts", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
+    ];
+    EXTENSIONS
+        .iter()
+        .find_map(|ext| target.strip_suffix(ext))
+        .unwrap_or(target)
 }
 
 /// A tsconfig.json covers its directory, and so does a jsconfig.json unless a
@@ -242,5 +254,68 @@ mod tests {
     fn no_paths_means_no_rules() {
         let a = aliases("", r#"{ "compilerOptions": {} }"#);
         assert!(a.resolve("@/a").is_none());
+    }
+
+    fn alias_to(target: &str) -> PathAliases {
+        aliases(
+            "",
+            &format!(
+                r#"{{ "compilerOptions": {{ "baseUrl": ".", "paths": {{ "~ui": ["{target}"] }} }} }}"#
+            ),
+        )
+    }
+
+    #[test]
+    fn target_with_ts_extension_resolves_like_the_extensionless_target() {
+        let control = alias_to("libs/ui/index").resolve("~ui").unwrap();
+        assert_eq!(control, ["libs", "ui"]);
+        let with_ext = alias_to("libs/ui/index.ts").resolve("~ui").unwrap();
+        assert_eq!(with_ext, control);
+    }
+
+    #[test]
+    fn every_known_extension_resolves_like_the_extensionless_target() {
+        let control = alias_to("libs/ui/index").resolve("~ui").unwrap();
+        for ext in [
+            ".d.ts", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
+        ] {
+            let a = alias_to(&format!("libs/ui/index{ext}"));
+            assert_eq!(a.resolve("~ui").unwrap(), control, "extension {ext}");
+        }
+    }
+
+    #[test]
+    fn d_ts_is_stripped_as_one_unit() {
+        let control = alias_to("types/index").resolve("~ui").unwrap();
+        let a = alias_to("types/index.d.ts");
+        assert_eq!(a.resolve("~ui").unwrap(), control);
+        assert_eq!(a.target_path_for("", "~ui").unwrap(), "types/index");
+    }
+
+    #[test]
+    fn target_path_for_drops_the_extension() {
+        let a = alias_to("libs/ui/src/index.ts");
+        assert_eq!(a.target_path_for("", "~ui").unwrap(), "libs/ui/src/index");
+    }
+
+    #[test]
+    fn wildcard_target_with_extension_gives_the_extensionless_path() {
+        let a = aliases(
+            "",
+            r#"{ "compilerOptions": { "baseUrl": ".", "paths": { "~l/*": ["libs/*/src/index.tsx"] } } }"#,
+        );
+        assert_eq!(a.target_path_for("", "~l/ui").unwrap(), "libs/ui/src/index");
+        assert_eq!(a.resolve("~l/ui").unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn unknown_extension_in_the_filename_is_not_stripped() {
+        let a = alias_to("lib/foo.config");
+        assert_eq!(a.target_path_for("", "~ui").unwrap(), "lib/foo.config");
+        let b = aliases(
+            "",
+            r#"{ "compilerOptions": { "baseUrl": ".", "paths": { "~x/*": ["src/*"] } } }"#,
+        );
+        assert_eq!(b.target_path_for("", "~x/a.b").unwrap(), "src/a.b");
     }
 }
