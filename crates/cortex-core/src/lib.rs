@@ -57,6 +57,7 @@ mod test_globals;
 mod ts_ns;
 mod ts_refs;
 pub mod tsconfig;
+mod tsconfig_chain;
 mod tsconfig_scan;
 pub mod types;
 mod walk;

@@ -114,7 +114,7 @@ fn match_pattern<'a>(pattern: &str, spec: &'a str) -> Option<&'a str> {
 
 /// Join a relative path onto a base directory, dropping `.` segments and
 /// resolving `..` where it can.
-fn join(base: &str, rel: &str) -> String {
+pub(crate) fn join(base: &str, rel: &str) -> String {
     let mut segs: Vec<&str> = base.split('/').filter(|s| !s.is_empty()).collect();
     for seg in rel.split('/') {
         match seg {
