@@ -1,0 +1,35 @@
+#[path = "../common/mod.rs"]
+mod common;
+
+mod analysis;
+mod bare_package_imports;
+mod block_imports;
+mod bulk_import_maps;
+mod call_hierarchy;
+mod callees_calls_only;
+mod callers_typed_receivers;
+mod exported_methods_note;
+mod extract_codegen;
+mod extract_globals;
+mod extract_safety;
+mod highlight;
+mod incremental;
+mod index_order;
+mod inline;
+mod languages;
+mod louvain;
+mod member_nested_classes;
+mod method_uses;
+mod modules;
+mod navigation;
+mod reach_note;
+mod refactor;
+mod refgraph_weights;
+mod reopen_file;
+mod resolution;
+mod round3_uses;
+mod toplevel_unused;
+mod usages_imports;
+mod usages_order;
+mod visibility;
+mod workspace;

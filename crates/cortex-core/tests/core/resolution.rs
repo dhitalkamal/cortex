@@ -1,5 +1,4 @@
-mod common;
-use common::{def_at, A_RS, B_RS, M_PY};
+use crate::common::{def_at, A_RS, B_RS, M_PY};
 use cortex_core::{Engine, SymbolKind};
 
 const T_TS: &str =
