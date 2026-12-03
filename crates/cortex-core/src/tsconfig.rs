@@ -105,8 +105,8 @@ impl PathAliases {
         self.rules.iter().find_map(|rule| rule.apply(spec))
     }
 
-    /// Like `resolve`, for an importer in `raw_dir`: only configs in that
-    /// directory or above count, and the deepest one with a matching rule wins.
+    /// Like `resolve`, for an importer in `raw_dir`: only the rules of its
+    /// owning config count (see `nearest_rule`).
     pub fn resolve_for(&self, raw_dir: &str, spec: &str) -> Option<Vec<String>> {
         let (rule, path) = self.nearest_rule(raw_dir, spec)?;
         Some(rule.module_of(&path))
@@ -122,7 +122,8 @@ impl PathAliases {
     /// directory contains the importer. A nested config without the alias
     /// does not borrow an outer one.
     fn nearest_rule(&self, raw_dir: &str, spec: &str) -> Option<(&Rule, String)> {
-        // sorted finalize order and strict `>` keep an equal-dir pick stable
+        // sorted finalize order and `>=` (the earlier of two equal-length dirs
+        // wins) keep an equal-dir pick stable
         let owner = self
             .owners
             .iter()
