@@ -76,7 +76,11 @@ impl PathAliases {
             entry.clone()
         };
         let mut rules = Vec::new();
-        for (key, config) in self.configs.iter().filter(|(k, _)| is_leaf(k)) {
+        for (key, config) in self
+            .configs
+            .iter()
+            .filter(|(k, _)| is_leaf(k, &self.configs))
+        {
             for (pattern, targets) in effective_paths(key, &read, package_dir) {
                 rules.push(Rule {
                     dir: raw_path_key(&config.dir),
@@ -144,10 +148,23 @@ impl Rule {
     }
 }
 
-/// Only a file named tsconfig.json covers a directory; other json files are
-/// bases that `extends` may pull in.
-fn is_leaf(key: &str) -> bool {
-    key == "tsconfig.json" || key.ends_with("/tsconfig.json")
+/// A tsconfig.json covers its directory, and so does a jsconfig.json unless a
+/// tsconfig.json sits in the same directory (tsconfig wins entirely). Other
+/// json files are bases that `extends` may pull in.
+fn is_leaf(key: &str, configs: &BTreeMap<String, Stored>) -> bool {
+    if is_named(key, "tsconfig.json") {
+        return true;
+    }
+    match key.strip_suffix("jsconfig.json") {
+        Some(dir) if dir.is_empty() || dir.ends_with('/') => {
+            !configs.contains_key(&format!("{dir}tsconfig.json"))
+        }
+        _ => false,
+    }
+}
+
+fn is_named(key: &str, name: &str) -> bool {
+    key == name || key.strip_suffix(name).is_some_and(|d| d.ends_with('/'))
 }
 
 fn is_ancestor(dir: &str, raw_dir: &str) -> bool {

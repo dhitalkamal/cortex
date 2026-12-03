@@ -27,7 +27,7 @@ impl<'g> Index<'g> {
     }
 
     /// The module path an import prefix in `file` points at: a tsconfig path
-    /// alias first (ts/tsx), then the language's own import grammar.
+    /// alias first (ts, tsx, js, jsx), then the language's own import grammar.
     pub(super) fn target_module(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
         if let Some(hit) = self
             .memo
@@ -49,7 +49,7 @@ impl<'g> Index<'g> {
     }
 
     /// Narrow `files` (all sharing the aliased module path) to the ones in the
-    /// directory the nearest tsconfig alias names. Nothing left keeps all.
+    /// directory the nearest tsconfig or jsconfig alias names. Nothing left keeps all.
     pub(super) fn alias_files(&self, file: FileId, spec: &str, files: Vec<FileId>) -> Vec<FileId> {
         let g = self.graph;
         if spec.starts_with('.') {
@@ -58,7 +58,7 @@ impl<'g> Index<'g> {
         if let Some(dir) = g.packages().package_dir(spec) {
             return self.workspace_files(dir, files);
         }
-        if files.len() < 2 || !matches!(g.lang_of(file), Some(Lang::TypeScript | Lang::Tsx)) {
+        if files.len() < 2 || !g.lang_of(file).is_some_and(Lang::is_ts_js) {
             return files;
         }
         let Some(path) = g.ts_aliases().target_path_for(g.raw_dir_of(file), spec) else {
@@ -80,13 +80,13 @@ impl<'g> Index<'g> {
     fn target_module_uncached(&self, file: FileId, prefix: &str) -> Option<Vec<String>> {
         let g = self.graph;
         let lang = g.lang_of(file)?;
-        if matches!(lang, Lang::TypeScript | Lang::Tsx) {
+        if lang.is_ts_js() {
             if let Some(t) = g.ts_aliases().resolve_for(g.raw_dir_of(file), prefix) {
                 return Some(t);
             }
         }
         // a workspace package named by a bare specifier: its exports map
-        if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
+        if lang.is_ts_js() {
             if let Some(cands) = g.packages().resolve(prefix) {
                 return cands
                     .iter()
