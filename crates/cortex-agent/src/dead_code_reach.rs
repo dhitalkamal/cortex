@@ -20,6 +20,9 @@ use crate::dead_code_namespace::namespace_live_files;
 
 pub(crate) type Key = (FileId, usize);
 
+// definition key -> symbols, as built by `importers_map` / `possible_usages_map`
+pub(crate) type Buckets = HashMap<Key, Vec<Symbol>>;
+
 pub(crate) fn key(s: &Symbol) -> Key {
     (s.file, s.start_byte)
 }
@@ -43,6 +46,8 @@ pub(crate) struct Scan<'a, 'g> {
     pub(crate) index: &'a Index<'g>,
     pub(crate) res: &'a Resolution<'g>,
     pub(crate) dead_files: &'a BTreeSet<FileId>,
+    pub(crate) importers: &'a Buckets,
+    pub(crate) possible: &'a Buckets,
 }
 
 /// The reference graph between nodes (candidate defs and methods).
@@ -227,15 +232,10 @@ impl Scan<'_, '_> {
     }
 
     fn imported_by_api_file(&self, d: &Symbol) -> bool {
-        self.agent
-            .engine
-            .graph()
-            .importers_in(self.index, d)
-            .iter()
-            .any(|i| {
-                let p = self.agent.engine.path_of(i.file).unwrap_or_default();
-                i.file != d.file && self.facts.is_api_file(&p)
-            })
+        self.importers.get(&key(d)).into_iter().flatten().any(|i| {
+            let p = self.agent.engine.path_of(i.file).unwrap_or_default();
+            i.file != d.file && self.facts.is_api_file(&p)
+        })
     }
 
     fn finding(&self, d: &Symbol) -> DeadFinding {
@@ -255,12 +255,10 @@ impl Scan<'_, '_> {
             })
             .collect();
         if uses.is_empty() {
-            let graph = engine.graph();
-            let imports = graph.importers_in(self.index, d);
-            let maybe = graph.possible_usages_in(self.index, d);
+            let imports = self.importers.get(&key(d)).into_iter().flatten();
+            let maybe = self.possible.get(&key(d)).into_iter().flatten();
             uses = imports
-                .iter()
-                .chain(&maybe)
+                .chain(maybe)
                 .map(|r| {
                     let l = self.agent.location(r);
                     (l.path, l.line)

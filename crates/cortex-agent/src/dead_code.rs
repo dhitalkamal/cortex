@@ -45,13 +45,18 @@ impl Agent {
         root: Option<&str>,
     ) -> Vec<DeadFinding> {
         let facts = Facts::new(self, entries.to_vec());
-        let dead = dead_files(self, &facts, index, res);
+        let graph = self.engine.graph();
+        let importers = graph.importers_map(index);
+        let possible = graph.possible_usages_map(index);
+        let dead = dead_files(self, &facts, index, res, &importers);
         let scan = Scan {
             agent: self,
             facts: &facts,
             index,
             res,
             dead_files: &dead,
+            importers: &importers,
+            possible: &possible,
         };
         let mut out = scan.dead_defs();
         let dead_paths: BTreeSet<String> = dead
