@@ -174,7 +174,11 @@ fn f(a: &A) {
 fn tuple_index_and_number_literals_make_no_member_use() {
     let src = "\
 struct W { len: usize }
-fn f(t: (Vec<u8>, u8), x: W) {
+impl W {
+    fn len(&self) -> usize { 0 }
+    fn count(&self) -> usize { 0 }
+}
+fn f(t: (W, u8), x: W) {
     assert_eq!(t.0, 1);
     assert!(t.0.len() > 0);
     assert!(1.5 > 0.5);
@@ -183,13 +187,34 @@ fn f(t: (Vec<u8>, u8), x: W) {
 }
 ";
     let engine = open(src);
-    for d in engine.graph().definitions() {
-        assert!(
-            !d.name.chars().next().is_some_and(|c| c.is_ascii_digit()),
-            "digit-named def {}",
-            d.name
-        );
+    // `.len()` after a tuple index and `.count()` after a `)` group have no
+    // identifier receiver, so no member use is made for them: they are never
+    // a possible use (the bare token still resolves by name, as any macro token)
+    let after_index = offset_of(src, "len() > 0");
+    assert_eq!(possible(&engine, "len", after_index), Vec::<String>::new());
+    let after_group = offset_of(src, "count() > 0");
+    assert_eq!(
+        possible(&engine, "count", after_group),
+        Vec::<String>::new()
+    );
+    // no reference of any kind starts on a number token or the tuple index
+    for needle in ["0, 1", "0.len", "1.5", "0.5", "1..x", "1..2"] {
+        let at = offset_of(src, needle);
+        let hits: Vec<_> = engine
+            .graph()
+            .definitions()
+            .iter()
+            .flat_map(|d| {
+                let mut us = engine.graph().usages(d);
+                us.extend(engine.graph().possible_usages(d));
+                us
+            })
+            .filter(|u| u.start_byte == at)
+            .map(|u| u.name)
+            .collect();
+        assert_eq!(hits, Vec::<String>::new(), "use at {needle:?}");
     }
+    // the real field read in `1..x.len` stays a use
     let at = offset_of(src, "len).count");
     assert_eq!(exact(&engine, "len", at), vec!["Field:W"]);
     let at2 = offset_of(src, "len == 1");
