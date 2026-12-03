@@ -1,5 +1,5 @@
 // tests for the build-script commit logic (build_support.rs) and the --version integration.
-#[path = "../build_support.rs"]
+#[path = "../../build_support.rs"]
 #[allow(dead_code)]
 mod build_support;
 
