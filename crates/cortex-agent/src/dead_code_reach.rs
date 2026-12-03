@@ -37,11 +37,11 @@ fn is_type(kind: SymbolKind) -> bool {
 }
 
 /// Everything the walk reads.
-pub(crate) struct Scan<'a> {
+pub(crate) struct Scan<'a, 'g> {
     pub(crate) agent: &'a Agent,
     pub(crate) facts: &'a Facts,
-    pub(crate) index: &'a Index<'a>,
-    pub(crate) res: &'a Resolution<'a>,
+    pub(crate) index: &'a Index<'g>,
+    pub(crate) res: &'a Resolution<'g>,
     pub(crate) dead_files: &'a BTreeSet<FileId>,
 }
 
@@ -75,7 +75,7 @@ impl Graph {
     }
 }
 
-impl Scan<'_> {
+impl Scan<'_, '_> {
     pub(crate) fn dead_defs(&self) -> Vec<DeadFinding> {
         let engine = &self.agent.engine;
         let defs: Vec<Symbol> = engine

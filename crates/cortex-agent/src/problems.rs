@@ -1,7 +1,7 @@
 //! Problems report: import cycles, dead code, hot spots and oversized
 //! files, merged into one sorted list. Each kind lives in its own module.
 
-use cortex_core::index::Index;
+use cortex_core::index::{Index, Resolution};
 use serde::Serialize;
 
 use crate::agent::Agent;
@@ -26,11 +26,25 @@ impl Agent {
     pub fn problems(&self, root: Option<&str>) -> Vec<Problem> {
         let index = Index::new(self.engine.graph());
         let res = index.resolve_all();
-        let mut out = cycles(self, &index, &res);
-        let edges = import_edges(self, &index);
-        out.extend(hot_spots(self, &res, &edges));
+        let entries = self.entry_points(None);
+        let dead = self.dead_code_with(&index, &res, &entries, None);
+        self.problems_from(&index, &res, &dead, root)
+    }
+
+    /// `problems` over an index, resolution and whole-project dead findings
+    /// the caller already computed from this agent's current graph.
+    pub(crate) fn problems_from<'g>(
+        &self,
+        index: &Index<'g>,
+        res: &Resolution<'g>,
+        dead: &[DeadFinding],
+        root: Option<&str>,
+    ) -> Vec<Problem> {
+        let mut out = cycles(self, index, res);
+        let edges = import_edges(self, index);
+        out.extend(hot_spots(self, res, &edges));
         out.extend(oversized(self));
-        out.extend(self.dead_code(None).into_iter().map(dead_problem));
+        out.extend(dead.iter().cloned().map(dead_problem));
         finish(out, root)
     }
 }

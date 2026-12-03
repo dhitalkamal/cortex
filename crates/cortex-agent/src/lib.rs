@@ -74,7 +74,7 @@ pub use entry_points::EntryPoint;
 pub use explain_types::{Breakdown, Explanation, Link, UseGroup};
 pub use flow::{Flow, FlowStep, Hop, DEFAULT_FLOW_DEPTH};
 pub use flow_graph::{NodeRef, TraversalOpts};
-pub use map_report::MAP_REPORT_MAX_CHARS;
+pub use map_report::{MapReportCounts, MAP_REPORT_MAX_CHARS};
 pub use problems::Problem;
 pub use route::{PathResult, PathStep};
 pub use types::{
