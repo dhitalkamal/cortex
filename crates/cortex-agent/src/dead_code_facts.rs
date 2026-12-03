@@ -54,8 +54,9 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
-    pub(crate) fn new(agent: &Agent) -> Facts {
-        let entries = agent.entry_points(None);
+    /// `entries` is `agent.entry_points(None)`, passed in so a caller that
+    /// already has it does not scan the project again.
+    pub(crate) fn new(agent: &Agent, entries: Vec<EntryPoint>) -> Facts {
         let manifests = Manifests::read(&agent.roots);
         let loaded: Vec<(String, String)> = agent
             .engine

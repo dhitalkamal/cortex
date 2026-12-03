@@ -20,17 +20,20 @@ pub fn map_report_tool(
     let dir = resolve(injected, Path::new(root));
     let mut agent = cortex_agent::Agent::new();
     agent.load_project(root);
-    let file = write_artifact(&dir, "MAP_REPORT.md", &agent.map_report(root))?;
-    let problems = agent.problems(None);
-    let of = |kind: &str| problems.iter().filter(|p| p.kind == kind).count();
-    let entry_points = agent.entry_points(None).len();
-    let dead = agent.dead_code(None).len();
-    let (hot, cycles) = (of("hot_spot"), of("cycle"));
+    let (text, counts) = agent.map_report_with_counts(root);
+    let file = write_artifact(&dir, "MAP_REPORT.md", &text)?;
+    let cortex_agent::MapReportCounts {
+        entry_points,
+        problems,
+        dead,
+        hot_spots: hot,
+        cycles,
+    } = counts;
     let summary = json!({
         "path": file.display().to_string(),
         "summary": {
             "entry_points": entry_points,
-            "problems": problems.len(),
+            "problems": problems,
             "dead": dead,
             "hot_spots": hot,
             "cycles": cycles,
@@ -38,9 +41,8 @@ pub fn map_report_tool(
     });
     Ok(fmt.render(&summary, || {
         format!(
-            "{}\n{entry_points} entry points, {} problems, {dead} dead, {hot} hot spots, {cycles} cycles",
-            file.display(),
-            problems.len()
+            "{}\n{entry_points} entry points, {problems} problems, {dead} dead, {hot} hot spots, {cycles} cycles",
+            file.display()
         )
     }))
 }

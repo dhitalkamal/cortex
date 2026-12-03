@@ -11,7 +11,7 @@ use cortex_core::{FileId, Symbol};
 use crate::dead_code_imports::{is_python, python_files_of, python_module_path, PyModules};
 use crate::dead_code_reach::{key, Graph, Scan};
 
-impl Scan<'_> {
+impl Scan<'_, '_> {
     pub(crate) fn link_python_aliases(&self, defs: &[Symbol], g: &mut Graph) {
         let mut modules: PyModules = None;
         for imp in self.agent.engine.graph().imports() {
