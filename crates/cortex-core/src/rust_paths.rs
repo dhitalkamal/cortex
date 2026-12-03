@@ -181,6 +181,7 @@ pub(crate) fn skip_use(node: Node) -> bool {
         parent.kind() == "macro_invocation" && parent.child_by_field_name("macro") == Some(node);
     declares
         || macro_name
+        || crate::macro_members::is_member_name(node)
         || is_path(parent)
         || matches!(parent.kind(), "label" | "extern_crate_declaration")
         || in_use_item(node)
