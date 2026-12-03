@@ -72,12 +72,12 @@ fn walk(dir: &std::path::Path, rel: &str, stack: &mut Vec<Owned>, out: &mut Vec<
                 walk(&path, &child, stack, out);
             }
         } else if let Some(p) = path.to_str() {
-            // package.json (test runner), tsconfig.json (path aliases), go.mod
-            // and Cargo.toml (module and crate names) are
-            // not source but configure how the engine resolves names
+            // package.json (test runner), tsconfig and jsconfig files (path
+            // aliases and their bases), go.mod and Cargo.toml (module and
+            // crate names) are not source but configure how names resolve
             if cortex_core::workspace::should_index(&child)
                 || name == "package.json"
-                || name == "tsconfig.json"
+                || is_ts_config(&name)
                 || name == "go.mod"
                 || name == "Cargo.toml"
             {
@@ -104,6 +104,11 @@ fn is_ignored(stack: &[Owned], child: &str, is_dir: bool) -> bool {
         };
         sub.is_some_and(|s| o.ignore.matches(s, is_dir))
     })
+}
+
+/// tsconfig.json, jsconfig.json and named bases like tsconfig.base.json.
+fn is_ts_config(name: &str) -> bool {
+    (name.starts_with("tsconfig") || name.starts_with("jsconfig")) && name.ends_with(".json")
 }
 
 #[cfg(test)]

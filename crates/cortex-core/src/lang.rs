@@ -26,8 +26,13 @@ impl Lang {
     /// share typescript's namespace, so a .tsx or .js file can import from a
     /// .ts module and the reverse.
     pub fn same_family(self, other: Lang) -> bool {
-        let ts_js = |l| matches!(l, Lang::TypeScript | Lang::Tsx | Lang::JavaScript);
-        self == other || (ts_js(self) && ts_js(other))
+        self == other || (self.is_ts_js() && other.is_ts_js())
+    }
+
+    /// Typescript, tsx and javascript (jsx included): the languages that
+    /// share tsconfig/jsconfig aliases and workspace packages.
+    pub fn is_ts_js(self) -> bool {
+        matches!(self, Lang::TypeScript | Lang::Tsx | Lang::JavaScript)
     }
 
     /// Whether cortex supports this language end to end. Java, C, C++, Ruby
