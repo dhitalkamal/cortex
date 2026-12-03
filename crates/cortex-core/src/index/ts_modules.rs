@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use super::Index;
-use crate::types::{FileId, Symbol, SymbolKind};
+use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
 
 impl<'g> Index<'g> {
     /// `ns.name` where `ns` is a namespace import: the module-level defs named
@@ -20,6 +20,18 @@ impl<'g> Index<'g> {
         let Some(spec) = reference.module.as_deref() else {
             return vec![];
         };
+        // the specifier of an npm package has no project def: it stays on its
+        // own import line, as a use of the same import does
+        if reference.role == SymbolRole::Import && self.is_external_import(reference.file, spec) {
+            return self
+                .imports
+                .get(&(reference.file, reference.name.as_str()))
+                .into_iter()
+                .flatten()
+                .filter(|i| i.start_byte == reference.start_byte)
+                .copied()
+                .collect();
+        }
         let files = self.module_files(reference.file, spec);
         let found = module_level(candidates, &files);
         if found.is_empty() {

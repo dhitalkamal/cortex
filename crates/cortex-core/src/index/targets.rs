@@ -64,11 +64,11 @@ impl<'g> Index<'g> {
         let Some(path) = g.ts_aliases().target_path_for(g.raw_dir_of(file), spec) else {
             return files;
         };
-        let parent = path.rsplit_once('/').map_or("", |(d, _)| d);
+        let parent = super::ts_workspace::near_parent(&path);
         let near: Vec<FileId> = files
             .iter()
             .copied()
-            .filter(|f| matches!(g.raw_dir_of(*f), d if d == parent || d == path))
+            .filter(|f| super::ts_workspace::is_near(g.raw_dir_of(*f), &path, parent))
             .collect();
         if near.is_empty() {
             files

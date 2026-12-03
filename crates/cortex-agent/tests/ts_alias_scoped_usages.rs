@@ -20,9 +20,13 @@ const TSCONFIG: &str = r#"{ "compilerOptions": { "baseUrl": ".", "paths": {
 type Hit = (String, usize, String);
 
 fn project(tag: &str, files: &[(&str, &str)]) -> (PathBuf, Agent) {
+    project_with(tag, TSCONFIG, files)
+}
+
+fn project_with(tag: &str, tsconfig: &str, files: &[(&str, &str)]) -> (PathBuf, Agent) {
     let root = std::env::temp_dir().join(format!("cortex_alias_{}_{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
-    for (rel, text) in std::iter::once(&("tsconfig.json", TSCONFIG)).chain(files.iter()) {
+    for (rel, text) in std::iter::once(&("tsconfig.json", tsconfig)).chain(files.iter()) {
         let p = root.join(rel);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, text).unwrap();
@@ -126,4 +130,77 @@ fn real_packages_without_an_alias_stay_unresolved() {
     assert_eq!(deb, vec![]);
     assert_eq!(buf_edges, vec![]);
     assert_eq!(deb_edges, vec![]);
+}
+
+// goto on `name` in `rel` (first occurrence, the import specifier): (relative path, line) hits.
+fn goto_hits(agent: &Agent, root: &Path, rel: &str, name: &str) -> Vec<(String, usize)> {
+    let file = agent.id_of(root.join(rel).to_str().unwrap()).unwrap();
+    let byte = agent.locate_use(file, name, Some(1)).unwrap();
+    let prefix = format!("{}/", root.to_str().unwrap());
+    agent
+        .goto_definition(file, byte)
+        .into_iter()
+        .map(|l| (l.path.trim_start_matches(&prefix).to_string(), l.line))
+        .collect()
+}
+
+// an alias that matches but whose target is not a loaded file behaves like an
+// npm package: no usage, no edge, and goto stops at the import line.
+fn check_unresolved(
+    tag: &str,
+    tsconfig: &str,
+    def_rel: &str,
+    def_src: &str,
+    name: &str,
+    spec: &str,
+) {
+    let app = format!("import {{ {name} }} from \"{spec}\"; export const d = {name}();\n");
+    let (root, agent) = project_with(tag, tsconfig, &[(def_rel, def_src), ("app.ts", &app)]);
+    let usages = import_usages(&agent, &root, def_rel, name);
+    let edges = import_edges(&agent, &root, &format!("{def_rel}#{name}@1"));
+    let goto = goto_hits(&agent, &root, "app.ts", name);
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(usages, vec![], "find_usages import hits");
+    assert_eq!(edges, vec![], "imports edges");
+    assert_eq!(
+        goto,
+        vec![("app.ts".to_string(), 1)],
+        "goto stays on the import"
+    );
+}
+
+#[test]
+fn wildcard_alias_with_missing_target_leaves_package_import_unresolved() {
+    check_unresolved(
+        "wild",
+        r#"{"compilerOptions":{"baseUrl":".","paths":{"*":["types/*"]}}}"#,
+        "src/debounce.ts",
+        "export function debounce() { return 1; }\n",
+        "debounce",
+        "lodash",
+    );
+}
+
+#[test]
+fn scoped_alias_with_missing_file_stays_unresolved() {
+    check_unresolved(
+        "missing",
+        r#"{"compilerOptions":{"baseUrl":".","paths":{"@ui/*":["libs/ui/src/*"]}}}"#,
+        "src/button.ts",
+        "export function Button() { return 1; }\n",
+        "Button",
+        "@ui/missing",
+    );
+}
+
+#[test]
+fn types_alias_into_node_modules_stays_unresolved() {
+    check_unresolved(
+        "types",
+        r#"{"compilerOptions":{"baseUrl":".","paths":{"@types/*":["node_modules/@types/*"]}}}"#,
+        "src/node.ts",
+        "export class Buffer {}\n",
+        "Buffer",
+        "@types/node",
+    );
 }
