@@ -48,6 +48,17 @@ pub(super) fn receiver_and_method(access: Node) -> Option<(Node, Node)> {
     }
 }
 
+/// The `(receiver, member)` tokens when `name` is the member of a rust macro
+/// token-tree `recv.name` use; the grammar gives no field or call node there.
+fn macro_member(name: Node) -> Option<(Node, Node)> {
+    if name.kind() != "identifier" || name.parent()?.kind() != "token_tree" {
+        return None;
+    }
+    let recv = name.prev_sibling()?.prev_sibling()?;
+    (matches!(recv.kind(), "identifier" | "self") && crate::macro_members::accepts(recv, name))
+        .then_some((recv, name))
+}
+
 /// Walk up from a node to the method call it participates in, returning the
 /// receiver and method-name nodes. A method call is a member access that is
 /// itself the function of a call node (rust/ts `call_expression`, python `call`).
@@ -62,6 +73,9 @@ pub(super) fn method_call_at(node: Node) -> Option<(Node, Node)> {
             ) {
                 return Some((obj, name));
             }
+        }
+        if let Some(pair) = macro_member(n).filter(|(_, m)| crate::macro_members::is_call(*m)) {
+            return Some(pair);
         }
         // rust/python/ts: a member access that is the function of a call node.
         let parent_is_call = matches!(
@@ -84,6 +98,9 @@ pub(super) fn method_call_at(node: Node) -> Option<(Node, Node)> {
 pub(super) fn field_read_at(node: Node) -> Option<(Node, Node)> {
     let mut current = Some(node);
     while let Some(n) = current {
+        if let Some(pair) = macro_member(n).filter(|(_, m)| !crate::macro_members::is_call(*m)) {
+            return Some(pair);
+        }
         if n.kind() == "field_expression" {
             let called = n
                 .parent()

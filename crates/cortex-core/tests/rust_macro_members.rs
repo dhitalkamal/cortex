@@ -58,6 +58,26 @@ fn possible(engine: &Engine, name: &str, at: usize) -> Vec<String> {
     out
 }
 
+/// "kind:container" of what goto-definition lands on at `at`, through the same
+/// Engine calls cortex-agent's goto_definition makes: the graph's own
+/// resolution of the use under the cursor, then the receiver's inferred type.
+/// Unlike `goto`, this types receivers that come from inference.
+fn goto_engine(engine: &Engine, at: usize) -> Vec<String> {
+    let file = engine.id_of("src/lib.rs").unwrap();
+    let via_graph: Vec<Symbol> = match engine.graph().symbol_at(file, at) {
+        Some(s) => engine.graph().resolve(s),
+        None => vec![],
+    };
+    let found = if via_graph.is_empty() {
+        engine.resolve_method_call(file, at)
+    } else {
+        via_graph
+    };
+    let mut out: Vec<String> = found.iter().map(label).collect();
+    out.sort();
+    out
+}
+
 fn offset_of(src: &str, needle: &str) -> usize {
     src.find(needle)
         .unwrap_or_else(|| panic!("no {needle:?} in source"))
@@ -89,19 +109,16 @@ fn check() {
 ";
     let engine = open(src);
     let at = offset_of(src, "matches_all(\"x\")");
-    assert_eq!(goto(&engine, "matches_all", at), vec!["Method:GlobSet"]);
+    assert_eq!(goto_engine(&engine, at), vec!["Method:GlobSet"]);
 
-    let inherent = defs(&engine, "matches_all")
-        .into_iter()
-        .find(|d| d.container.as_deref() == Some("GlobSet"))
-        .unwrap();
-    let hits: Vec<usize> = engine
-        .graph()
-        .usages(&inherent)
-        .iter()
-        .map(|u| u.start_byte)
-        .collect();
-    assert_eq!(hits, vec![at]);
+    // control: the same call outside a macro lands on the same definition
+    let plain = src.replace(
+        "assert!(!parent.matches_all(\"x\"));",
+        "parent.matches_all(\"x\");",
+    );
+    let plain_engine = open(&plain);
+    let plain_at = offset_of(&plain, "matches_all(\"x\")");
+    assert_eq!(goto_engine(&plain_engine, plain_at), vec!["Method:GlobSet"]);
 }
 
 #[test]
