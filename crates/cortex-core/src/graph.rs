@@ -292,6 +292,20 @@ impl Graph {
         self.ts_aliases.add_tsconfig(dir, text);
     }
 
+    /// Store a tsconfig (or similarly named config) without building rules;
+    /// call `finalize_ts_aliases` once everything is loaded.
+    pub fn add_ts_config(&mut self, dir: &str, file_name: &str, text: &str) {
+        self.ts_aliases.add_config(dir, file_name, text);
+    }
+
+    /// Build the alias rules from the stored configs, following `extends`
+    /// (workspace packages included).
+    pub fn finalize_ts_aliases(&mut self) {
+        let packages = &self.packages;
+        self.ts_aliases
+            .finalize(&|name| packages.dir_of_name(name).map(str::to_string));
+    }
+
     /// Register a package.json (its directory and text) so test-runner
     /// globals resolve in that package's test files.
     pub fn add_package_json(&mut self, dir: &str, text: &str) {

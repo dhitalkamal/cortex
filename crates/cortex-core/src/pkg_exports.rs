@@ -91,6 +91,16 @@ impl Packages {
         None
     }
 
+    /// The directory of the package called exactly `name`, whether or not it
+    /// has exports; the smallest dir when several share the name.
+    pub fn dir_of_name(&self, name: &str) -> Option<&str> {
+        self.packages
+            .iter()
+            .filter(|p| p.name == name)
+            .map(|p| p.dir.as_str())
+            .min()
+    }
+
     /// The directory (raw path key) of the package `resolve` takes `spec`
     /// from: the first one with a matching name and exports entry.
     pub fn package_dir(&self, spec: &str) -> Option<&str> {

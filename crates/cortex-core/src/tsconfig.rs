@@ -4,11 +4,25 @@
 //! trailing commas, which tsconfig files commonly contain.
 
 use crate::module::{module_path, raw_path_key};
+use crate::tsconfig_chain::effective_paths;
+use crate::tsconfig_scan::{scan_config, RawConfig};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 /// Path alias rules gathered from every tsconfig in the loaded program.
 #[derive(Default, Clone)]
 pub struct PathAliases {
+    /// rules in sorted config-path order (see `finalize`)
     rules: Vec<Rule>,
+    configs: BTreeMap<String, Stored>,
+    dirty: bool,
+}
+
+/// A config's directory as given, and its raw text.
+#[derive(Clone)]
+struct Stored {
+    dir: String,
+    text: String,
 }
 
 /// One `paths` entry: a pattern (`@/*`) and its target templates, already
@@ -24,28 +38,59 @@ struct Rule {
     targets: Vec<String>,
 }
 
-#[derive(Debug, PartialEq)]
-enum Tok {
-    Str(String),
-    Punct(char),
-}
-
 impl PathAliases {
-    /// Add the rules of one tsconfig. `dir` is the directory holding it, as a
-    /// `/` separated path relative to the program root ("" for the root).
+    /// Add the rules of one tsconfig, eagerly. `dir` is the directory holding
+    /// it, as a `/` separated path relative to the program root ("" for the
+    /// root). No workspace package lookup: use `add_config` + `finalize` for that.
     pub fn add_tsconfig(&mut self, dir: &str, text: &str) {
-        let toks = tokenize(text);
-        let base = string_after_key(&toks, "baseUrl").unwrap_or_else(|| ".".to_string());
-        let base = join(dir, &base);
-        for (pattern, targets) in paths_entries(&toks) {
-            let targets = targets.iter().map(|t| join(&base, t)).collect();
-            self.rules.push(Rule {
-                dir: raw_path_key(dir),
-                absolute: dir.starts_with('/'),
-                pattern,
-                targets,
-            });
+        self.add_config(dir, "tsconfig.json", text);
+        self.finalize(&|_| None);
+    }
+
+    /// Store a config file's text; rules are built later by `finalize`, once
+    /// every config (and package.json) of the program is known.
+    pub fn add_config(&mut self, dir: &str, file_name: &str, text: &str) {
+        let key = join(dir, file_name);
+        let config = Stored {
+            dir: dir.to_string(),
+            text: text.to_string(),
+        };
+        self.configs.insert(key, config);
+        self.dirty = true;
+    }
+
+    /// Rebuild the rules from every stored config, following `extends`. Does
+    /// nothing unless a config was added since the last call.
+    pub fn finalize(&mut self, package_dir: &dyn Fn(&str) -> Option<String>) {
+        if !self.dirty {
+            return;
         }
+        self.dirty = false;
+        // parse on demand: only leaves and the bases they reach are scanned
+        let parsed: RefCell<BTreeMap<String, Option<RawConfig>>> = RefCell::default();
+        let read = |p: &str| {
+            let mut cache = parsed.borrow_mut();
+            let entry = cache
+                .entry(p.to_string())
+                .or_insert_with(|| self.configs.get(p).map(|c| scan_config(&c.text)));
+            entry.clone()
+        };
+        let mut rules = Vec::new();
+        for (key, config) in self
+            .configs
+            .iter()
+            .filter(|(k, _)| is_leaf(k, &self.configs))
+        {
+            for (pattern, targets) in effective_paths(key, &read, package_dir) {
+                rules.push(Rule {
+                    dir: raw_path_key(&config.dir),
+                    absolute: config.dir.starts_with('/'),
+                    pattern,
+                    targets,
+                });
+            }
+        }
+        self.rules = rules;
     }
 
     /// The module path an aliased specifier maps to (`@/a/b` -> `["a","b"]`
@@ -72,6 +117,9 @@ impl PathAliases {
             .iter()
             .filter(|r| is_ancestor(&r.dir, raw_dir))
             .filter_map(|r| Some((r, r.target_path(spec)?)))
+            // rules come in sorted finalize order and the first wins an equal
+            // dir (only a strictly longer dir replaces), so the pick never
+            // depends on load order
             .reduce(|best, cur| {
                 if cur.0.dir.len() > best.0.dir.len() {
                     cur
@@ -100,6 +148,25 @@ impl Rule {
     }
 }
 
+/// A tsconfig.json covers its directory, and so does a jsconfig.json unless a
+/// tsconfig.json sits in the same directory (tsconfig wins entirely). Other
+/// json files are bases that `extends` may pull in.
+fn is_leaf(key: &str, configs: &BTreeMap<String, Stored>) -> bool {
+    if is_named(key, "tsconfig.json") {
+        return true;
+    }
+    match key.strip_suffix("jsconfig.json") {
+        Some(dir) if dir.is_empty() || dir.ends_with('/') => {
+            !configs.contains_key(&format!("{dir}tsconfig.json"))
+        }
+        _ => false,
+    }
+}
+
+fn is_named(key: &str, name: &str) -> bool {
+    key == name || key.strip_suffix(name).is_some_and(|d| d.ends_with('/'))
+}
+
 fn is_ancestor(dir: &str, raw_dir: &str) -> bool {
     dir.is_empty()
         || raw_dir == dir
@@ -119,7 +186,7 @@ fn match_pattern<'a>(pattern: &str, spec: &'a str) -> Option<&'a str> {
 
 /// Join a relative path onto a base directory, dropping `.` segments and
 /// resolving `..` where it can.
-fn join(base: &str, rel: &str) -> String {
+pub(crate) fn join(base: &str, rel: &str) -> String {
     let mut segs: Vec<&str> = base.split('/').filter(|s| !s.is_empty()).collect();
     for seg in rel.split('/') {
         match seg {
@@ -131,83 +198,6 @@ fn join(base: &str, rel: &str) -> String {
         }
     }
     segs.join("/")
-}
-
-fn tokenize(text: &str) -> Vec<Tok> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut toks = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        match chars[i] {
-            '"' => {
-                let mut s = String::new();
-                i += 1;
-                while i < chars.len() && chars[i] != '"' {
-                    // keep the escaped char as-is; paths rarely need more
-                    if chars[i] == '\\' && i + 1 < chars.len() {
-                        i += 1;
-                    }
-                    s.push(chars[i]);
-                    i += 1;
-                }
-                toks.push(Tok::Str(s));
-            }
-            '/' if chars.get(i + 1) == Some(&'/') => {
-                while i < chars.len() && chars[i] != '\n' {
-                    i += 1;
-                }
-            }
-            '/' if chars.get(i + 1) == Some(&'*') => {
-                i += 2;
-                while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
-                    i += 1;
-                }
-                i += 1;
-            }
-            c @ ('{' | '}' | '[' | ']' | ':' | ',') => toks.push(Tok::Punct(c)),
-            _ => {}
-        }
-        i += 1;
-    }
-    toks
-}
-
-/// The string value of the first `"key": "value"` pair.
-fn string_after_key(toks: &[Tok], key: &str) -> Option<String> {
-    toks.windows(3).find_map(|w| match w {
-        [Tok::Str(k), Tok::Punct(':'), Tok::Str(v)] if k == key => Some(v.clone()),
-        _ => None,
-    })
-}
-
-/// The `(pattern, targets)` pairs of the `"paths": { ... }` object.
-fn paths_entries(toks: &[Tok]) -> Vec<(String, Vec<String>)> {
-    let start = toks
-        .windows(3)
-        .position(|w| matches!(w, [Tok::Str(k), Tok::Punct(':'), Tok::Punct('{')] if k == "paths"));
-    let Some(start) = start else {
-        return vec![];
-    };
-    let mut out = Vec::new();
-    let mut i = start + 3;
-    while i < toks.len() && toks[i] != Tok::Punct('}') {
-        // expect: "pattern" : [ "target" , ... ]
-        if let (Tok::Str(pattern), Some(Tok::Punct(':')), Some(Tok::Punct('['))) =
-            (&toks[i], toks.get(i + 1), toks.get(i + 2))
-        {
-            let mut targets = Vec::new();
-            i += 3;
-            while i < toks.len() && toks[i] != Tok::Punct(']') {
-                if let Tok::Str(t) = &toks[i] {
-                    targets.push(t.clone());
-                }
-                i += 1;
-            }
-            out.push((pattern.clone(), targets));
-        }
-        i += 1;
-    }
-    out
 }
 
 #[cfg(test)]
