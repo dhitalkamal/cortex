@@ -46,6 +46,7 @@ mod rust_infer_queries;
 mod rust_inspect;
 mod rust_locals;
 mod rust_paths;
+mod rust_returns;
 mod scope;
 mod symbol_imports;
 mod symbol_infer;

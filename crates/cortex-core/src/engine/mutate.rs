@@ -99,6 +99,10 @@ impl Engine {
             file,
             crate::rust_blocks::rust_blocks(f.lang, &f.tree, &f.rope),
         );
+        self.graph.set_file_rust_returns(
+            file,
+            crate::rust_returns::rust_returns(f.lang, &f.tree, &f.rope),
+        );
         self.graph.set_file_py_classes(
             file,
             crate::python_classes::py_classes(f.lang, &f.tree, &f.rope),
@@ -150,6 +154,10 @@ impl Engine {
         self.graph.set_file_rust_blocks(
             file,
             crate::rust_blocks::rust_blocks(f.lang, &f.tree, &f.rope),
+        );
+        self.graph.set_file_rust_returns(
+            file,
+            crate::rust_returns::rust_returns(f.lang, &f.tree, &f.rope),
         );
         self.graph.set_file_py_classes(
             file,
