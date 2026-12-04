@@ -32,6 +32,8 @@ pub struct Graph {
     crate_aliases: HashMap<FileId, Vec<(String, String)>>,
     /// rust: each file's impl and trait blocks; see `rust_blocks`
     rust_blocks: HashMap<FileId, Vec<crate::rust_blocks::RustBlock>>,
+    /// rust: each file's fn return types; see `rust_returns`
+    rust_returns: HashMap<FileId, Vec<crate::rust_returns::RustReturn>>,
     /// python: each file's classes with their bases and annotated attributes
     py_classes: HashMap<FileId, Vec<crate::python_classes::PyClass>>,
     /// normalized file paths, for resolving rust `#[path = ".."]` targets
@@ -121,6 +123,29 @@ impl Graph {
             .get(&file)
             .map(Vec::as_slice)
             .unwrap_or(&[])
+    }
+
+    /// Record a rust file's fn return types.
+    pub(crate) fn set_file_rust_returns(
+        &mut self,
+        file: FileId,
+        returns: Vec<crate::rust_returns::RustReturn>,
+    ) {
+        if returns.is_empty() {
+            self.rust_returns.remove(&file);
+        } else {
+            self.rust_returns.insert(file, returns);
+        }
+    }
+
+    /// Every file's fn return types, ordered by file id.
+    pub(crate) fn rust_returns_all(
+        &self,
+    ) -> impl Iterator<Item = (FileId, &[crate::rust_returns::RustReturn])> {
+        let mut ids: Vec<FileId> = self.rust_returns.keys().copied().collect();
+        ids.sort_unstable();
+        ids.into_iter()
+            .map(|id| (id, self.rust_returns[&id].as_slice()))
     }
 
     /// Record a python file's classes.

@@ -11,6 +11,7 @@ use ropey::Rope;
 use tree_sitter::Node;
 
 use crate::lang::Lang;
+use crate::let_init::LetInits;
 use crate::scope::binding_scope_in;
 use crate::symbol_meta::container_of;
 use crate::types::{FileId, Symbol, SymbolKind, SymbolRole};
@@ -97,12 +98,16 @@ pub(crate) fn extra_patterns(lang: Lang) -> String {
         .replace("@type", "@bind.type");
     // a type written through a module path keeps its whole path as the type,
     // for the index to check the head against the project's modules
-    let (scoped, in_macros) = if lang == Lang::Rust {
-        (SCOPED_BINDINGS, crate::macro_members::PATTERN)
+    let (scoped, in_macros, inits) = if lang == Lang::Rust {
+        (
+            SCOPED_BINDINGS,
+            crate::macro_members::PATTERN,
+            crate::let_init::PATTERN,
+        )
     } else {
-        ("", "")
+        ("", "", "")
     };
-    format!("\n{members}\n{typed}\n{scoped}\n{in_macros}")
+    format!("\n{members}\n{typed}\n{scoped}\n{in_macros}\n{inits}")
 }
 
 /// Rust parameters and lets typed `mod::Type` or `&mod::Type`.
@@ -121,12 +126,15 @@ const SCOPED_BINDINGS: &str = "\
 pub(crate) struct Collector<'t> {
     members: Vec<(Node<'t>, Node<'t>)>,
     typed: Vec<TypedLocal>,
+    lets: Vec<Node<'t>>,
 }
 
 impl<'t> Collector<'t> {
     /// Whether a capture name belongs to this collector.
     pub(crate) fn owns(capture: &str) -> bool {
-        capture.starts_with("member.") || capture.starts_with("bind.")
+        capture.starts_with("member.")
+            || capture.starts_with("bind.")
+            || capture.starts_with("init.")
     }
 
     /// Take the member/binding captures out of one query match.
@@ -143,6 +151,7 @@ impl<'t> Collector<'t> {
                 "member.name" => name = Some(cap.node),
                 "bind.name" => bname = Some(cap.node),
                 "bind.type" => btype = Some(cap.node),
+                "init.decl" => self.lets.push(cap.node),
                 _ => {}
             }
         }
@@ -184,6 +193,7 @@ impl<'t> Collector<'t> {
                 .or_default()
                 .push(t);
         }
+        let inits = LetInits::new(self.lets);
         self.members
             .into_iter()
             .map(|(recv, name)| {
@@ -194,7 +204,7 @@ impl<'t> Collector<'t> {
                         field_marker(recv, name, rope, up),
                     )
                 } else {
-                    receiver_type(recv, rope, lang, &by_name, up)
+                    receiver_type(recv, rope, lang, &by_name, &inits, up)
                 };
                 let range = name.byte_range();
                 Symbol {
@@ -242,6 +252,7 @@ fn receiver_type<'t>(
     rope: &Rope,
     lang: Lang,
     typed: &HashMap<String, Vec<TypedLocal>>,
+    inits: &LetInits<'t>,
     up: &impl Up<'t>,
 ) -> (Option<String>, Option<String>) {
     let text = rope.byte_slice(recv.byte_range());
@@ -284,6 +295,14 @@ fn receiver_type<'t>(
             Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Go | Lang::Rust
         ))
     .then(|| format!("{RECV_PREFIX}{text}"));
+    // an untyped rust receiver may still be bound by `let x = Foo::new()`
+    let ns = match (&ty, lang) {
+        (None, Lang::Rust) => ns.map(|n| match inits.marker(recv, rope, up) {
+            Some(init) => format!("{n} {init}"),
+            None => n,
+        }),
+        _ => ns,
+    };
     (ty, ns)
 }
 

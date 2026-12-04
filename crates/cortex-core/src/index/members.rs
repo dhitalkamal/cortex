@@ -61,7 +61,13 @@ impl<'g> Index<'g> {
                 .copied()
                 .filter(move |d| field_use || is_member(d, lang))
         };
-        if field_use && m.container.is_none() {
+        // rust `let x = T::new()`: the initializer can name the receiver's type
+        let init_ty = if lang == Some(Lang::Rust) {
+            self.init_type(m)
+        } else {
+            None
+        };
+        if field_use && m.container.is_none() && init_ty.is_none() {
             // a field read in macro tokens off an unknown receiver may reach
             // any same-named field, as a possible use only
             if m.quiet {
@@ -69,7 +75,7 @@ impl<'g> Index<'g> {
             }
             return (vec![], Possible::None);
         }
-        if lang == Some(Lang::Rust) && m.container.is_none() {
+        if lang == Some(Lang::Rust) && m.container.is_none() && init_ty.is_none() {
             let blanket = self.fn_item_members(m);
             if !blanket.is_empty() {
                 return (blanket, Possible::None);
@@ -82,7 +88,10 @@ impl<'g> Index<'g> {
             .as_deref()
             .and_then(|x| x.strip_prefix(crate::member_refs::ATTR_PREFIX))
             .and_then(|spec| self.py_attr_type(m, spec));
-        let container = attr_ty.as_deref().or(m.container.as_deref());
+        let container = attr_ty
+            .as_deref()
+            .or(init_ty.as_deref())
+            .or(m.container.as_deref());
         let Some(ty) = container.and_then(|c| self.project_type_name(c)) else {
             // a go package-qualified use reaches that package or nothing, never
             // a same-named method
@@ -95,6 +104,9 @@ impl<'g> Index<'g> {
         };
         let (mut exact, rest): (Vec<_>, Vec<_>) =
             members().partition(|d| d.container.as_deref() == Some(ty));
+        if init_ty.as_deref() == Some(ty) && attr_ty.is_none() {
+            self.narrow_init_to_visible(m, ty, &mut exact);
+        }
         if field_use {
             self.narrow_to_enum(m, ty, &mut exact);
             self.narrow_to_visible_type(m, ty, &mut exact);
@@ -138,7 +150,7 @@ impl<'g> Index<'g> {
     /// path (`dir_entry::DirEntry`) is kept as written: its last segment when
     /// the head is part of the project, nothing when it is another crate's
     /// (`io::Error` must not reach a project `Error`).
-    fn project_type_name<'a>(&self, container: &'a str) -> Option<&'a str> {
+    pub(super) fn project_type_name<'a>(&self, container: &'a str) -> Option<&'a str> {
         let Some((head, _)) = container.split_once("::") else {
             return Some(container);
         };
@@ -253,11 +265,7 @@ impl<'g> Index<'g> {
     /// `util.make()`): non-method defs of that name whose container is the
     /// receiver. Same-named namespaces in other files merge.
     fn namespace_members(&self, m: &Symbol, lang: Option<Lang>) -> Vec<&'g Symbol> {
-        let Some(recv) = m
-            .module
-            .as_deref()
-            .and_then(|x| x.strip_prefix(crate::member_refs::RECV_PREFIX))
-        else {
+        let Some(recv) = crate::let_init::recv_name(m.module.as_deref()) else {
             return vec![];
         };
         if lang == Some(Lang::Go) {
@@ -280,10 +288,7 @@ impl<'g> Index<'g> {
     /// The import path a go member use's receiver names, if the receiver is an
     /// import of the file (a hash lookup, so cheap per use).
     fn go_import_of(&self, m: &Symbol) -> Option<&'g str> {
-        let recv = m
-            .module
-            .as_deref()?
-            .strip_prefix(crate::member_refs::RECV_PREFIX)?;
+        let recv = crate::let_init::recv_name(m.module.as_deref())?;
         self.imports
             .get(&(m.file, recv))?
             .iter()

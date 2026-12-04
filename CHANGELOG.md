@@ -16,6 +16,12 @@
   aliases too. When both files sit in one directory, tsconfig.json wins.
 - The project walk reads jsconfig.json and every `tsconfig*.json` or
   `jsconfig*.json` file, so bases such as tsconfig.base.json are found.
+- Rust method calls and field reads on a `let` binding are linked exactly
+  when the initializer's type is known: `Type::new()`-style path calls, a
+  project free fn with a declared return type, or a struct literal. The type
+  must resolve to one project type at the use; shadowed bindings and
+  return types from outside the project stay unlinked. On ripgrep this
+  turns 601 possible member links into exact ones.
 
 ### Fixed
 

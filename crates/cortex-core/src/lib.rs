@@ -26,6 +26,11 @@ mod ts_lib_names;
 #[macro_use]
 mod ts_queries;
 pub mod lang;
+mod let_init;
+#[cfg(test)]
+mod let_init_tests;
+mod let_shadow;
+mod let_shadow_macros;
 pub mod louvain;
 mod macro_members;
 mod member_refs;
@@ -46,6 +51,7 @@ mod rust_infer_queries;
 mod rust_inspect;
 mod rust_locals;
 mod rust_paths;
+mod rust_returns;
 mod scope;
 mod symbol_imports;
 mod symbol_infer;
