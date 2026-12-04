@@ -1,8 +1,7 @@
 // code_graph: a rust receiver bound by `let x = T::new()` gives an exact call
 // edge to T's method, and no possible edge to a same-named method on another
 // type.
-#[path = "common/graph.rs"]
-mod graph;
+use crate::graph;
 
 use graph::{graph as build, open_all, pos};
 

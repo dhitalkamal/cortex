@@ -31,6 +31,7 @@ mod code_graph_go_imports;
 mod code_graph_imports;
 mod code_graph_nodes;
 mod code_graph_refs_inherits;
+mod code_graph_rust_let_receivers;
 mod explain_basic;
 mod explain_caps;
 mod explain_inherits;
