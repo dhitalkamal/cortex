@@ -17,7 +17,7 @@ fn workspace_declares_the_release_version() {
         .split("[workspace.package]")
         .nth(1)
         .expect("a [workspace.package] table");
-    assert!(pkg.contains("version = \"0.2.0\""), "{pkg}");
+    assert!(pkg.contains("version = \"0.3.0\""), "{pkg}");
 }
 
 #[test]
@@ -41,5 +41,5 @@ fn every_crate_inherits_the_workspace_version() {
 
 #[test]
 fn the_binary_reports_the_workspace_version() {
-    assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.0");
+    assert_eq!(env!("CARGO_PKG_VERSION"), "0.3.0");
 }

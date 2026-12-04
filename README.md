@@ -96,9 +96,9 @@ Or take a prebuilt binary from a release (Linux x86_64, macOS arm64). The repo
 is private, so the download needs access to it:
 
 ```sh
-gh release download v0.2.0 -R dhitalkamal/cortex -p '*aarch64-apple-darwin.tar.gz'
-tar -xzf cortex-mcp-v0.2.0-aarch64-apple-darwin.tar.gz
-install cortex-mcp-v0.2.0-aarch64-apple-darwin/cortex-mcp ~/.local/bin/
+gh release download v0.3.0 -R dhitalkamal/cortex -p '*aarch64-apple-darwin.tar.gz'
+tar -xzf cortex-mcp-v0.3.0-aarch64-apple-darwin.tar.gz
+install cortex-mcp-v0.3.0-aarch64-apple-darwin/cortex-mcp ~/.local/bin/
 ```
 
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is
@@ -141,7 +141,7 @@ What changed and what is known not to work yet is in
 
 ## Status
 
-0.2.0 adds the code graph; 0.1.0 was the first release.
+0.3.0 sharpens TypeScript alias and Rust receiver resolution and speeds up map_report; 0.2.0 added the code graph; 0.1.0 was the first release.
 
 Cortex is built for AI agents driving it over MCP, and it is early: tool names and output formats may still change before 1.0.
 

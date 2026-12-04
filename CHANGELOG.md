@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+Sharper links: TypeScript path aliases resolve through `extends`, jsconfig
+and file targets, Rust member uses in macros and on `let` receivers link to
+the right type, and map_report is about ten times faster on large repos.
 
 ### Improved
 
+- map_report computes entry points, resolution and dead code once per report
+  and reads importers from maps built in one pass: on a 3,913-file TypeScript
+  monorepo it drops from about 50 s to about 5 s, with byte-identical output.
 - TypeScript and JavaScript path aliases now follow `extends`. A file resolves
   `@/x` through the effective config of its nearest tsconfig.json or
   jsconfig.json, including `baseUrl` and `paths` inherited from a base config.
@@ -32,9 +39,18 @@
 - Aliases that look like npm packages (`@ui/button`, `@amplication/ui/x`) are
   no longer treated as external when a `paths` rule matches them. find-usages,
   the code graph importers and dead code now see these importers.
+- Rust member uses inside macro calls (`assert!(r.is_ok())`, `println!`,
+  `matches!`) resolve like the same expression outside a macro. Before, the
+  flat token list was matched by bare name to every same-named definition
+  and labeled exact; on ripgrep that removed 1,017 exact edges, mostly
+  wrong. An unknown receiver now gives possible edges only.
 
 ### Changed
 
+- find_usages lists more [maybe] lines for macro calls on an unknown
+  receiver, the same as for calls outside a macro.
+- goto_definition on an npm package import line returns that import line,
+  as goto on a use of the import already did (before: no results).
 - A file now uses only the paths of the nearest tsconfig or jsconfig that owns
   it; add `extends` to inherit an outer config's aliases.
 
