@@ -49,7 +49,7 @@ impl<'g> Index<'g> {
     }
 
     /// Narrow `files` (all sharing the aliased module path) to the ones in the
-    /// directory the nearest tsconfig or jsconfig alias names. Nothing left keeps all.
+    /// directory the importer's owning tsconfig or jsconfig alias names. Nothing left keeps all.
     pub(super) fn alias_files(&self, file: FileId, spec: &str, files: Vec<FileId>) -> Vec<FileId> {
         let g = self.graph;
         if spec.starts_with('.') {
@@ -64,11 +64,11 @@ impl<'g> Index<'g> {
         let Some(path) = g.ts_aliases().target_path_for(g.raw_dir_of(file), spec) else {
             return files;
         };
-        let parent = path.rsplit_once('/').map_or("", |(d, _)| d);
+        let parent = super::ts_workspace::near_parent(&path);
         let near: Vec<FileId> = files
             .iter()
             .copied()
-            .filter(|f| matches!(g.raw_dir_of(*f), d if d == parent || d == path))
+            .filter(|f| super::ts_workspace::is_near(g.raw_dir_of(*f), &path, parent))
             .collect();
         if near.is_empty() {
             files
