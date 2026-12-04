@@ -104,6 +104,9 @@ impl<'g> Index<'g> {
         };
         let (mut exact, rest): (Vec<_>, Vec<_>) =
             members().partition(|d| d.container.as_deref() == Some(ty));
+        if init_ty.as_deref() == Some(ty) && attr_ty.is_none() {
+            self.narrow_init_to_visible(m, ty, &mut exact);
+        }
         if field_use {
             self.narrow_to_enum(m, ty, &mut exact);
             self.narrow_to_visible_type(m, ty, &mut exact);

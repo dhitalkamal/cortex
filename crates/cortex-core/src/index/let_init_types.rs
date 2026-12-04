@@ -27,7 +27,59 @@ impl Index<'_> {
             'f' => self.free_call_type(m, &spec)?,
             _ => return None,
         };
-        self.is_project_adt(&ty).then_some(ty)
+        if !self.is_project_adt(&ty) {
+            return None;
+        }
+        if self.adt_count(&ty) > 1 && self.visible_adt(m, &ty).is_none() {
+            return None;
+        }
+        Some(ty)
+    }
+
+    /// With several types named `ty`, an init-typed receiver reaches only the
+    /// one the use can see: keep the methods declared in its file.
+    pub(super) fn narrow_init_to_visible(&self, m: &Symbol, ty: &str, exact: &mut Vec<&Symbol>) {
+        if self.adt_count(ty) < 2 {
+            return;
+        }
+        if let Some(def) = self.visible_adt(m, ty) {
+            exact.retain(|d| d.file == def.file);
+        }
+    }
+
+    fn adt_count(&self, ty: &str) -> usize {
+        self.defs
+            .get(&(Some(Lang::Rust), ty))
+            .into_iter()
+            .flatten()
+            .filter(|d| matches!(d.kind, SymbolKind::Struct | SymbolKind::Enum))
+            .count()
+    }
+
+    /// The one struct or enum `ty` names when written at the use.
+    fn visible_adt(&self, m: &Symbol, ty: &str) -> Option<&Symbol> {
+        let probe = Symbol {
+            name: ty.to_string(),
+            role: SymbolRole::Ref,
+            file: m.file,
+            start_byte: m.start_byte,
+            end_byte: m.end_byte,
+            scope: None,
+            kind: SymbolKind::TypeRef,
+            module: None,
+            container: None,
+            exported: false,
+            attributed: false,
+            quiet: false,
+            inline_mod: m.inline_mod,
+            trait_impl: false,
+        };
+        let mut seen = self
+            .resolve(&probe)
+            .into_iter()
+            .filter(|d| matches!(d.kind, SymbolKind::Struct | SymbolKind::Enum));
+        let one = seen.next()?;
+        seen.next().is_none().then_some(one)
     }
 
     fn struct_literal_type(&self, spec: &InitSpec) -> Option<String> {
@@ -105,7 +157,10 @@ impl Index<'_> {
         own: Option<&str>,
     ) -> Option<String> {
         let table = self.memo.returns.get_or_init(|| self.build_returns());
-        let mut types = table.get(key)?.iter().map(|r| classify(r, layers, own));
+        let mut types = table
+            .get(key)?
+            .iter()
+            .map(|r| classify(r, layers, own, &|p| self.is_project_path(p)));
         let first = types.next()??;
         types
             .all(|t| t.as_deref() == Some(first.as_str()))
@@ -145,8 +200,14 @@ impl Index<'_> {
 
 /// The type a return text gives a receiver with `layers` unwrap steps:
 /// the plain type with none, the first argument of `Result`/`Option` with
-/// one. `Self` becomes `own` (None where it has no meaning).
-fn classify(ret: &str, layers: &str, own: Option<&str>) -> Option<String> {
+/// one. `Self` becomes `own` (None where it has no meaning). A path of
+/// several segments counts only when `project_path` accepts it.
+fn classify(
+    ret: &str,
+    layers: &str,
+    own: Option<&str>,
+    project_path: &dyn Fn(&str) -> bool,
+) -> Option<String> {
     let text: String = ret.chars().filter(|c| !c.is_whitespace()).collect();
     let named = match layers.chars().count() {
         0 => text.as_str(),
@@ -161,8 +222,12 @@ fn classify(ret: &str, layers: &str, own: Option<&str>) -> Option<String> {
     };
     let (head, _) = split_generic(named)?;
     let name = head.rsplit("::").next()?;
-    if name == "Self" {
+    if head == "Self" {
         return own.map(str::to_string);
+    }
+    // a longer path only names a project type when it starts in the project
+    if head.contains("::") && !project_path(head) {
+        return None;
     }
     Some(name.to_string())
 }
