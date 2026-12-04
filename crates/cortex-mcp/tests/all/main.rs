@@ -1,0 +1,10 @@
+mod build_commit;
+mod cli_args;
+mod codemap_cli;
+mod codemap_cli_corrupt;
+mod determinism_across_processes;
+mod release_check;
+mod release_workflow;
+mod toolchain_pin;
+mod version_cli;
+mod workspace_version;
