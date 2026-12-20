@@ -92,8 +92,9 @@ cargo build --release -p cortex-mcp   # binary at target/release/cortex-mcp
 cargo install --path crates/cortex-mcp --locked   # puts cortex-mcp on PATH
 ```
 
-Or take a prebuilt binary from a release (Linux x86_64, macOS arm64). The repo
-is private, so the download needs access to it:
+Or take a prebuilt binary from a release (Linux x86_64, macOS arm64). Download
+it from the [Releases page](https://github.com/dhitalkamal/cortex/releases), or
+with the `gh` CLI:
 
 ```sh
 gh release download v0.3.0 -R dhitalkamal/cortex -p '*aarch64-apple-darwin.tar.gz'
